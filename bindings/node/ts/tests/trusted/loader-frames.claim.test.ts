@@ -108,6 +108,7 @@ import { describe, expect, it } from "vitest";
 
 import { VITEST_ENTRY, listDynamic, makeProject } from "../support/child-vitest.js";
 import { BUN } from "../support/runtime.js";
+import { ONE_OS, appliesOn } from "../support/one-os.js";
 
 // The capture, in ESM and in CommonJS: each site's file name and whether it is native.
 const CAPTURE = `
@@ -218,7 +219,11 @@ const CALLED: Readonly<Record<string, Files>> = {
   deep: { "b.test.js": `${ESM}export const f = (n) => { if (n > 0) { const r = f(n - 1); return [r]; } ${KEPT} };\n`, "a.test.js": CALLS_F("f(100);") },
 };
 
-const GROUPS = { loading: LOADING, required: REQUIRED, importedDescribe: IMPORTED_DESCRIBE, called: CALLED };
+/** `shapes` without those support/one-os.ts keeps to another OS. */
+const here = <T>(shapes: Readonly<Record<string, T>>): Record<string, T> =>
+  Object.fromEntries(Object.entries(shapes).filter(([shape]) => appliesOn(ONE_OS, "ts/tests/trusted/loader-frames.claim.test.ts", shape, process.platform)));
+
+const GROUPS = { loading: LOADING, required: REQUIRED, importedDescribe: IMPORTED_DESCRIBE, called: here(CALLED) };
 
 type Frame = { readonly name: string | null; readonly native: boolean };
 
@@ -278,7 +283,8 @@ const expectedLoading = (runner: boolean): Record<string, string> => ({
 });
 
 
-const expectedCalled = (runner: boolean): Record<string, string> => ({
+const expectedCalled = (runner: boolean): Record<string, string> =>
+  here({
   direct: "a.test.js",
   ts: "a.test.ts",
   mapArrow: "a.test.js",
@@ -288,7 +294,7 @@ const expectedCalled = (runner: boolean): Record<string, string> => ({
   awaited: BUN && !runner ? "nothing" : "a.test.js",
   caseVariant: BUN && !runner ? "a.test.js" : "b.test.js",
   deep: "a.test.js",
-});
+  });
 
 const CONFIGS = [
   { name: "with the module runner", runner: true, test: {} },

@@ -32,9 +32,6 @@ export type LoadInputs = {
   readonly load: (path: string) => typeof Binding;
 };
 
-/** The darwin-arm64 addon, which addon.claim.test.ts loads; that claim's scope is darwin-arm64. */
-export const ADDON_PATH = fileURLToPath(new URL("../native/nmax.darwin-arm64.node", import.meta.url));
-
 /** Loads the addon at `path`, with no checks. */
 export function loadAddon(path: string): typeof Binding {
   return require(path) as typeof Binding;

@@ -18,6 +18,8 @@ export type TestAddon = typeof Binding & {
 const picked = targetFor(hereNow());
 if (!picked.ok) throw new Error(picked.message);
 
+/** This platform's shipped addon, which addon.claim.test.ts loads. */
+export const ADDON_PATH = fileURLToPath(new URL(`../../native/${picked.value.addon}`, import.meta.url));
 export const TEST_ADDON_PATH = fileURLToPath(new URL(`../../native/${picked.value.testAddon}`, import.meta.url));
 export const BUILD_JSON_PATH = fileURLToPath(new URL("../../native/build.json", import.meta.url));
 

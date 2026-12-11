@@ -13,6 +13,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 
 import { NMAX, VITEST_ENTRY, byFile, childEnvWith, listDynamic, makeProject, vitest } from "../support/child-vitest.js";
 import { BUN, onRuntime } from "../support/runtime.js";
+import { ONE_OS, appliesOn } from "../support/one-os.js";
 
 // Under Bun, vitest without its module runner warns, once per worker, that
 // module.registerHooks is missing (Bun reports itself as Node v26.3.0), so
@@ -629,7 +630,9 @@ const Q86_SHAPES: readonly Q86Shape[] = [
 // The helper module of the "callback a helper module calls" shape; a shape's own h.js replaces it.
 const EACH = `export const each = (xs, cb) => xs.map((x) => cb(x));\n`;
 
-const Q86_CASES = Q86_SHAPES.flatMap((shape) => CONFIGS.map((c) => ({ ...shape, config: c.name, test: c.test })));
+const Q86_CASES = Q86_SHAPES.filter((shape) => appliesOn(ONE_OS, "ts/tests/integration/registration.test.ts", shape.name, process.platform)).flatMap((shape) =>
+  CONFIGS.map((c) => ({ ...shape, config: c.name, test: c.test })),
+);
 
 const loadLog = (dir: string): string[] => {
   try {

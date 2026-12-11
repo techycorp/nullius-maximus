@@ -11,8 +11,6 @@ export type LoadInputs = {
     readonly packageJson: string;
     readonly load: (path: string) => typeof Binding;
 };
-/** The darwin-arm64 addon, which addon.claim.test.ts loads; that claim's scope is darwin-arm64. */
-export declare const ADDON_PATH: string;
 /** Loads the addon at `path`, with no checks. */
 export declare function loadAddon(path: string): typeof Binding;
 /**

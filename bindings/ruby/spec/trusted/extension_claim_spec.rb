@@ -6,6 +6,8 @@ require "open3"
 require "rbconfig"
 require "tmpdir"
 
+require_relative "../../lib/nmax/platform"
+
 # Claim:    Ruby 3.3.5, `require "nmax"` on a copy of bindings/ruby/lib holding the gate's build of
 #           bindings/ruby/ext/nmax (lib/nmax/nmax.bundle and build.json) loads that bundle file as an extension (LOADS)
 #           whose module `Nmax::Native` has exactly the binding's twenty-three module functions, and which defines
@@ -20,6 +22,8 @@ require "tmpdir"
 # Control:  a positive claim: both clauses assert what was loaded.
 RSpec.describe "the extension loads with exactly its exports" do
   lib = File.expand_path("../../lib", __dir__)
+  # This platform's bundle file name (nmax.bundle on macOS, nmax.so on Linux).
+  bundle = Nmax::Platform.target(ruby_platform: RUBY_PLATFORM).fetch(:bundle)
   functions = %w[
     announce assumption_report check_assumption check_claim check_perturbation check_source check_stand_in
     check_subject judge judge_real plan ratchet_count ratchet_judge real_skip red_text source_fast
@@ -27,7 +31,7 @@ RSpec.describe "the extension loads with exactly its exports" do
   ]
   # Requires nmax from the copy and prints the bundle loaded, Nmax::Native's functions and Nmax::Error's kind,
   # or the load's error.
-  child = <<~'RUBY'
+  child = <<~RUBY
     require "json"
     begin
       require "nmax"
@@ -36,7 +40,7 @@ RSpec.describe "the extension loads with exactly its exports" do
       exit
     end
     print JSON.generate(
-      file: $LOADED_FEATURES.grep(/nmax\.bundle\z/),
+      file: $LOADED_FEATURES.grep(/\\/nmax\\/#{Regexp.escape(bundle)}\\z/),
       exports: Nmax::Native.singleton_methods(false).map(&:to_s).sort,
       error_class: Nmax.const_defined?(:Error, false) ? Nmax.const_get(:Error).class.to_s : nil
     )
@@ -60,7 +64,7 @@ RSpec.describe "the extension loads with exactly its exports" do
   it "loads the copy's bundle (LOADS)" do
     got = loaded
     expect(got.fetch("load_error", "loaded")).to eq("loaded")
-    expect(got["file"]).to eq([File.realpath(File.join(@copy, "nmax", "nmax.bundle"))])
+    expect(got["file"]).to eq([File.realpath(File.join(@copy, "nmax", bundle))])
   end
 
   it "exports exactly the binding's functions and Nmax::Error (EXPORTS)" do

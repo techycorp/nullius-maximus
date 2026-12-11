@@ -1,0 +1,70 @@
+# The gate (`just check`) on GitHub-hosted Linux, x86_64 and arm64, and
+# macOS. No secrets, read-only token, no real-tier, publish or token steps.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: always
+      NMAX_GATE_FORCE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # rust-toolchain.toml's channel, installed before anything runs cargo,
+      # with the two Linux targets `just linux-targets` checks.
+      - name: Rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --component rustfmt,clippy \
+            --target x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
+          rustc --version
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: "1.59.0"
+
+      # mise.toml's tools; the post step saves the other Rubies too.
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache_save_post: true
+
+      # The Rubies `rb-check`'s other_rubies.rb runs.
+      - name: Other Rubies
+        run: mise install ruby@3.1.7 ruby@4.0.9
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            . -> target
+            bindings/ruby -> target
+
+      - name: Runner
+        run: |
+          uname -a
+          git --version
+          cc --version | head -1
+          if command -v ldd >/dev/null; then ldd --version | head -1; fi
+
+      - name: Gate
+        run: just check

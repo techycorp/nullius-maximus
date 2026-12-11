@@ -24,7 +24,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
-      CARGO_TERM_COLOR: always
       NMAX_GATE_FORCE: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,6 +64,11 @@ jobs:
           git --version
           cc --version | head -1
           if command -v ldd >/dev/null; then ldd --version | head -1; fi
+          rustup --version
+          d=$(dirname "$(command -v rustup)")
+          ls -li "$d/rustup" "$d/rustc" "$d/cargo"
+          readlink -f "$d/rustup" "$d/rustc" || true
+          echo "$PATH" | tr ':' '\n' | head -8
 
       - name: Gate
         run: just check

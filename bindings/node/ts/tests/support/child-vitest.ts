@@ -28,13 +28,18 @@ export const makeProject = (files: Readonly<Record<string, string>>): string => 
   return dir;
 };
 
+/** Variables a child never inherits: they change what the tests read. */
+const DROPPED = new Set(["NODE_ENV", "NMAX_REAL", "FORCE_COLOR"]);
+
 /**
  * The environment a child vitest gets: ours, without this worker's vitest
- * variables or `NMAX_REAL`, and one worker per child (vitest 5.1.0 reads
- * VITEST_MAX_WORKERS), since the suite runs many children at once.
+ * variables, `NMAX_REAL` or `FORCE_COLOR`, uncoloured (the tests match plain
+ * text, and CI runners may force colour), and one worker per child (vitest
+ * 5.1.0 reads VITEST_MAX_WORKERS), since the suite runs many children at once.
  */
 const childEnv = (): NodeJS.ProcessEnv => ({
-  ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("VITEST") && k !== "NODE_ENV" && k !== "NMAX_REAL")),
+  ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("VITEST") && !DROPPED.has(k))),
+  NO_COLOR: "1",
   VITEST_MAX_WORKERS: "1",
 });
 
@@ -58,7 +63,7 @@ export const linkVitest = (dir: string): void => {
 /** The path of nmax's committed bin `name`. */
 export const binPath = (name: string): string => join(ROOT, "ts/dist/bin", `${name}.js`);
 
-/** The environment a child of the tests gets: ours without vitest's variables or `NMAX_REAL`, plus `extra`. */
+/** The environment a child of the tests gets: `childEnv`'s, plus `extra`. */
 export const childEnvWith = (extra: Readonly<Record<string, string>> = {}): NodeJS.ProcessEnv => ({ ...childEnv(), ...extra });
 
 /** Runs nmax's committed bin `name` (ts/dist/bin/<name>.js) with `runtime` in `cwd`, its environment ours plus `extra`. */

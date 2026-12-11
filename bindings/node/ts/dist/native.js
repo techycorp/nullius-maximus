@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { targetFor } from "./platform.js";
+import { hereNow, targetFor } from "./platform.js";
 const require = createRequire(import.meta.url);
 /** What a build.json without `platform` was built for: every release before the field. */
 const UNRECORDED = "darwin-arm64";
@@ -81,8 +81,7 @@ export function loadNative(inputs) {
     return addon;
 }
 const PRODUCTION = {
-    platform: process.platform,
-    arch: process.arch,
+    ...hereNow(),
     nativeDir: fileURLToPath(new URL("../native", import.meta.url)),
     packageJson: fileURLToPath(new URL("../../package.json", import.meta.url)),
     load: loadAddon,

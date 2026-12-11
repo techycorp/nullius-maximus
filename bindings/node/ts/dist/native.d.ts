@@ -5,7 +5,7 @@ export type { Binding };
 export type LoadInputs = {
     readonly platform: string;
     readonly arch: string;
-    /** Linux's libc; the production loader passes none yet, so Linux is refused (plan F2, H11). */
+    /** Linux's libc; none refuses Linux. */
     readonly libc?: Libc | undefined;
     readonly nativeDir: string;
     readonly packageJson: string;

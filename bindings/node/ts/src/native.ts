@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type * as Binding from "../native/binding.js";
-import { type Libc, type Target, targetFor } from "./platform.js";
+import { type Libc, type Target, hereNow, targetFor } from "./platform.js";
 
 export type { Binding };
 
@@ -25,7 +25,7 @@ const UNRECORDED = "darwin-arm64";
 export type LoadInputs = {
   readonly platform: string;
   readonly arch: string;
-  /** Linux's libc; the production loader passes none yet, so Linux is refused (plan F2, H11). */
+  /** Linux's libc; none refuses Linux. */
   readonly libc?: Libc | undefined;
   readonly nativeDir: string;
   readonly packageJson: string;
@@ -112,8 +112,7 @@ export function loadNative(inputs: LoadInputs): typeof Binding {
 }
 
 const PRODUCTION: LoadInputs = {
-  platform: process.platform,
-  arch: process.arch,
+  ...hereNow(),
   nativeDir: fileURLToPath(new URL("../native", import.meta.url)),
   packageJson: fileURLToPath(new URL("../../package.json", import.meta.url)),
   load: loadAddon,

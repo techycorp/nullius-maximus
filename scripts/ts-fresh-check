@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Fails when the committed ts/dist or ts/native/binding.d.ts differ from what
+# the sources give now (the archive's ts-wrapper plan, "Gate" step 3).
+# `just ts-build` regenerates both.
+set -euo pipefail
+cd "$(dirname "$0")/../bindings/node"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+node_modules/.bin/tsc -p tsconfig.build.json --outDir "$tmp/dist"
+if ! diff -r ts/dist "$tmp/dist"; then
+  echo "ts-fresh-check: ts/dist differs from tsc's output: run just ts-build" >&2
+  exit 1
+fi
+
+node_modules/.bin/napi build --release --no-const-enum --no-dts-cache \
+  --manifest-path Cargo.toml --package-json-path package.json \
+  --output-dir "$tmp/napi" --dts binding.d.ts >&2
+if ! diff ts/native/binding.d.ts "$tmp/napi/binding.d.ts"; then
+  echo "ts-fresh-check: ts/native/binding.d.ts differs from napi build's: run just ts-build" >&2
+  exit 1
+fi

@@ -1,0 +1,78 @@
+AllCops:
+  # The lowest ABI shipped; the loader also parses on 3.0, so an older Ruby gets its message.
+  TargetRubyVersion: 3.1
+  NewCops: enable
+  SuggestExtensions: false
+  Exclude:
+    - "tmp/**/*"
+    - "target/**/*"
+    - "pkg/**/*"
+
+Layout/LineLength:
+  Max: 120
+  # The red corpus's `# expect:` lines quote whole report lines.
+  AllowedPatterns:
+    - '\A# (expect|never|green): '
+
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+
+Style/Documentation:
+  Exclude:
+    - "spec/**/*"
+    - "red/**/*"
+    - "scripts/**/*"
+
+Metrics/BlockLength:
+  Exclude:
+    - "spec/**/*"
+
+Metrics/MethodLength:
+  Max: 30
+
+Metrics/AbcSize:
+  Max: 40
+
+# Per file: the declarations' shapes and fingerprints are case tables over
+# the kinds of value Ruby can pass, and declare.rb holds the seven declarations.
+Metrics/CyclomaticComplexity:
+  Exclude:
+    - "lib/nmax/shape.rb"
+    - "lib/nmax/registration.rb"
+
+Metrics/PerceivedComplexity:
+  Exclude:
+    - "lib/nmax/shape.rb"
+
+# rspec_example.rb holds the generated examples' bodies and every refusal that
+# keeps a skip or a pending mark from turning a red claim pending. listed.rb
+# is the bins' whole pure logic, one function per refusal text.
+Metrics/ModuleLength:
+  Exclude:
+    - "lib/nmax/shape.rb"
+    - "lib/nmax/declare.rb"
+    - "lib/nmax/rspec_example.rb"
+    - "lib/nmax/listed.rb"
+
+Metrics/ClassLength:
+  Exclude:
+    - "lib/nmax/declare.rb"
+    - "lib/nmax/rspec_example.rb"
+
+Naming/FileName:
+  Exclude:
+    - "scripts/build-gem.rb"
+    - "scripts/red-check.rb"
+    - "scripts/build-test-ext.rb"
+
+# The gem isn't pushed to a public registry yet.
+Gemspec/RequireMFA:
+  Enabled: false
+
+Naming/MethodParameterName:
+  AllowedNames: [rb, io, id]
+
+# Code for a child Ruby (`ruby -e`) is single-quoted on purpose.
+Lint/InterpolationCheck:
+  Exclude:
+    - "spec/**/*"

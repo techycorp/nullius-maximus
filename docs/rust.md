@@ -1,0 +1,72 @@
+# nmax in Rust
+
+How to use nmax from a Rust crate. The example is in the [README](../README.md#rust); what nmax does, precisely, is in
+[product.md](product.md).
+
+A claim is `#[claim]` on the test function that backs it; `source!` and `assumption!` declare source claims and
+assumptions in test code.
+
+## Install
+
+The crates aren't on crates.io. A consumer takes them as a git dependency over SSH, pinned to a commit, and declares
+the `real` feature that turns on the [real tier](glossary.md#real-tier):
+
+```toml
+[dev-dependencies]
+nmax = { git = "ssh://git@github.com/techycorp/nullius-maximus.git", rev = "<sha>" }
+
+[features]
+real = []
+```
+
+Cargo's built-in git authenticates SSH only through a running ssh-agent, so set `[net] git-fetch-with-cli = true` in
+`.cargo/config.toml` to fetch with the git executable instead (the source claim in `crates/nmax/tests/cargo.rs`). It
+needs SSH access to the repository.
+
+Only darwin-arm64 is tested. nmax's gate type-checks the pure-Rust crates for Linux, without building or linking
+them; nothing has been built or run on Linux yet. Windows is not supported.
+
+**Dependency floors.** `nmax-macros` asks for `syn` 3.0.0, `quote` 1.0.35 and `proc-macro2` 1.0.91 or later
+(`syn` 3.0.0's own minimums), so `cargo add` works on a lock already at those; an older lock needs
+`cargo update -p <crate>` first.
+
+## The tiers
+
+`cargo test` runs each claim's `<claim>::nmax_fast`. `cargo test --features real -- ::nmax_real` runs the real tier.
+Rust has no guard binary: run the real tier behind the listing guard in [product.md](product.md), section 5, "The
+empty-run guard". The real tier is never part of the gate.
+
+## The version probe
+
+`nmax::interface! { …, unreachable = …, version_probe = path }` (before `block_on`), a
+`fn(&T) -> Result<String, Box<dyn Error>>`. It answers the real value's version exactly as the claims' `version`
+should compare it: strip a trailing newline or a pre-release suffix there, or declare `exact`. The real tier calls
+it once on the real value and makes a claim red when the answer is outside its `version`, isn't a version, or the
+probe fails ("read the changelog, then update the claim's version"); the runs still run. It prints
+`nmax: <claim>: version: <about> is <answer>; the claim says <version>` before the block, and
+`version not checked` for a claim whose `version` isn't `any` on an interface without one. Prefer `>=` to `=` for
+a subject that updates itself, so an update stays green while the evidence holds. Details:
+[product.md](product.md), section 3.
+
+## The assumption ratchet
+
+`nmax ratchet [--file F] [cargo test args…]` in the consumer's gate, with the features the gate builds, e.g.
+`nmax ratchet --features real`. It counts the tests named `<name>::nmax_assumption` and fails unless the count
+equals the number in the [count file](glossary.md#count-file). It replaces the copied `scripts/assumption-ratchet`.
+Details: [product.md](product.md), section 4a.
+
+Install `nmax` per repository, at the rev the consumer's `Cargo.lock` pins, so the CLI can't drift from the macros.
+A `just` recipe can do this:
+
+1. Read the rev with `cargo pkgid nmax`.
+2. Run `cargo install --locked --git ssh://git@github.com/techycorp/nullius-maximus.git --rev <rev>
+   --config net.git-fetch-with-cli=true --root target/nmax-cli/<rev> nullius-maximus --bin nmax`, and rebuild
+   only when the rev changes.
+
+`cargo install` ignores the repository's `.cargo/config.toml`, hence the `--config`. In a gate, bind the path first,
+so a failed build fails the line: `cli="$(just nmax-cli)" && "$cli" ratchet …`. Inside a `$(…)` argument the
+failure is lost. `cargo run` can't run a dependency's binary, so there is no lighter way. A global `just install`
+from this repository works, but is unpinned.
+
+An `nmax` whose name for the test doesn't match the consumer's pinned macros counts 0 and fails loudly, unless the
+count file says 0.

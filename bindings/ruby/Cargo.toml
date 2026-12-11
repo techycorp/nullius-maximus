@@ -1,0 +1,7 @@
+[workspace]
+resolver = "3"
+members = ["ext/nmax", "spec/fixtures/panic_probe"]
+
+[workspace.package]
+license = "MIT"
+authors = ["TechyCorp"]

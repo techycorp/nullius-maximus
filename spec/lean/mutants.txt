@@ -1,0 +1,650 @@
+# Mutants of the M1 model: each is a deliberate bug, applied to a copy of
+# spec/lean, that must make the build fail and show the statement of the
+# theorem it names false (`lake exe mutants`, run by `just mutants`).
+#
+# Format: a block per mutant. "[name]", then "expect = <theorem>", an
+# optional "statement = <Prop>" with one or more "refute = <proof of
+# ¬ (statement)>", then for each edit "file = <path>",
+# "old = <text>", "new = <text>"; each old text must occur exactly once in
+# its file. "\n" in a value is a line break.
+#
+# Without a statement, the named theorem must fail with `decide` proving
+# its proposition false on a concrete model. With one, the named theorem
+# must prove it on the unmutated code, and each refutation (compiled after
+# "import = <module>", default Nullius.Model, inside "namespace = <ns>",
+# default Nullius.Model, then gated) must prove its negation under the
+# mutant and fail without it.
+
+# The validator alone is wrong: theorem 1 (mem_allErrs) catches it.
+
+[validate drops rule 8]
+expect = mem_allErrs
+statement = ∀ (m : Model Nat Nat Nat Nat) (e : Err Nat Nat Nat Nat), e ∈ allErrs m ↔ Violates m e
+refute = fun h => absurd (h ⟨[⟨3, 0, [0], [], .verifiedTest none [2] [(0, 2)] []⟩], [⟨2, 0⟩], [], [0]⟩ (.bothRoles 2 3)) (by decide)
+file = Nullius/Model.lean
+old = [.bothRoles p.2 c.id] else [])
+new = [] else [])
+
+[validate judges rule 3 by the first claim with the control's ID]
+expect = mem_allErrs
+statement = ∀ (m : Model Nat Nat Nat Nat) (e : Err Nat Nat Nat Nat), e ∈ allErrs m ↔ Violates m e
+refute = fun h => absurd (h ⟨[⟨0, 0, [0], [], .verifiedTest (some 1) [] [(0, 2)] []⟩, ⟨1, 0, [0], [], .verifiedTest none [] [(0, 2)] []⟩, ⟨1, 0, [0], [], .verifiedTest (some 0) [] [(0, 2)] []⟩], [], [], []⟩ (.controlHasControl 0 1)) (by decide)
+file = Nullius/Model.lean
+old = (if m.claims.any (fun d => d.id == k && d.control?.isSome) then
+new = (if ((m.claims.find? fun d => d.id == k).any fun d => d.control?.isSome) then
+
+[validate misses a world ID repeated as the first stand-in]
+expect = mem_allErrs
+statement = ∀ (m : Model Nat Nat Nat Nat) (e : Err Nat Nat Nat Nat), e ∈ allErrs m ↔ Violates m e
+refute = fun h => absurd (h ⟨[], [⟨0, 0⟩, ⟨0, 0⟩], [], []⟩ (.dupWorld 0)) (by decide)
+file = Nullius/Model.lean
+old = (repeated ((m.standIns ++ m.perturbations).map (·.id))).map .dupWorld
+new = (repeated ((m.standIns ++ m.perturbations).map (·.id)).tail).map .dupWorld
+
+[validate judges rule 11 by the first claim with the control's ID]
+expect = mem_allErrs
+statement = ∀ (m : Model Nat Nat Nat Nat) (e : Err Nat Nat Nat Nat), e ∈ allErrs m ↔ Violates m e
+refute = fun h => absurd (h ⟨[⟨0, 0, [0], [], .verifiedTest (some 1) [] [(0, 2)] []⟩, ⟨1, 0, [0], [], .verifiedTest none [] [(0, 2)] []⟩, ⟨1, 3, [0], [], .verifiedTest none [] [(0, 2)] []⟩], [], [], []⟩ (.controlAbout 0 1)) (by decide)
+file = Nullius/Model.lean
+old = (if m.claims.any (fun d => d.id == k && d.about != c.about) then
+new = (if ((m.claims.find? fun d => d.id == k).any fun d => d.about != c.about) then
+
+# The spec and the validator are wrong alike: theorem 1 still holds, so
+# the example model (base_wf) or a rule's witness catches it.
+
+[rule 8 broadened: a wrong-world stand-in may be no claim's faithful stand-in]
+expect = base_wf
+file = Nullius/Model.lean
+old = (∃ p ∈ c.failsIf, p.2 = g) ∧ g ∈ c.faithful
+new = (∃ p ∈ c.failsIf, p.2 = g) ∧ ∃ d ∈ m.claims, g ∈ d.faithful
+file = Nullius/Model.lean
+old = (if p.2 ∈ c.faithful then [.bothRoles p.2 c.id] else [])
+new = (if m.claims.any (fun d => p.2 ∈ d.faithful) then [.bothRoles p.2 c.id] else [])
+
+[rule 10 broadened: source claims need an unreachable stand-in too]
+expect = base_wf
+file = Nullius/Model.lean
+old = | .noUnreachable a => (∃ c ∈ m.claims, c.isTest = true ∧ c.about = a) ∧
+new = | .noUnreachable a => (∃ c ∈ m.claims, c.about = a) ∧
+file = Nullius/Model.lean
+old = if c.isTest ∧ c.about ∉ m.unreachable then
+new = if c.about ∉ m.unreachable then
+
+[a duplicate counted from one occurrence]
+expect = base_wf
+file = Nullius/Model.lean
+old = | .dupClaim i => 2 ≤ (m.claims.map (·.id)).count i
+new = | .dupClaim i => 1 ≤ (m.claims.map (·.id)).count i
+file = Nullius/Model.lean
+old = | .dupWorld i => 2 ≤ ((m.standIns ++ m.perturbations).map (·.id)).count i
+new = | .dupWorld i => 1 ≤ ((m.standIns ++ m.perturbations).map (·.id)).count i
+file = Nullius/Model.lean
+old = | .dupUnreachable a => 2 ≤ m.unreachable.count a
+new = | .dupUnreachable a => 1 ≤ m.unreachable.count a
+file = Nullius/Model.lean
+old = c.id = i ∧ 2 ≤ c.clauses.count k
+new = c.id = i ∧ 1 ≤ c.clauses.count k
+file = Nullius/Model.lean
+old = l.filter fun x => 2 ≤ l.count x
+new = l.filter fun x => 1 ≤ l.count x
+file = Nullius/Validate.lean
+old = x ∈ repeated l ↔ 2 ≤ l.count x
+new = x ∈ repeated l ↔ 1 ≤ l.count x
+
+[rule 2 dropped]
+expect = live_badControl
+file = Nullius/Model.lean
+old = (k = i ∨ ¬ ∃ d ∈ m.claims, d.id = k ∧ d.isTest = true)
+new = (k = i ∨ ¬ ∃ d ∈ m.claims, d.id = k ∧ d.isTest = true) ∧ False
+file = Nullius/Model.lean
+old = (if k = c.id ∨ !(m.claims.any fun d => d.id == k && d.isTest) then
+new = (if (k = c.id ∨ !(m.claims.any fun d => d.id == k && d.isTest)) ∧ False then
+
+[rule 9 dropped]
+expect = live_controlNotFaithful
+file = Nullius/Model.lean
+old = g ∈ c.faithful ∧ ¬ ∃ d ∈ m.claims, d.id = k ∧ g ∈ d.faithful
+new = g ∈ c.faithful ∧ (¬ ∃ d ∈ m.claims, d.id = k ∧ g ∈ d.faithful) ∧ False
+file = Nullius/Model.lean
+old = if !(m.claims.any fun d => d.id == k && g ∈ d.faithful) then
+new = if !(m.claims.any fun d => d.id == k && g ∈ d.faithful) && false then
+
+[rule 7b dropped]
+expect = live_aboutViaFailsIf
+file = Nullius/Model.lean
+old = (∃ p ∈ c.failsIf, p.2 = g) ∧\n      ∃ f ∈ m.standIns, f.id = g ∧ f.about ≠ c.about
+new = (∃ p ∈ c.failsIf, p.2 = g) ∧\n      ∃ f ∈ m.standIns, f.id = g ∧ f.about ≠ c.about ∧ False
+file = Nullius/Model.lean
+old = (if m.standIns.any (fun f => f.id == p.2 && f.about != c.about) then\n        [.aboutViaFailsIf
+new = (if m.standIns.any (fun f => f.id == p.2 && f.about != c.about && false) then\n        [.aboutViaFailsIf
+
+[rule 14 dropped: a clause with no wrong world]
+expect = live_clauseNoWrongWorld
+file = Nullius/Model.lean
+old = (¬ ∃ p ∈ c.failsIf, p.1 = k) ∧ ¬ ∃ p ∈ c.perturbs, p.1 = k
+new = (¬ ∃ p ∈ c.failsIf, p.1 = k) ∧ (¬ ∃ p ∈ c.perturbs, p.1 = k) ∧ False
+file = Nullius/Model.lean
+old = if !(c.failsIf.any (·.1 == k)) && !(c.perturbs.any (·.1 == k)) then
+new = if !(c.failsIf.any (·.1 == k)) && !(c.perturbs.any (·.1 == k)) && false then
+
+[rule 14 counts fails_if only: a perturbation-only clause refused]
+expect = base_wf
+file = Nullius/Model.lean
+old = (¬ ∃ p ∈ c.failsIf, p.1 = k) ∧ ¬ ∃ p ∈ c.perturbs, p.1 = k
+new = ¬ ∃ p ∈ c.failsIf, p.1 = k
+file = Nullius/Model.lean
+old = if !(c.failsIf.any (·.1 == k)) && !(c.perturbs.any (·.1 == k)) then
+new = if !(c.failsIf.any (·.1 == k)) then
+
+[rule 11 dropped]
+expect = live_controlAbout
+file = Nullius/Model.lean
+old = ∃ d ∈ m.claims, d.id = k ∧ d.about ≠ c.about
+new = ∃ d ∈ m.claims, d.id = k ∧ d.about ≠ c.about ∧ False
+file = Nullius/Model.lean
+old = (if m.claims.any (fun d => d.id == k && d.about != c.about) then
+new = (if m.claims.any (fun d => d.id == k && d.about != c.about && false) then
+
+[rule 10 dropped]
+expect = live_noUnreachable
+file = Nullius/Model.lean
+old = a ∉ m.unreachable
+new = a ∉ m.unreachable ∧ False
+file = Nullius/Model.lean
+old = if c.isTest ∧ c.about ∉ m.unreachable then
+new = if c.isTest ∧ c.about ∉ m.unreachable ∧ False then
+
+[rule 12 dropped: a claim with no clauses]
+expect = live_noClauses
+file = Nullius/Model.lean
+old = | .noClauses i => ∃ c ∈ m.claims, c.id = i ∧ c.clauses = []
+new = | .noClauses i => ∃ c ∈ m.claims, c.id = i ∧ c.clauses = [] ∧ False
+file = Nullius/Model.lean
+old = (if c.clauses = [] then [.noClauses c.id] else []) ++
+new = (if c.clauses = [] ∧ False then [.noClauses c.id] else []) ++
+
+[rule 13 dropped: a wrong-world stand-in under an undeclared clause]
+expect = live_undeclaredClause
+file = Nullius/Model.lean
+old = k ∉ c.clauses\n  | .dupClause
+new = k ∉ c.clauses ∧ False\n  | .dupClause
+file = Nullius/Model.lean
+old = (fun k => if k ∉ c.clauses then [.undeclaredClause c.id k] else [])
+new = (fun k => if k ∉ c.clauses ∧ False then [.undeclaredClause c.id k] else [])
+
+[rule 13 misses a perturbation under an undeclared clause]
+expect = live_undeclaredClause_perturbs
+file = Nullius/Model.lean
+old = ((∃ p ∈ c.failsIf, p.1 = k) ∨ (∃ p ∈ c.perturbs, p.1 = k) ∨
+new = ((∃ p ∈ c.failsIf, p.1 = k) ∨ (∃ p ∈ c.perturbs, p.1 = k ∧ False) ∨
+file = Nullius/Model.lean
+old = ((c.failsIf ++ c.perturbs).map (·.1) ++ c.needs.map (·.1) ++ c.needs.map (·.2)).flatMap
+new = (c.failsIf.map (·.1) ++ c.needs.map (·.1) ++ c.needs.map (·.2)).flatMap
+
+[rule 13 misses an undeclared clause that needs another]
+expect = live_undeclaredClause_needer
+file = Nullius/Model.lean
+old = (∃ p ∈ c.needs, p.1 = k) ∨ (∃ p ∈ c.needs, p.2 = k)) ∧
+new = (∃ p ∈ c.needs, p.1 = k ∧ False) ∨ (∃ p ∈ c.needs, p.2 = k)) ∧
+file = Nullius/Model.lean
+old = ((c.failsIf ++ c.perturbs).map (·.1) ++ c.needs.map (·.1) ++ c.needs.map (·.2)).flatMap
+new = ((c.failsIf ++ c.perturbs).map (·.1) ++ c.needs.map (·.2)).flatMap
+
+[rule 13 misses an undeclared clause another needs]
+expect = live_undeclaredClause_needed
+file = Nullius/Model.lean
+old = (∃ p ∈ c.needs, p.1 = k) ∨ (∃ p ∈ c.needs, p.2 = k)) ∧
+new = (∃ p ∈ c.needs, p.1 = k) ∨ (∃ p ∈ c.needs, p.2 = k ∧ False)) ∧
+file = Nullius/Model.lean
+old = ((c.failsIf ++ c.perturbs).map (·.1) ++ c.needs.map (·.1) ++ c.needs.map (·.2)).flatMap
+new = ((c.failsIf ++ c.perturbs).map (·.1) ++ c.needs.map (·.1)).flatMap
+
+[rule 15 dropped: a repeated clause]
+expect = live_dupClause
+file = Nullius/Model.lean
+old = c.id = i ∧ 2 ≤ c.clauses.count k
+new = c.id = i ∧ 2 ≤ c.clauses.count k ∧ False
+file = Nullius/Model.lean
+old = (repeated c.clauses).map (.dupClause c.id) ++
+new = ((repeated c.clauses).map (.dupClause c.id)).filter (fun _ => false) ++
+
+[rule 16 dropped: a cycle in needs]
+expect = live_needsCycle
+file = Nullius/Model.lean
+old = c.id = i ∧ Reaches c.needs c.clauses.length k k
+new = c.id = i ∧ Reaches c.needs c.clauses.length k k ∧ False
+file = Nullius/Model.lean
+old = if reachB c.needs c.clauses.length k k then [.needsCycle c.id k] else []) ++
+new = if reachB c.needs c.clauses.length k k && false then [.needsCycle c.id k] else []) ++
+
+[rule 16 allows a clause needing itself: a self-need is no step]
+expect = live_needsCycle_self
+file = Nullius/Model.lean
+old = | s + 1, j, k => ∃ p ∈ n, p.1 = j ∧ (p.2 = k ∨ Reaches n s p.2 k)
+new = | s + 1, j, k => ∃ p ∈ n, p.1 = j ∧ (p.2 = k ∧ p.1 ≠ p.2 ∨ Reaches n s p.2 k)
+file = Nullius/Model.lean
+old = | s + 1, j, k => n.any fun p => p.1 == j && (p.2 == k || reachB n s p.2 k)
+new = | s + 1, j, k => n.any fun p => p.1 == j && (p.2 == k && p.1 != p.2 || reachB n s p.2 k)
+
+[rule 17 dropped: one wrong world under two clauses]
+expect = live_sharedWrongWorld
+file = Nullius/Model.lean
+old = ∃ q ∈ c.failsIf ++ c.perturbs, q.2 = g ∧ q.1 ≠ p.1
+new = ∃ q ∈ c.failsIf ++ c.perturbs, q.2 = g ∧ q.1 ≠ p.1 ∧ False
+file = Nullius/Model.lean
+old = if (c.failsIf ++ c.perturbs).any (fun q => q.2 == p.2 && q.1 != p.1) then
+new = if (c.failsIf ++ c.perturbs).any (fun q => q.2 == p.2 && q.1 != p.1 && false) then
+
+[rule 18 dropped: a missing perturbation]
+expect = live_missingPerturbation
+file = Nullius/Model.lean
+old = ¬ ∃ f ∈ m.perturbations, f.id = g
+new = (¬ ∃ f ∈ m.perturbations, f.id = g) ∧ False
+file = Nullius/Model.lean
+old = (if !(m.perturbations.any fun f => f.id == p.2) then
+new = (if !(m.perturbations.any fun f => f.id == p.2) && false then
+
+[rule 19 dropped: a perturbation about another subject]
+expect = live_aboutViaPerturb
+file = Nullius/Model.lean
+old = ∃ f ∈ m.perturbations, f.id = g ∧ f.about ≠ c.about
+new = ∃ f ∈ m.perturbations, f.id = g ∧ f.about ≠ c.about ∧ False
+file = Nullius/Model.lean
+old = (if m.perturbations.any (fun f => f.id == p.2 && f.about != c.about) then
+new = (if m.perturbations.any (fun f => f.id == p.2 && f.about != c.about && false) then
+
+[rule 1b over stand-ins only: a perturbation may reuse a stand-in's ID]
+expect = live_dupWorld_perturbation
+file = Nullius/Model.lean
+old = | .dupWorld i => 2 ≤ ((m.standIns ++ m.perturbations).map (·.id)).count i
+new = | .dupWorld i => 2 ≤ (m.standIns.map (·.id)).count i
+file = Nullius/Model.lean
+old = (repeated ((m.standIns ++ m.perturbations).map (·.id))).map .dupWorld
+new = (repeated (m.standIns.map (·.id))).map .dupWorld
+
+# M2: the assumptions of theorem 5 (stand_in_runs_transfer, stated as
+# `Transfers` in Nullius.Setup). The refutations together falsify each
+# conjunct of the conclusion, so a typo in any one of them is caught.
+
+[BrokenIgnoresSubject weakened to nothing]
+expect = stand_in_runs_transfer
+import = Nullius.Setup
+namespace = Nullius.Control
+statement = Transfers
+refute = fun h => absurd (h notBroken brokenDependsOnSubject (fun _ _ => Or.inr trivial)\n    (by intro e e' v he he'; cases e <;> cases e' <;> simp at he he' <;> cases v <;> rfl)\n    .broken .real (by decide) .a .b rfl rfl).2.1 (by decide)
+refute = fun h => (h notBroken brokenDependsOnSubject (fun _ _ => Or.inr trivial)\n    (by intro e e' v he he'; cases e <;> cases e' <;> simp at he he' <;> cases v <;> rfl)\n    .broken .real (by decide) .a .b rfl rfl).2.2 (fun v v' => by cases v <;> cases v' <;> rfl)
+file = Nullius/Setup.lean
+old = ∀ e, ¬ ok e → IgnoresSubject T e
+new = ∀ e, ¬ ok e → IgnoresSubject T e ∨ True
+
+[ThroughInjection weakened to nothing]
+expect = stand_in_runs_transfer
+import = Nullius.Setup
+namespace = Nullius.Control
+statement = Transfers
+refute = fun h => absurd (h notBroken realErrors (by intro e he v v'; cases e <;> simp at he <;> rfl)\n    (fun _ _ _ _ _ => Or.inr trivial) .standIn .real (by decide) .a .b rfl rfl).1 (by decide)
+refute = fun h => absurd (h notBroken standInModeOnly (by intro e he v v'; cases e <;> simp at he <;> rfl)\n    (fun _ _ _ _ _ => Or.inr trivial) .standIn .real (by decide) .a .b rfl rfl).2.1 (by decide)
+refute = fun h => (h notBroken standInModeOnly (by intro e he v v'; cases e <;> simp at he <;> rfl)\n    (fun _ _ _ _ _ => Or.inr trivial) .standIn .real (by decide) .a .b rfl rfl).2.2 (fun v v' => by cases v <;> cases v' <;> rfl)
+file = Nullius/Setup.lean
+old = ∀ e e' v, ok e → ok e' → T e v = T e' v
+new = ∀ e e' v, ok e → ok e' → T e v = T e' v ∨ True
+
+# M3: the verdict (Nullius.Run, Nullius.Verdict, Nullius.NonVacuous).
+
+[unreachable run accepts a pass]
+expect = bridge_none
+import = Nullius.Run
+statement = BridgeNone
+refute = fun h => by\n    have hwf : WF oneClaim := (validate_eq_nil_iff oneClaim).mp (by decide)\n    have := h oneClaim unreachablePassWorld Control.notBroken hwf _ (List.mem_singleton_self _) rfl rfl (by decide) 0 ⟨1, by decide⟩\n      ⟨fun _ _ => by intro e he v v'; cases e <;> simp [Control.notBroken] at he; rfl,\n       fun _ _ => by intro e e' v he he'; cases e <;> cases e' <;> simp [Control.notBroken] at he he' <;> cases v <;> rfl,\n       by intro _ e v he _; cases e <;> simp [Control.notBroken] at he; rfl⟩\n      (by unfold FastGreen; decide) (by unfold RealTierGreen; decide)\n    exact this.2.1 rfl
+file = Nullius/Run.lean
+old = r.unreachable c.id c.about = some .error)
+new = r.unreachable c.id c.about = some .error ∨ r.unreachable c.id c.about = some .pass)
+file = Nullius/Run.lean
+old = r.unreachable c.id c.about == some .error)
+new = r.unreachable c.id c.about == some .error || r.unreachable c.id c.about == some .pass)
+
+[unreachable run accepts a pass: the real setup unchecked]
+expect = bridge_none_real
+import = Nullius.Run
+statement = BridgeNoneReal
+refute = fun h => by\n    have hwf : WF oneClaim := (validate_eq_nil_iff oneClaim).mp (by decide)\n    have := h oneClaim unreachablePassWorld Control.notBroken hwf _ (List.mem_singleton_self _) rfl rfl\n      ⟨fun _ _ => by intro e he v v'; cases e <;> simp [Control.notBroken] at he; rfl,\n       fun _ _ => by intro e e' v he he'; cases e <;> cases e' <;> simp [Control.notBroken] at he he' <;> cases v <;> rfl,\n       by intro _ e v he _; cases e <;> simp [Control.notBroken] at he; rfl⟩\n      (by unfold FastGreen; decide) (by unfold RealTierGreen; decide)\n    exact this rfl
+file = Nullius/Run.lean
+old = r.unreachable c.id c.about = some .error)
+new = r.unreachable c.id c.about = some .error ∨ r.unreachable c.id c.about = some .pass)
+file = Nullius/Run.lean
+old = r.unreachable c.id c.about == some .error)
+new = r.unreachable c.id c.about == some .error || r.unreachable c.id c.about == some .pass)
+
+[rule 8 dropped]
+expect = nonVacuous
+import = Nullius.Run
+statement = NonVacuous
+refute = fun h => by\n    have hwf : WF bothRolesModel := (validate_eq_nil_iff bothRolesModel).mp (by decide)\n    obtain ⟨E, V, ok, w, -, -, -, hall⟩ := h bothRolesModel hwf\n    have hg := (hall _ (List.mem_singleton_self _)).2.2.1\n    unfold FastGreen at hg\n    have hp := hg.1 0 (by simp) 0 (by simp)\n    have hw := (hg.2.1 (0, 0) (by simp)).1\n    dsimp only at hw\n    rw [hp] at hw\n    cases hw
+file = Nullius/Model.lean
+old = (∃ p ∈ c.failsIf, p.2 = g) ∧ g ∈ c.faithful
+new = (∃ p ∈ c.failsIf, p.2 = g) ∧ g ∈ c.faithful ∧ False
+file = Nullius/Model.lean
+old = (if p.2 ∈ c.faithful then [.bothRoles p.2 c.id] else [])
+new = (if p.2 ∈ c.faithful ∧ False then [.bothRoles p.2 c.id] else [])
+
+[real-tier verdict reads the control's own run, not the in-process one]
+expect = real_tier_frame
+import = Nullius.Run
+statement = ∀ (r r' : Run Nat Nat Nat Nat) (c : Claim Nat Nat Nat Nat), (∀ j, r.real c.id j = r'.real c.id j) → (∀ k, r.ctl c.id k = r'.ctl c.id k) → (∀ j g, r.proc c.id j g = r'.proc c.id j g) → (RealTierGreen r c ↔ RealTierGreen r' c)
+refute = fun h => by\n    have := (h allPass realOneErrors ⟨0, 0, [0], [], .verifiedTest (some 1) [0] [(0, 1)] []⟩ (fun _ => rfl) (fun _ => rfl) (fun _ _ => rfl)).1\n      (by unfold RealTierGreen; decide)\n    revert this; unfold RealTierGreen; decide
+file = Nullius/Run.lean
+old = ∀ k, c.control? = some k → r.ctl c.id k = some .pass
+new = ∀ k, c.control? = some k → ∀ j ∈ c.clauses, r.real k j = some .pass
+file = Nullius/Run.lean
+old = c.control?.all fun k => r.ctl c.id k == some .pass
+new = c.control?.all fun k => c.clauses.all fun j => r.real k j == some .pass
+
+[wrong-world error accepted, both forms]
+expect = bridge_assertion
+import = Nullius.Run
+statement = BridgeAssertion
+refute = fun h => by\n    have hwf : WF oneClaim := (validate_eq_nil_iff oneClaim).mp (by decide)\n    obtain ⟨o, o', -, h2⟩ := h oneClaim errorWorld errorProbe (fun _ => true) hwf _\n      (List.mem_singleton_self _) rfl (by decide) 0 ⟨1, by decide⟩ rfl (by unfold FastGreen; decide)\n    exact absurd h2 (by simp)
+file = Nullius/Run.lean
+old = (∀ p ∈ fs, Isolated c p.1 (r.standIn c.id · p.2)) ∧
+new = (∀ p ∈ fs, Isolated c p.1 (r.standIn c.id · p.2) ∨ r.standIn c.id p.1 p.2 = some .error) ∧
+file = Nullius/Run.lean
+old = fs.all (fun p => isolatedB c p.1 (r.standIn c.id · p.2)) &&
+new = fs.all (fun p => isolatedB c p.1 (r.standIn c.id · p.2) || r.standIn c.id p.1 p.2 == some .error) &&
+
+[wrong-world error accepted, both forms: both tiers]
+expect = bridge_assertion_both_tiers
+import = Nullius.Run
+statement = BridgeAssertionBothTiers
+refute = fun h => by\n    have hwf : WF oneClaim := (validate_eq_nil_iff oneClaim).mp (by decide)\n    obtain ⟨o, o', -, h2⟩ := h oneClaim errorWorld errorProbe (fun _ => true) hwf _\n      (List.mem_singleton_self _) rfl 0 ⟨1, by decide⟩ rfl (by unfold FastGreen; decide) (by unfold RealTierGreen; decide)\n    exact absurd h2 (by simp)
+file = Nullius/Run.lean
+old = (∀ p ∈ fs, Isolated c p.1 (r.standIn c.id · p.2)) ∧
+new = (∀ p ∈ fs, Isolated c p.1 (r.standIn c.id · p.2) ∨ r.standIn c.id p.1 p.2 = some .error) ∧
+file = Nullius/Run.lean
+old = fs.all (fun p => isolatedB c p.1 (r.standIn c.id · p.2)) &&
+new = fs.all (fun p => isolatedB c p.1 (r.standIn c.id · p.2) || r.standIn c.id p.1 p.2 == some .error) &&
+
+[the checker alone accepts a wrong-world error]
+expect = verdictFast_iff
+import = Nullius.Run
+statement = ∀ (r : Run Nat Nat Nat Nat) (c : Claim Nat Nat Nat Nat), verdictFast r c = true ↔ FastGreen r c
+refute = fun h => absurd ((h (Run.ofTests oneClaim errorWorld) ⟨0, 0, [0], [], .verifiedTest none [0] [(0, 1)] []⟩).mp (by decide))\n    (by unfold FastGreen; decide)
+file = Nullius/Run.lean
+old = fs.all (fun p => isolatedB c p.1 (r.standIn c.id · p.2)) &&
+new = fs.all (fun p => isolatedB c p.1 (r.standIn c.id · p.2) || r.standIn c.id p.1 p.2 == some .error) &&
+
+[faithful check dropped, both forms]
+expect = fast_live
+file = Nullius/Run.lean
+old = (∀ g ∈ fa, ∀ j ∈ c.clauses, r.standIn c.id j g = some .pass) ∧
+new = (∀ g ∈ fa, True) ∧
+file = Nullius/Run.lean
+old = fa.all (fun g => c.clauses.all fun j => r.standIn c.id j g == some .pass) &&
+new = fa.all (fun _ => true) &&
+
+[faithful stand-in made required again, both forms]
+expect = fast_live
+file = Nullius/Run.lean
+old = (∀ g ∈ fa, ∀ j ∈ c.clauses, r.standIn c.id j g = some .pass) ∧
+new = fa ≠ [] ∧ (∀ g ∈ fa, ∀ j ∈ c.clauses, r.standIn c.id j g = some .pass) ∧
+file = Nullius/Run.lean
+old = fa.all (fun g => c.clauses.all fun j => r.standIn c.id j g == some .pass) &&
+new = !fa.isEmpty && fa.all (fun g => c.clauses.all fun j => r.standIn c.id j g == some .pass) &&
+
+[control dropped from the real-tier verdict, both forms]
+expect = real_tier_live
+file = Nullius/Run.lean
+old = ∀ k, c.control? = some k → r.ctl c.id k = some .pass
+new = True
+file = Nullius/Run.lean
+old = c.control?.all fun k => r.ctl c.id k == some .pass
+new = true
+
+[faithful check dropped, both forms: the stand-in setup goes unchecked]
+expect = bridge_none
+import = Nullius.Run
+statement = BridgeNone
+refute = fun h => by\n    have hwf : WF oneClaim := (validate_eq_nil_iff oneClaim).mp (by decide)\n    have := h oneClaim brokenStandInWorld Control.notBroken hwf _ (List.mem_singleton_self _) rfl rfl (by decide) 0 ⟨1, by decide⟩\n      ⟨fun _ _ => by intro e he v v'; cases e <;> simp [Control.notBroken] at he; rfl,\n       fun _ _ => by intro e e' v he he'; cases e <;> cases e' <;> simp [Control.notBroken] at he he' <;> rfl,\n       by intro _ e v he hp; cases e <;> simp [Control.notBroken] at he; simp [brokenStandInWorld, whole] at hp⟩\n      (by unfold FastGreen; decide) (by unfold RealTierGreen; decide)\n    exact this.1 rfl
+file = Nullius/Run.lean
+old = (∀ g ∈ fa, ∀ j ∈ c.clauses, r.standIn c.id j g = some .pass) ∧
+new = (∀ g ∈ fa, True) ∧
+file = Nullius/Run.lean
+old = fa.all (fun g => c.clauses.all fun j => r.standIn c.id j g == some .pass) &&
+new = fa.all (fun _ => true) &&
+
+[faithful check dropped, both forms: the assertion may never pass]
+expect = bridge_assertion
+import = Nullius.Run
+statement = BridgeAssertion
+refute = fun h => by\n    have hwf : WF oneClaim := (validate_eq_nil_iff oneClaim).mp (by decide)\n    obtain ⟨o, o', h1, -⟩ := h oneClaim blindWorld (fun _ _ => some ()) (fun _ => false) hwf _\n      (List.mem_singleton_self _) rfl (by decide) 0 ⟨1, by decide⟩ rfl (by unfold FastGreen; decide)\n    exact absurd h1 (by simp)
+file = Nullius/Run.lean
+old = (∀ g ∈ fa, ∀ j ∈ c.clauses, r.standIn c.id j g = some .pass) ∧
+new = (∀ g ∈ fa, True) ∧
+file = Nullius/Run.lean
+old = fa.all (fun g => c.clauses.all fun j => r.standIn c.id j g == some .pass) &&
+new = fa.all (fun _ => true) &&
+
+# Decision 33: the in-process runs of a claim with no faithful stand-in.
+
+[in-process check dropped, both forms]
+expect = real_tier_live
+file = Nullius/Run.lean
+old = (c.faithful = [] → ∀ p ∈ c.failsIf, Isolated c p.1 (r.proc c.id · p.2))
+new = True
+file = Nullius/Run.lean
+old = (!c.faithful.isEmpty || c.failsIf.all (fun p => isolatedB c p.1 (r.proc c.id · p.2)))
+new = true
+
+[in-process check applied with a faithful stand-in too, both forms]
+expect = real_tier_live
+file = Nullius/Run.lean
+old = (c.faithful = [] → ∀ p ∈ c.failsIf, Isolated c p.1 (r.proc c.id · p.2))
+new = (∀ p ∈ c.failsIf, Isolated c p.1 (r.proc c.id · p.2))
+file = Nullius/Run.lean
+old = (!c.faithful.isEmpty || c.failsIf.all (fun p => isolatedB c p.1 (r.proc c.id · p.2)))
+new = (c.failsIf.all (fun p => isolatedB c p.1 (r.proc c.id · p.2)))
+
+[any one wrong-world stand-in in process instead of each, both forms]
+expect = real_tier_live
+file = Nullius/Run.lean
+old = (c.faithful = [] → ∀ p ∈ c.failsIf, Isolated c p.1 (r.proc c.id · p.2))
+new = (c.faithful = [] → ∃ p ∈ c.failsIf, Isolated c p.1 (r.proc c.id · p.2))
+file = Nullius/Run.lean
+old = (!c.faithful.isEmpty || c.failsIf.all (fun p => isolatedB c p.1 (r.proc c.id · p.2)))
+new = (!c.faithful.isEmpty || c.failsIf.any (fun p => isolatedB c p.1 (r.proc c.id · p.2)))
+
+[in-process runs only for claims without a control, both forms]
+expect = real_tier_live
+file = Nullius/Run.lean
+old = (c.faithful = [] → ∀ p ∈ c.failsIf, Isolated c p.1 (r.proc c.id · p.2))
+new = (c.faithful = [] → c.control? = none → ∀ p ∈ c.failsIf, Isolated c p.1 (r.proc c.id · p.2))
+file = Nullius/Run.lean
+old = (!c.faithful.isEmpty || c.failsIf.all (fun p => isolatedB c p.1 (r.proc c.id · p.2)))
+new = (!c.faithful.isEmpty || c.control?.isSome || c.failsIf.all (fun p => isolatedB c p.1 (r.proc c.id · p.2)))
+
+[an in-process error accepted, both forms]
+expect = real_tier_live
+file = Nullius/Run.lean
+old = (c.faithful = [] → ∀ p ∈ c.failsIf, Isolated c p.1 (r.proc c.id · p.2))
+new = (c.faithful = [] → ∀ p ∈ c.failsIf, Isolated c p.1 (r.proc c.id · p.2) ∨ r.proc c.id p.1 p.2 = some .error)
+file = Nullius/Run.lean
+old = (!c.faithful.isEmpty || c.failsIf.all (fun p => isolatedB c p.1 (r.proc c.id · p.2)))
+new = (!c.faithful.isEmpty || c.failsIf.all (fun p => isolatedB c p.1 (r.proc c.id · p.2) || r.proc c.id p.1 p.2 == some .error))
+
+[the checker alone accepts an in-process error]
+expect = verdictRealTier_iff
+import = Nullius.Run
+statement = ∀ (r : Run Nat Nat Nat Nat) (c : Claim Nat Nat Nat Nat), verdictRealTier r c = true ↔ RealTierGreen r c
+refute = fun h => absurd ((h { greenRun with proc := fun _ _ _ => some .error } nfClaim).mp (by decide))\n    (by unfold RealTierGreen nfClaim; decide)
+file = Nullius/Run.lean
+old = (!c.faithful.isEmpty || c.failsIf.all (fun p => isolatedB c p.1 (r.proc c.id · p.2)))
+new = (!c.faithful.isEmpty || c.failsIf.all (fun p => isolatedB c p.1 (r.proc c.id · p.2) || r.proc c.id p.1 p.2 == some .error))
+
+[the real-tier verdict reads the fast-tier stand-in row, not the in-process one, both forms]
+expect = real_tier_frame
+import = Nullius.Run
+statement = ∀ (r r' : Run Nat Nat Nat Nat) (c : Claim Nat Nat Nat Nat), (∀ j, r.real c.id j = r'.real c.id j) → (∀ k, r.ctl c.id k = r'.ctl c.id k) → (∀ j g, r.proc c.id j g = r'.proc c.id j g) → (RealTierGreen r c ↔ RealTierGreen r' c)
+refute = fun h => by\n    have := (h greenRun { greenRun with standIn := fun _ _ _ => some .pass } nfClaim (fun _ => rfl) (fun _ => rfl) (fun _ _ => rfl)).1\n      (by unfold RealTierGreen nfClaim; decide)\n    revert this; unfold RealTierGreen nfClaim; decide
+file = Nullius/Run.lean
+old = (c.faithful = [] → ∀ p ∈ c.failsIf, Isolated c p.1 (r.proc c.id · p.2))
+new = (c.faithful = [] → ∀ p ∈ c.failsIf, Isolated c p.1 (r.standIn c.id · p.2))
+file = Nullius/Run.lean
+old = (!c.faithful.isEmpty || c.failsIf.all (fun p => isolatedB c p.1 (r.proc c.id · p.2)))
+new = (!c.faithful.isEmpty || c.failsIf.all (fun p => isolatedB c p.1 (r.standIn c.id · p.2)))
+
+[the in-process run reads the fast setup]
+expect = bridge_in_process
+import = Nullius.Run
+statement = BridgeInProcess
+refute = fun h => by\n    have hwf : WF noFaithfulModel := (validate_eq_nil_iff noFaithfulModel).mp (by decide)\n    exact h noFaithfulModel sepWorld hwf _ (List.mem_singleton_self _) rfl rfl 0 ⟨1, by decide⟩\n      (by unfold RealTierGreen nfClaim; decide) (fun _ _ => rfl)
+file = Nullius/Run.lean
+old = proc i j g := if m.standIns.any (·.id == g) then some (w.test i j (w.eProc i) (w.standInV g))
+new = proc i j g := if m.standIns.any (·.id == g) then some (w.test i j w.eStandIn (w.standInV g))
+
+[the in-process run uses the real subject]
+expect = nonVacuous
+import = Nullius.Run
+statement = NonVacuous
+refute = fun h => by\n    have hwf : WF noFaithfulModel := (validate_eq_nil_iff noFaithfulModel).mp (by decide)\n    obtain ⟨E, V, ok, w, -, -, -, hall⟩ := h noFaithfulModel hwf\n    have hV := (hall _ (List.mem_singleton_self _)).2.2.2\n    have h1 := hV.1 0 (by decide)\n    have h2 := (hV.2.2.1 rfl (0, 1) (by decide)).1\n    simp [Run.ofTests, noFaithfulModel, nfClaim] at h1 h2\n    rw [h1] at h2\n    cases h2
+file = Nullius/Run.lean
+old = proc i j g := if m.standIns.any (·.id == g) then some (w.test i j (w.eProc i) (w.standInV g))
+new = proc i j g := if m.standIns.any (·.id == g) then some (w.test i j (w.eProc i) w.vReal)
+
+# M1b/M2b: isolation (writer's call 3), needs, perturbations, the record.
+
+[isolation dropped, both forms: a careless wrong world passes]
+expect = fast_live
+file = Nullius/Run.lean
+old = ∀ j ∈ c.clauses, j ≠ k → (j, k) ∉ c.needs → row j = some .pass
+new = ∀ j ∈ c.clauses, True
+file = Nullius/Run.lean
+old = c.clauses.all fun j => j == k || c.needs.contains (j, k) || row j == some .pass
+new = c.clauses.all fun _ => true
+
+[isolation accepts "not an assertion failure" for "pass", both forms]
+expect = fast_live
+file = Nullius/Run.lean
+old = ∀ j ∈ c.clauses, j ≠ k → (j, k) ∉ c.needs → row j = some .pass
+new = ∀ j ∈ c.clauses, j ≠ k → (j, k) ∉ c.needs → row j ≠ some .assertFail
+file = Nullius/Run.lean
+old = c.clauses.all fun j => j == k || c.needs.contains (j, k) || row j == some .pass
+new = c.clauses.all fun j => j == k || c.needs.contains (j, k) || row j != some .assertFail
+
+[exemption reversed: the needed clause exempt, not the dependent, both forms]
+expect = fast_live
+file = Nullius/Run.lean
+old = ∀ j ∈ c.clauses, j ≠ k → (j, k) ∉ c.needs → row j = some .pass
+new = ∀ j ∈ c.clauses, j ≠ k → (k, j) ∉ c.needs → row j = some .pass
+file = Nullius/Run.lean
+old = c.clauses.all fun j => j == k || c.needs.contains (j, k) || row j == some .pass
+new = c.clauses.all fun j => j == k || c.needs.contains (k, j) || row j == some .pass
+
+[exemption applied to every clause once one needs k, both forms]
+expect = fast_live
+file = Nullius/Run.lean
+old = ∀ j ∈ c.clauses, j ≠ k → (j, k) ∉ c.needs → row j = some .pass
+new = ∀ j ∈ c.clauses, j ≠ k → (¬ ∃ i ∈ c.clauses, (i, k) ∈ c.needs) → row j = some .pass
+file = Nullius/Run.lean
+old = c.clauses.all fun j => j == k || c.needs.contains (j, k) || row j == some .pass
+new = c.clauses.all fun j => j == k || c.needs.any (·.2 == k) || row j == some .pass
+
+[needs read transitively, both forms]
+expect = fast_live
+file = Nullius/Run.lean
+old = ∀ j ∈ c.clauses, j ≠ k → (j, k) ∉ c.needs → row j = some .pass
+new = ∀ j ∈ c.clauses, j ≠ k → ¬ Reaches c.needs c.clauses.length j k → row j = some .pass
+file = Nullius/Run.lean
+old = c.clauses.all fun j => j == k || c.needs.contains (j, k) || row j == some .pass
+new = c.clauses.all fun j => j == k || reachB c.needs c.clauses.length j k || row j == some .pass
+
+[faithful stand-in passing any clause, not every clause, both forms]
+expect = fast_live
+file = Nullius/Run.lean
+old = (∀ g ∈ fa, ∀ j ∈ c.clauses, r.standIn c.id j g = some .pass) ∧
+new = (∀ g ∈ fa, ∃ j ∈ c.clauses, r.standIn c.id j g = some .pass) ∧
+file = Nullius/Run.lean
+old = fa.all (fun g => c.clauses.all fun j => r.standIn c.id j g == some .pass) &&
+new = fa.all (fun g => c.clauses.any fun j => r.standIn c.id j g == some .pass) &&
+
+[real subject passing any clause, not every clause, both forms]
+expect = real_tier_live
+file = Nullius/Run.lean
+old = (∀ j ∈ c.clauses, r.real c.id j = some .pass) ∧
+new = (∃ j ∈ c.clauses, r.real c.id j = some .pass) ∧
+file = Nullius/Run.lean
+old = c.clauses.all (fun j => r.real c.id j == some .pass) &&
+new = c.clauses.any (fun j => r.real c.id j == some .pass) &&
+
+[isolation dropped for perturbation rows only, both forms]
+expect = real_tier_live
+file = Nullius/Run.lean
+old = (∀ p ∈ c.perturbs, Isolated c p.1 (r.proc c.id · p.2))
+new = (∀ p ∈ c.perturbs, r.proc c.id p.1 p.2 = some .assertFail)
+file = Nullius/Run.lean
+old = c.perturbs.all (fun p => isolatedB c p.1 (r.proc c.id · p.2))
+new = c.perturbs.all (fun p => r.proc c.id p.1 p.2 == some .assertFail)
+
+[isolation dropped for in-process stand-in rows only, both forms]
+expect = real_tier_live
+file = Nullius/Run.lean
+old = (c.faithful = [] → ∀ p ∈ c.failsIf, Isolated c p.1 (r.proc c.id · p.2))
+new = (c.faithful = [] → ∀ p ∈ c.failsIf, r.proc c.id p.1 p.2 = some .assertFail)
+file = Nullius/Run.lean
+old = (!c.faithful.isEmpty || c.failsIf.all (fun p => isolatedB c p.1 (r.proc c.id · p.2)))
+new = (!c.faithful.isEmpty || c.failsIf.all (fun p => r.proc c.id p.1 p.2 == some .assertFail))
+
+[perturbations judged only with no faithful stand-in, both forms]
+expect = real_tier_live
+file = Nullius/Run.lean
+old = (∀ p ∈ c.perturbs, Isolated c p.1 (r.proc c.id · p.2))
+new = (c.faithful = [] → ∀ p ∈ c.perturbs, Isolated c p.1 (r.proc c.id · p.2))
+file = Nullius/Run.lean
+old = c.perturbs.all (fun p => isolatedB c p.1 (r.proc c.id · p.2))
+new = (!c.faithful.isEmpty || c.perturbs.all (fun p => isolatedB c p.1 (r.proc c.id · p.2)))
+
+[perturbation dropped from the real-tier verdict, both forms]
+expect = real_tier_live
+file = Nullius/Run.lean
+old = (∀ p ∈ c.perturbs, Isolated c p.1 (r.proc c.id · p.2))
+new = True
+file = Nullius/Run.lean
+old = c.perturbs.all (fun p => isolatedB c p.1 (r.proc c.id · p.2))
+new = true
+
+[a perturbation run in the fast tier, both forms]
+expect = fast_live
+file = Nullius/Run.lean
+old = (∀ p ∈ fs, Isolated c p.1 (r.standIn c.id · p.2)) ∧
+new = (∀ p ∈ fs, Isolated c p.1 (r.standIn c.id · p.2)) ∧ (∀ p ∈ c.perturbs, Isolated c p.1 (r.standIn c.id · p.2)) ∧
+file = Nullius/Run.lean
+old = fs.all (fun p => isolatedB c p.1 (r.standIn c.id · p.2)) &&
+new = fs.all (fun p => isolatedB c p.1 (r.standIn c.id · p.2)) && c.perturbs.all (fun p => isolatedB c p.1 (r.standIn c.id · p.2)) &&
+
+[a perturbation run in the fast setup]
+expect = perturbation_in_process
+import = Nullius.Run
+statement = BridgePerturbation
+refute = fun h => by\n    have hwf : WF perturbModel := (validate_eq_nil_iff perturbModel).mp (by decide)\n    exact (h perturbModel sepWorld hwf _ (List.mem_singleton_self _) 0 2 (by decide)\n      (by unfold RealTierGreen pertClaim; decide)).2.2 (fun _ _ => rfl)
+file = Nullius/Run.lean
+old = else if m.perturbations.any (·.id == g) then some (w.test i j (w.eProc i) (w.perturbV g))
+new = else if m.perturbations.any (·.id == g) then some (w.test i j w.eStandIn (w.perturbV g))
+
+[a whole run reads only its first clause]
+expect = record_live
+file = Nullius/Run.lean
+old = if os.isEmpty || os.contains .error then .error
+new = if (os.take 1).isEmpty || (os.take 1).contains .error then .error
+file = Nullius/Run.lean
+old = else if os.all (· == .pass) then .pass
+new = else if (os.take 1).all (· == .pass) then .pass
+
+[not reached projected to a pass]
+expect = record_live
+file = Nullius/Run.lean
+old = | .notReached => .error
+new = | .notReached => .pass
+
+[a pass overrides an earlier failure]
+expect = record_live
+file = Nullius/Run.lean
+old = | .failed, _ => .failed\n  | _, true => .passed
+new = | _, true => .passed\n  | .failed, _ => .failed

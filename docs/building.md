@@ -1,0 +1,37 @@
+# Building nmax
+
+The main `just` recipes, run from the repository's root; `just --list` shows them all. How each gate step behaves, and the rules for working here, are
+in [AGENTS.md](../AGENTS.md), "Commands".
+
+`just check` needs mise: `mise.toml` pins Node 26.13.0, bun 1.4.4, uv 0.12.24 and Ruby 3.3.5, and the TS, Python and
+Ruby steps run them through `mise exec --`. A test fails when a TS suite runs on another runtime or version. Rust is
+pinned by `rust-toolchain.toml`.
+
+## The gate
+
+```
+just check        # format, clippy, unit, fixture, CLI and negative tests, then just ts-check, py-check, py-integration and rb-check
+just ts-check     # the TS side: bun install, the addon, tsc, bindings/node/ts/dist and binding.d.ts fresh, vitest under Node, then under Bun, type-level negative cases, the red corpus, the TS ratchet
+just py-check     # the Python side (in just check): the extension, ruff, mypy, basedpyright, pytest, the negative cases, the red corpus, the ratchet
+just rb-check     # the Ruby side (in just check): the extension, rspec, the red corpus, the ratchet, rubocop, other Rubies, the gem build
+just spec         # build and gate the Lean model
+just mutants      # every deliberate bug in the Lean model must be caught (slow)
+```
+
+## Building and installing
+
+```
+just ts-build     # regenerate the committed bindings/node/ts/dist and bindings/node/ts/native/binding.d.ts
+just release      # target/release/nmax (`nmax ratchet` and the old CLI)
+just install      # check, release, copy nmax to ~/.local/bin
+```
+
+## Against real systems
+
+These need the network.
+
+```
+just real         # nmax's own claims against the real systems
+just py-smoke <sha>     # install nmax from a pushed commit into throwaway uv projects on 3.13.11 and 3.10 and run it there
+just gem-smoke-local    # build the gem, install it in a throwaway project and run it there
+```

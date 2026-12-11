@@ -1,0 +1,26 @@
+[package]
+name = "nmax"
+version = "0.4.0"
+edition = "2024"
+publish = false
+license.workspace = true
+authors.workspace = true
+
+[lib]
+name = "nmax"
+crate-type = ["cdylib"]
+
+[dependencies]
+magnus = "0.8.2"
+nmax-core = { version = "0.4.0", path = "../../../../crates/nmax-core" }
+nmax-fetch = { version = "0.4.0", path = "../../../../crates/nmax-fetch" }
+nmax-source = { version = "0.4.0", path = "../../../../crates/nmax-source", features = ["fetch"] }
+rb-sys = { version = "0.9.126", features = ["stable-api-compiled-fallback"] }
+
+[features]
+# NmaxTest::Native.source_real_local, against a local server: only in the
+# test bundle that scripts/build-test-ext.rb builds; never shipped.
+local-network = []
+
+[build-dependencies]
+rb-sys-build = "0.9.126"

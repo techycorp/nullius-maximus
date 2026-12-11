@@ -1,0 +1,7 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# nmax-ratchet [--file F] [-- rspec args]: the assumption ratchet (Nmax::Ratchet).
+require_relative "../lib/nmax/ratchet"
+
+exit Nmax::Ratchet.main(ARGV, Dir.pwd)

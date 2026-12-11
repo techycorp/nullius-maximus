@@ -1,0 +1,32 @@
+name = "nullius"
+version = "0.1.0"
+defaultTargets = ["Nullius", "gate"]
+
+[leanOptions]
+warningAsError = true
+autoImplicit = false
+
+[[lean_lib]]
+name = "Nullius"
+globs = ["Nullius", "Nullius.+"]
+
+[[lean_lib]]
+name = "Gate"
+globs = ["Gate.+"]
+
+[[lean_exe]]
+name = "gate"
+root = "GateMain"
+
+[[lean_lib]]
+name = "Negative"
+globs = ["Negative.+"]
+leanOptions = { warningAsError = false }
+
+[[lean_exe]]
+name = "mutants"
+root = "MutantsMain"
+
+[[lean_exe]]
+name = "fixtures"
+root = "FixturesMain"

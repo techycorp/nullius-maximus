@@ -1,0 +1,303 @@
+# pyo3's build script (cargo clippy, cargo test --workspace, maturin develop)
+# builds against this interpreter, the one `py-venv` makes; an absolute path,
+# so it is the same from any recipe's directory.
+export PYO3_PYTHON := justfile_directory() / "bindings/python/.venv/bin/python"
+
+[private]
+default:
+    @just --list
+
+[doc("build the release binary")]
+release:
+    cargo build --release
+
+[doc("run the Rust tests")]
+test: py-venv
+    cargo test --workspace
+
+# The whole gate: format check, clippy (with its feature sets) and tests over
+# every crate in the workspace, deps-check, the Rust assumption ratchet, the
+# macros' negative cases, the Linux targets, then ts-check, py-check,
+# py-integration and rb-check. A tree it already passed on is skipped
+# (scripts/gate-memo.sh; NMAX_GATE_FORCE=1 runs it anyway).
+[doc("run every check (the gate)")]
+check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source "{{justfile_directory()}}/scripts/gate-memo.sh" check
+    just py-venv
+    cargo fmt --all -- --check
+    cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy -p nmax --all-targets -- -D warnings
+    cargo clippy -p nmax --features source --all-targets -- -D warnings
+    cargo clippy -p nmax --features real --all-targets -- -D warnings
+    cargo clippy -p nmax --features source,real --all-targets -- -D warnings
+    cargo clippy -p nmax-node --features local-network --all-targets -- -D warnings
+    cargo clippy -p nmax-py --features local-network --all-targets -- -D warnings
+    cargo test --workspace
+    cargo test -p nmax
+    cargo test -p nmax --features source
+    cargo test -p nmax --features real --test claims --test git --test async_bodies --test readme_example
+    scripts/deps-check
+    cargo run -q --bin nmax -- ratchet --features nmax/source,nmax/real
+    just negative
+    just linux-targets
+    just ts-check
+    just py-check
+    just py-integration
+    just rb-check
+    gate_memo_record
+
+# The TypeScript side: install from the lockfile, the release addon, types,
+# the committed bindings/node/ts/dist and binding.d.ts fresh, the vitest suite
+# under Node, the same suite under Bun (vitest.bun.config.ts: the tests
+# bindings/node/ts/tests/support/bun-exclusions.ts names are left out, each
+# with its reason, and its reporter fails the run unless exactly those and
+# the assumptions were skipped), the type-level negative cases
+# (bindings/node/ts/negative, one tsc program), the red corpus
+# (bindings/node/ts/red, each test run alone in a child vitest), the
+# assumption ratchet on nmax's own TS assumptions (its own count file), and
+# the package's file list. Every step runs through `mise exec`, so Node and
+# Bun are mise.toml's (bindings/node/ts/tests/integration/toolchain.test.ts
+# checks each suite's runtime).
+[doc("run the TypeScript checks")]
+[working-directory: 'bindings/node']
+ts-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mise exec -- bun install --frozen-lockfile --ignore-scripts
+    mise exec -- node ../../scripts/build-addon.mjs
+    mise exec -- node_modules/.bin/tsc -p tsconfig.json
+    mise exec -- ../../scripts/ts-fresh-check
+    mise exec -- node_modules/.bin/vitest run
+    mise exec -- bun --bun node_modules/vitest/vitest.mjs run --config vitest.bun.config.ts
+    mise exec -- node ../../scripts/ts-negative-check.mjs
+    mise exec -- node ../../scripts/ts-red-check.mjs
+    mise exec -- node ts/dist/bin/nmax-ratchet.js --file ts/nmax-assumptions
+    mise exec -- ../../scripts/pack-check
+
+# The Ruby side, from bindings/ruby/ with NMAX_REAL unset, every Ruby step
+# through `mise exec --`: a frozen bundle install, the extension compiled for
+# mise.toml's Ruby with build.json, the test bundle (the local-network
+# feature), cargo fmt and clippy over bindings/ruby/'s own workspace (and with
+# the feature), the two Cargo.locks agreeing, rspec (spec/claims and
+# spec/test_bundle left out), the test bundle's specs in their own rspec
+# (never in one process with the shipped bundle), the red corpus (each case
+# alone in a child rspec), nmax's own claims and assumptions (spec/claims, in
+# their own rspec) and the assumption ratchet over them, rubocop, then
+# `ruby -wc` under Ruby 3.1.7 and the :pure specs under 3.1.7 and 4.0.9, and
+# the gem built for 3.3.5 into a temp dir with its file list and platform
+# checked.
+[doc("run the Ruby checks")]
+rb-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    unset NMAX_REAL
+    cd bindings/ruby
+    BUNDLE_FROZEN=true mise exec -- bundle install --quiet
+    mise exec -- ruby scripts/compile.rb
+    mise exec -- bundle exec ruby scripts/build-test-ext.rb
+    mise exec -- cargo fmt --all -- --check
+    mise exec -- cargo clippy --locked --all-targets -- -D warnings
+    mise exec -- cargo clippy --locked -p nmax --features local-network --all-targets -- -D warnings
+    ../../scripts/lock-agree
+    mise exec -- bundle exec rspec
+    mise exec -- bundle exec rspec --tag test_bundle spec/test_bundle
+    mise exec -- bundle exec ruby scripts/red-check.rb
+    mise exec -- bundle exec rspec spec/claims
+    mise exec -- bundle exec exe/nmax-ratchet --file nmax-assumptions -- spec/claims
+    mise exec -- bundle exec rubocop
+    mise exec -- ruby scripts/other_rubies.rb --syntax 3.1.7 --pure 3.1.7 --pure 4.0.9
+    out=$(mktemp -d)
+    trap 'rm -rf "$out"' EXIT
+    mise exec -- ruby scripts/build-gem.rb --abis 3.3.5 --out "$out"
+
+# The gem (platform ruby, a bundle per Ruby in bindings/ruby/ruby-abis.txt)
+# into bindings/ruby/pkg.
+[doc("build the Ruby gem")]
+gem-build:
+    mise exec -- ruby bindings/ruby/scripts/build-gem.rb
+
+# The consumer smoke (bindings/ruby/scripts/consumer_smoke.rb) against a gem
+# built here for Ruby 3.3.5 into a temp dir; its source claim fetches tokio's
+# quotes from GitHub.
+[doc("install the gem in a throwaway project and use it")]
+gem-smoke-local:
+    mise exec -- bindings/ruby/scripts/gem-smoke-local
+
+# The Python wrapper's venv (bindings/python/.venv, uv-managed Python 3.13.11
+# from .python-version) with its locked dev tools, without nmax itself: pyo3's
+# build script needs PYO3_PYTHON to exist before any cargo build of nmax-py.
+[doc("set up the Python dev environment")]
+[working-directory: 'bindings/python']
+py-venv:
+    mise exec -- uv sync --locked --no-install-project
+
+# The Python side: the release extension with the test-only local-network
+# feature (`--no-sync`, so uv doesn't reinstall nmax without it), ruff, mypy
+# and basedpyright (both targeting 3.10), pytest in-process (`child`
+# deselected, pytest-randomly's order), the type-level negative cases
+# (negative/), the red corpus (red/, each case alone in a child pytest), then
+# the assumption ratchet on nmax's own Python assumptions (tests/; its count
+# file bindings/python/nmax-assumptions). The fast loop; the coverage gate is
+# py-integration's. Every step through `mise exec`, so uv is mise.toml's.
+[doc("run the fast Python checks")]
+[working-directory: 'bindings/python']
+py-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just py-venv
+    mise exec -- uv run --no-sync maturin develop --release --locked --features local-network
+    mise exec -- uv run --no-sync ruff format --check
+    mise exec -- uv run --no-sync ruff check
+    mise exec -- uv run --no-sync mypy
+    mise exec -- uv run --no-sync basedpyright
+    mise exec -- uv run --no-sync pytest -m "not child" --inline-snapshot=disable
+    mise exec -- uv run --no-sync python scripts/py-negative-check.py
+    mise exec -- uv run --no-sync python scripts/py-red-check.py
+    mise exec -- uv run --no-sync nmax-ratchet --file nmax-assumptions
+
+# For a change that touches only bindings/python and docs: the workspace-wide
+# Rust steps `check` runs that cover nmax-py, then py-check and
+# py-integration. Memoized as `check` is.
+[doc("run the checks for a Python-only change")]
+py-gate:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source "{{justfile_directory()}}/scripts/gate-memo.sh" py-gate
+    just py-venv
+    cargo fmt --all -- --check
+    cargo clippy -p nmax-py --all-targets -- -D warnings
+    cargo clippy -p nmax-py --features local-network --all-targets -- -D warnings
+    cargo test -p nmax-py
+    just py-check
+    just py-integration
+    gate_memo_record
+
+# For a change that touches only bindings/ruby/ and docs: bindings/ruby/ is
+# its own Cargo workspace, so rb-check already runs its fmt and clippy.
+# Memoized as `check` is.
+[doc("run the checks for a Ruby-only change")]
+rb-gate:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source "{{justfile_directory()}}/scripts/gate-memo.sh" rb-gate
+    just rb-check
+    gate_memo_record
+
+# The Python side's whole fast suite, the `child` modules (child pytests,
+# Pythons and builds) included, with branch coverage: the one run that sees
+# every test, so pyproject's `fail_under` gates on all of them. It rebuilds
+# the extension so it never tests a stale one.
+[doc("run every Python test with coverage")]
+[working-directory: 'bindings/python']
+py-integration:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just py-venv
+    mise exec -- uv run --no-sync maturin develop --release --locked --features local-network
+    mise exec -- uv run --no-sync pytest --cov --inline-snapshot=disable
+
+# nmax's own Python claims in tests/claims, the tokio source claim (network)
+# and the install route's claim (SSH to GitHub, gh, network, minutes of cold
+# compiling; HEAD must be on GitHub), under nmax-real-guard, which fails
+# unless every listed nmax_real ran. `py-venv` uninstalls nmax
+# (`--no-install-project`), so it builds the extension again first.
+[doc("run the Python real-tier claims")]
+[working-directory: 'bindings/python']
+py-real: py-venv
+    mise exec -- uv run --no-sync maturin develop --release --locked --features local-network
+    mise exec -- uv run --no-sync nmax-real-guard -- tests/claims -p no:randomly -rA
+
+# nmax added at a pushed commit (a full sha or a prefix GitHub expands;
+# default HEAD) into throwaway consumers, each with a fresh uv cache, on
+# Python 3.13.11 and the latest uv-managed 3.10; then a toy claim's tiers and
+# its red twin, the list-comprehension refusal, the ratchet, the guard, and
+# the tokio source claim in the installed build. SSH to GitHub, gh, network,
+# minutes of cold compiling. Never in `check`. The script needs only the
+# standard library, so it runs outside nmax's venv (`--no-project`).
+[doc("install nmax from git in throwaway Python projects and use it")]
+[working-directory: 'bindings/python']
+py-smoke rev="":
+    mise exec -- uv run --no-project --python 3.13.11 python scripts/py-smoke.py {{rev}}
+
+# Regenerates the committed bindings/node/ts/dist and
+# bindings/node/ts/native/binding.d.ts from the sources.
+[doc("rebuild the committed TypeScript output")]
+[working-directory: 'bindings/node']
+ts-build:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    mise exec -- node_modules/.bin/napi build --release --no-const-enum --no-dts-cache \
+      --manifest-path Cargo.toml --package-json-path package.json \
+      --output-dir "$tmp" --dts binding.d.ts
+    cp "$tmp/binding.d.ts" ts/native/binding.d.ts
+    rm -rf ts/dist
+    mise exec -- node_modules/.bin/tsc -p tsconfig.build.json
+
+# nmax's own claims against the real systems: GitHub and real source claims
+# (network), Cargo's docs (network), and the git CLI (also in `check`:
+# local); then nmax's TypeScript, Ruby and Python claims under
+# nmax-real-guard, which fails unless every listed nmax_real ran. Fails if a
+# test binary would run no real-tier test: each listing uses the run's own
+# arguments and filter, captured, never piped. The TS run builds nothing: it
+# uses the committed bindings/node/ts/dist and the addon `just check` last
+# built.
+[doc("run nmax's own real-tier claims")]
+real:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    args=(-p nmax --features source,real)
+    filter=::nmax_real
+    for t in github cargo git; do
+        listing=$(cargo test "${args[@]}" --test "$t" -- --list "$filter")
+        n=$(grep -c '::nmax_real: test$' <<<"$listing" || true)
+        [ "$n" -ge 1 ] || { echo "real: $t lists no real-tier test" >&2; exit 1; }
+    done
+    cargo test "${args[@]}" --test github --test cargo --test git -- "$filter" --nocapture
+    (cd bindings/node && mise exec -- node ts/dist/bin/nmax-real-guard.js -- --config vitest.real.config.ts)
+    (cd bindings/ruby && mise exec -- bundle exec exe/nmax-real-guard -- spec/claims)
+    just py-real
+
+# Red claims and declarations that must not compile.
+[doc("check the macros' compile-fail cases")]
+negative:
+    scripts/negative-check
+
+# cargo check of the pure-Rust crates for x86_64 and aarch64 Linux (glibc):
+# compiles, links nothing. Needs `rustup target add x86_64-unknown-linux-gnu
+# aarch64-unknown-linux-gnu`.
+[doc("check the Rust crates compile for Linux")]
+linux-targets:
+    scripts/linux-targets
+
+# Builds and gates the Lean logic model, and checks the negative modules.
+[doc("check the Lean model")]
+spec:
+    scripts/spec-check
+
+# After a deliberate model change.
+[doc("regenerate the Lean fixtures")]
+fixtures:
+    cd spec/lean && rm -rf fixtures && lake exe fixtures fixtures
+
+# Each deliberate bug in the Lean model must falsify its theorem (slow).
+[doc("run the Lean model's mutants")]
+mutants:
+    scripts/spec-mutants
+
+[doc("check the Lean model and its mutants")]
+spec-all: spec mutants
+
+[doc("format the code")]
+fmt:
+    cargo fmt --all
+
+# Runs the gate first, then copies target/release/nmax to ~/.local/bin.
+[doc("build and install the nmax binary")]
+install: check release
+    mkdir -p ~/.local/bin
+    cp target/release/nmax ~/.local/bin/
+    @echo "Installed ~/.local/bin/nmax"

@@ -1,0 +1,26 @@
+[package]
+name = "nmax-py"
+version = "0.4.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+license.workspace = true
+authors.workspace = true
+
+[lib]
+name = "_core"
+crate-type = ["cdylib"]
+
+[features]
+# source_real_local, against a local server: only in the gate's build
+# (`maturin develop --features local-network`); never in a consumer's install.
+local-network = []
+
+[dependencies]
+nmax-core = { version = "0.4.0", path = "../../crates/nmax-core" }
+nmax-fetch = { version = "0.4.0", path = "../../crates/nmax-fetch" }
+nmax-source = { version = "0.4.0", path = "../../crates/nmax-source", features = ["fetch"] }
+pyo3 = { version = "=0.28.2", features = ["extension-module"] }
+
+[build-dependencies]
+nmax-source = { version = "0.4.0", path = "../../crates/nmax-source" }

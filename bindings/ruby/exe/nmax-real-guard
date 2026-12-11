@@ -1,0 +1,7 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# nmax-real-guard [-- rspec args]: the real tier, guarded (Nmax::Guard).
+require_relative "../lib/nmax/guard"
+
+exit Nmax::Guard.main(ARGV, Dir.pwd)

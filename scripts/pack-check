@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Refuses unless the files `bun pm pack --dry-run` would publish from
+# <package-dir> (default: bindings/node) equal <list> (default:
+# bindings/node/ts/package-files.txt) exactly, naming each difference. Needs no token.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+dir="${1:-$root/bindings/node}"
+list="${2:-$root/bindings/node/ts/package-files.txt}"
+name="$(basename "$list")"
+
+packed=$(cd "$dir" && bun pm pack --dry-run 2>&1) || {
+    printf 'pack-check: bun pm pack --dry-run failed:\n%s\n' "$packed" >&2
+    exit 1
+}
+would=$(sed -n 's/^packed [^ ]* //p' <<<"$packed" | LC_ALL=C sort)
+listed=$(grep -v '^$' "$list" | LC_ALL=C sort)
+
+extra=$(LC_ALL=C comm -23 <(printf '%s\n' "$would") <(printf '%s\n' "$listed"))
+missing=$(LC_ALL=C comm -13 <(printf '%s\n' "$would") <(printf '%s\n' "$listed"))
+
+if [ -z "$would" ]; then
+    echo "pack-check: bun pm pack --dry-run listed no files" >&2
+    exit 1
+fi
+if [ -n "$extra$missing" ]; then
+    [ -z "$extra" ] || sed "s/.*/pack-check: would publish &, which $name doesn't list/" <<<"$extra" >&2
+    [ -z "$missing" ] || sed "s/.*/pack-check: $name lists &, which wouldn't be published/" <<<"$missing" >&2
+    exit 1
+fi
+
+echo "pack-check: ok ($(wc -l <<<"$would" | tr -d ' ') files, as $name lists)"

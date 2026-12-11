@@ -1,0 +1,44 @@
+{
+  "name": "@techycorp/nmax",
+  "version": "0.5.0",
+  "license": "MIT",
+  "author": "TechyCorp",
+  "type": "module",
+  "bin": {
+    "nmax-ratchet": "ts/dist/bin/nmax-ratchet.js",
+    "nmax-real-guard": "ts/dist/bin/nmax-real-guard.js"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "3.12.0",
+    "@types/node": "26.6.11",
+    "typescript": "6.0.3",
+    "typescript-language-server": "6.0.3",
+    "vitest": "5.1.0"
+  },
+  "files": [
+    "ts/dist/",
+    "ts/native/binding.d.ts",
+    "ts/native/nmax.darwin-arm64.node",
+    "ts/native/build.json"
+  ],
+  "exports": {
+    ".": {
+      "types": "./ts/dist/index.d.ts",
+      "import": "./ts/dist/index.js"
+    },
+    "./runner": {
+      "types": "./ts/dist/runner.d.ts",
+      "import": "./ts/dist/runner.js"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/techycorp/nullius-maximus.git"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "peerDependencies": {
+    "vitest": ">=5.0 <6"
+  }
+}

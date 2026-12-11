@@ -1,0 +1,19 @@
+[package]
+name = "nmax-source"
+version = "0.4.0"
+edition = "2024"
+publish = false
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+nmax-core = { version = "0.4.0", path = "../nmax-core" }
+nmax-fetch = { version = "0.4.0", path = "../nmax-fetch", optional = true }
+nmax-html = { version = "0.4.0", path = "../nmax-html", optional = true }
+
+[features]
+# the real tier's fetch and match: the HTTP client, TLS and the HTML
+# parser. Without it, the git CLI and the fast tier's checks only, so a
+# crate depending on this one alone (nmax without `source`) links none of
+# them.
+fetch = ["dep:nmax-fetch", "dep:nmax-html"]

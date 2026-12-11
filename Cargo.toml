@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/nmax", "crates/nmax-core", "crates/nmax-fetch", "crates/nmax-html", "crates/nmax-macros", "crates/nmax-negative", "crates/nmax-source", "bindings/node", "bindings/python"]
+exclude = ["bindings/ruby"]
+
+[workspace.package]
+license = "MIT"
+authors = ["TechyCorp"]
+
+[package]
+name = "nullius-maximus"
+version = "0.4.0"
+edition = "2024"
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "nmax"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6.7", features = ["derive"] }
+glob = "0.3.4"
+nmax-core = { version = "0.4.0", path = "crates/nmax-core" }
+regex = "1.13.1"
+toml = "1.2.0"
+
+[dev-dependencies]
+assert_cmd = "2.2.2"
+predicates = "3.1.4"
+serde_json = "1.0.154"
+tempfile = "3.27.0"

@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+# Runs crates/nmax-negative's cases, each on its own:
+#  - with no case feature, the crate checks clean (so a case's failure is
+#    its own);
+#  - each cf_* feature fails to compile with exactly one error, at the
+#    case's `expect-at` line and column in its own file, carrying its
+#    `expect-code` and `expect-text`;
+#  - without `real`, the claims have `nmax_fast` tests and no `nmax_real`
+#    tests; a source claim has only `nmax_fast` (the own-repo check), and
+#    with the `real` feature also `nmax_real`;
+#  - `::nmax_fast` / `::nmax_real` count exactly the claims and source
+#    claims red.rs declares, beside hand-written tests named `fast` and
+#    `real` that the old names would have counted;
+#  - the stale-`vendor` cases compile beside `real` and with
+#    `nmax-allow-vendor`;
+#  - the `assumptions` feature's two assumptions show as ignored tests
+#    whose reason is the report, never as passed; `nmax ratchet` counts
+#    them, and fails when the count file is one too high or one too low or
+#    the build fails;
+#  - an assumption a claim and a stand-in depend on (`red` turns on
+#    `assumptions`) still shows as an ignored test with its report, and the
+#    ratchet's count doesn't change;
+#  - each red test, run alone, fails with every `expect:` line it names
+#    in its panic output (stdout) and none of its `never:` lines; the
+#    `green:` test, run alone, passes;
+#  - the `quiet:` test, run alone with RUST_BACKTRACE=1, prints its block
+#    of runs before the verdict, and one panic line: the verdict's
+#    (`thread '<name>' (<id>) panicked at`; the id is libtest's); the
+#    block's backtrace starts at the probe's frame and keeps only frames in
+#    the consumer's own source, under full or line-tables-only debug info.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+pkg=nmax-negative
+dir=crates/nmax-negative/src
+
+fail() { echo "negative: $*" >&2; exit 1; }
+
+cargo check -q -p "$pkg" --tests 2>/dev/null || fail "the crate doesn't check clean without a case"
+
+cases=0
+for file in "$dir"/cf_*.rs; do
+    case=$(basename "$file" .rs)
+    code=$(sed -n 's|^// expect-code: ||p' "$file")
+    text=$(sed -n 's|^// expect-text: ||p' "$file")
+    at=$(sed -n 's|^// expect-at: ||p' "$file")
+    [ -n "$text" ] && [ -n "$at" ] || fail "$case: no expect-text or expect-at"
+    if out=$(cargo check -q -p "$pkg" --tests --features "$case" --message-format=short 2>&1); then
+        fail "$case: compiled"
+    fi
+    errors=$(grep -E '^[^ ]+:[0-9]+:[0-9]+: error' <<<"$out" || true)
+    count=$(grep -c . <<<"$errors" || true)
+    [ "$count" = 1 ] || fail "$case: $count error lines, wanted 1:"$'\n'"$out"
+    grep -q "^$dir/$case.rs:$at: " <<<"$errors" || fail "$case: the error is not at $case.rs:$at: $errors"
+    if [ -n "$code" ]; then
+        grep -qF "error[$code]" <<<"$errors" || fail "$case: not $code: $errors"
+    fi
+    grep -qF -- "$text" <<<"$errors" || fail "$case: lacks \"$text\": $errors"
+    cases=$((cases + 1))
+done
+
+# The tombstone fires only on `vendor` alone: not beside `real`, not with
+# the opt-out for an unrelated `vendor` feature.
+for with in real nmax-allow-vendor; do
+    for case in cf_stale_vendor_feature cf_stale_vendor_feature_source; do
+        cargo check -q -p "$pkg" --tests --features "$case,$with" 2>/dev/null ||
+            fail "$case with $with: the tombstone fired"
+    done
+done
+
+listed=$(cargo test -q -p "$pkg" --features red -- --list 2>/dev/null)
+grep -qx "red::green::nmax_fast: test" <<<"$listed" || fail "no nmax_fast test without real:"$'\n'"$listed"
+[ "$(grep -c '::nmax_real: test$' <<<"$listed" || true)" = 0 ] || fail "nmax_real tests exist without the real feature"
+grep -qx "red::a_source::nmax_fast: test" <<<"$listed" || fail "a source claim has no nmax_fast test:"$'\n'"$listed"
+[ "$(grep -c "^red::a_source::" <<<"$listed")" = 1 ] || fail "a source claim has more than its nmax_fast test without real:"$'\n'"$listed"
+with_real=$(cargo test -q -p "$pkg" --features red,real -- --list 2>/dev/null)
+grep -qx "red::a_source::nmax_real: test" <<<"$with_real" || fail "a source claim has no nmax_real test:"$'\n'"$with_real"
+
+# Exact counting (Q64): one nmax_fast and one nmax_real per declaration,
+# whatever else is named fast or real.
+# Only red.rs is built under `red` beyond the always-built toy module.
+declared=$(grep -cE '^[[:space:]]*(#\[(nmax::)?claim\(|(nmax::)?source![[:space:]]*[({])' "$dir/red.rs" || true)
+[ "$declared" -gt 0 ] || fail "red.rs declares no claim"
+for features in red red,real; do
+    if [ "$features" = red ]; then l=$listed; else l=$with_real; fi
+    grep -qx "red::decoy::fast: test" <<<"$l" || fail "--features $features: the decoy fast test isn't listed:"$'\n'"$l"
+    grep -qx "red::decoy::real: test" <<<"$l" || fail "--features $features: the decoy real test isn't listed:"$'\n'"$l"
+    n=$(grep -c '::nmax_fast: test$' <<<"$l" || true)
+    [ "$n" = "$declared" ] || fail "--features $features: $n nmax_fast tests listed, $declared declared"
+    old=$(grep -c '::fast: test$' <<<"$l" || true)
+    [ "$old" = 1 ] || fail "--features $features: the old name ::fast counts $old, wanted the decoy alone"
+done
+# The same declarations carry both tests: the claims listed with nmax_fast
+# are exactly those listed with nmax_real.
+diff <(sed -n 's/::nmax_fast: test$//p' <<<"$with_real" | sort) \
+    <(sed -n 's/::nmax_real: test$//p' <<<"$with_real" | sort) >/dev/null ||
+    fail "the claims with an nmax_fast test differ from those with an nmax_real test"
+n=$(grep -c '::nmax_real: test$' <<<"$with_real" || true)
+[ "$n" = "$declared" ] || fail "$n nmax_real tests listed with real, $declared declared"
+old=$(grep -c '::real: test$' <<<"$with_real" || true)
+[ "$old" = 1 ] || fail "the old name ::real counts $old with real, wanted the decoy alone"
+
+# Assumptions: reported as ignored tests, never passed.
+shown=$(cargo test -p "$pkg" --features assumptions 2>/dev/null) || fail "the assumptions' tests failed"
+grep -qxF "test assumptions::quota_error::nmax_assumption ... ignored, nmax: assumption (a report, not a check)" <<<"$shown" ||
+    fail "an assumption is not shown as an ignored test with its report:"$'\n'"$shown"
+grep -qxF "             no test or page states it" <<<"$shown" || fail "the report's last context line is missing:"$'\n'"$shown"
+grep -qF "test result: ok. 0 passed; 0 failed; 2 ignored" <<<"$shown" || fail "the assumptions are not exactly 2 ignored, 0 passed:"$'\n'"$shown"
+
+# The ratchet: nmax's own count plus the two above.
+features=nmax/source,nmax/real,$pkg/assumptions
+own=$(tr -d '[:space:]' <nmax-assumptions)
+want=$((own + 2))
+scratch=$(mktemp)
+trap 'rm -f "$scratch"' EXIT
+nmax_ratchet() { cargo run -q --bin nmax -- ratchet "$@"; }
+ratchet() { echo "$1" >"$scratch"; nmax_ratchet --file "$scratch" --features "$2" 2>&1; }
+out=$(ratchet "$want" "$features") || fail "the ratchet refused the right count $want: $out"
+grep -qF "ok ($want assumptions)" <<<"$out" || fail "the ratchet's ok names the wrong count: $out"
+for wrong in $((want + 1)) $((want - 1)); do
+    if out=$(ratchet "$wrong" "$features"); then fail "the ratchet accepted $wrong for $want"; fi
+    grep -qF "$want assumptions declared, $(basename "$scratch") says $wrong" <<<"$out" ||
+        fail "the ratchet's refusal of $wrong doesn't name both counts: $out"
+done
+if out=$(ratchet "$want" "$features,$pkg/no_such_feature"); then fail "the ratchet passed a broken build"; fi
+grep -qF "cargo test --list failed" <<<"$out" || fail "the ratchet's build failure says: $out"
+grep -qF "no_such_feature" <<<"$out" || fail "the ratchet's build failure doesn't show cargo's error: $out"
+if out=$(ratchet "$want $want" "$features"); then fail "the ratchet read \"$want $want\" as a number"; fi
+grep -qF "must hold one number" <<<"$out" || fail "the ratchet's malformed-file refusal says: $out"
+# Linked by `depends_on` (red.rs): still an ignored test with its report,
+# and counted once, as before.
+out=$(ratchet "$want" "$features,$pkg/red") || fail "linking an assumption changed the ratchet's count: $out"
+grep -qF "ok ($want assumptions)" <<<"$out" || fail "the ratchet with red.rs's links says: $out"
+shown=$(cargo test -p "$pkg" --features red,real -- --exact assumptions::quota_error::nmax_assumption 2>/dev/null) ||
+    fail "the linked assumption's test failed"
+grep -qxF "test assumptions::quota_error::nmax_assumption ... ignored, nmax: assumption (a report, not a check)" <<<"$shown" ||
+    fail "a linked assumption is not shown as an ignored test with its report:"$'\n'"$shown"
+grep -qF "test result: ok. 0 passed; 0 failed; 1 ignored" <<<"$shown" || fail "the linked assumption is not exactly 1 ignored, 0 passed:"$'\n'"$shown"
+# A workspace view with no assumption at all passes with 0.
+echo 0 >"$scratch"
+out=$(nmax_ratchet --file "$scratch" --exclude nmax --exclude "$pkg" 2>&1) || fail "the ratchet refused 0 for a listing with no assumption: $out"
+grep -qF "ok (0 assumptions)" <<<"$out" || fail "the zero-assumption listing says: $out"
+
+# The source claim's generated fast test runs the own-repo rule (Q62 b): a
+# consumer crate in a temp repository whose origin is example.com/o/r, with
+# a source into it, is red; with origin elsewhere, green (the control).
+probe=$(mktemp -d)
+trap 'rm -f "$scratch"; rm -rf "$probe"' EXIT
+(
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+    export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CEILING_DIRECTORIES="$probe"
+    mkdir "$probe/tests"
+    cat >"$probe/Cargo.toml" <<EOF
+[package]
+name = "own-repo-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dev-dependencies]
+nmax = { path = "$PWD/crates/nmax", features = ["source"] }
+EOF
+    cat >"$probe/tests/own.rs" <<'EOF'
+nmax::assumption!(
+    docs_current,
+    about = "toy:docs",
+    statement = "the docs describe the service as deployed",
+    context = "a toy belief for the probe"
+);
+
+nmax::source!(
+    into_own,
+    about = "toy:docs",
+    statement = "the page says so",
+    scope = "the docs, not the service",
+    version = exact("2001-02-03"),
+    depends_on = [docs_current],
+    sources = [(url = "https://example.com/o/r/docs", quote = "the words")]
+);
+EOF
+    cp Cargo.lock "$probe/"
+    (cd "$probe" && git init -q)
+    fast() { CARGO_TARGET_DIR="$PWD/target" cargo test -q --offline --manifest-path "$probe/Cargo.toml" --test own -- into_own::nmax_fast 2>&1; }
+    (cd "$probe" && git remote add origin https://example.com/other/r.git)
+    out=$(fast) || fail "the probe's fast test failed with origin elsewhere:"$'\n'"$out"
+    grep -qF "1 passed; 0 failed" <<<"$out" || fail "the probe's control ran no fast test:"$'\n'"$out"
+    (cd "$probe" && git remote set-url origin git@example.com:o/r.git)
+    if out=$(fast); then fail "the generated fast test passed a source into its own repo:"$'\n'"$out"; fi
+    grep -qF "source 1 points into this claim's own repo (example.com/o/r)" <<<"$out" ||
+        fail "the generated fast test's refusal says:"$'\n'"$out"
+    # The source claim's panic: scope, version and dependency under the
+    # statement, never as evidence.
+    for line in "the page says so" "  scope: the docs, not the service" '  version: exact("2001-02-03")' \
+        "  depends on assumption docs_current: the docs describe the service as deployed"; do
+        grep -qxF -- "$line" <<<"$out" || fail "the source claim's panic lacks \"$line\":"$'\n'"$out"
+    done
+    if grep -qE "verified by|proven by" <<<"$out"; then fail "the source claim's panic names an assumption as evidence:"$'\n'"$out"; fi
+) || exit 1
+cases=$((cases + 1))
+
+red() { cargo test -q -p "$pkg" --features red,real -- --exact "$1" 2>/dev/null; }
+
+tests=$(sed -n 's#^//! expect: \([^ ]*\) | .*#\1#p' "$dir/red.rs" | sort -u)
+[ -n "$tests" ] || fail "red.rs names no test"
+for t in $tests; do
+    if out=$(red "$t"); then fail "$t passed"; fi
+    grep -qF "0 passed; 1 failed" <<<"$out" || fail "$t: not exactly one failing test:"$'\n'"$out"
+    while IFS= read -r line; do
+        grep -qF -- "$line" <<<"$out" || fail "$t: lacks \"$line\":"$'\n'"$out"
+    done < <(sed -n "s#^//! expect: $t | ##p" "$dir/red.rs")
+    while IFS= read -r line; do
+        if grep -qF -- "$line" <<<"$out"; then fail "$t: says \"$line\":"$'\n'"$out"; fi
+    done < <(sed -n "s#^//! never: $t | ##p" "$dir/red.rs")
+    cases=$((cases + 1))
+done
+
+green=$(sed -n 's|^//! green: ||p' "$dir/red.rs")
+out=$(red "$green") || fail "$green failed:"$'\n'"$out"
+grep -qF "1 passed; 0 failed" <<<"$out" || fail "$green: not exactly one passing test:"$'\n'"$out"
+
+quiet=$(sed -n 's|^//! quiet: ||p' "$dir/red.rs")
+[ -n "$quiet" ] || fail "red.rs names no quiet test"
+claim=${quiet%::nmax_fast}
+if out=$(RUST_BACKTRACE=1 red "$quiet"); then fail "$quiet passed"; fi
+panics=$(grep -cE "^thread '[^']*'( \([0-9]+\))? panicked at" <<<"$out" || true)
+[ "$panics" = 1 ] || fail "$quiet: $panics panic lines, wanted 1 (the verdict's):"$'\n'"$out"
+block=$(grep -n "^nmax: $claim: runs$" <<<"$out" | cut -d: -f1)
+verdict=$(grep -nE "^thread '[^']*'( \([0-9]+\))? panicked at" <<<"$out" | cut -d: -f1)
+[ -n "$block" ] || fail "$quiet: no block of runs:"$'\n'"$out"
+[ "$block" -lt "$verdict" ] || fail "$quiet: the block comes after the verdict:"$'\n'"$out"
+# The probe's frame, in either form the toolchain prints: the full path, or
+# (with line-tables-only debug info) the bare symbol, `geocode` or
+# `<…>::geocode`, whose next line is an `at` in src/toy.rs.
+probe_frame() {
+    awk '
+        /^ +[0-9]+: <?nmax_negative::toy::Geo>?::geocode/ { found = 1 }
+        short && /^ +at (.*\/)?src\/toy\.rs:[0-9]+:[0-9]+$/ { found = 1 }
+        { short = ($0 ~ /^ +[0-9]+: (<[^>]*>::)?geocode$/) }
+        END { exit !found }
+    '
+}
+sed -n "${block},${verdict}p" <<<"$out" | probe_frame ||
+    fail "$quiet: the block has no backtrace frame of the erroring probe with RUST_BACKTRACE=1:"$'\n'"$out"
+# The trim keeps only the consumer's frames: the block's first frame is the
+# probe's (`geocode`, at src/toy.rs), and every frame in it has an `at` in the
+# consumer's own source (./src/), none in nmax's crates or the std/core
+# runtime, none without one. The every-frame-in-./src/ rule fits this corpus,
+# whose probe chain lies wholly in its own crate; it is not the trim's rule.
+trimmed() {
+    awk '
+        function check() {
+            if (!bad && frame != "" && at !~ /^ +at \.\/src\/[^ ]+:[0-9]+:[0-9]+$/) {
+                print "a frame outside the consumer'"'"'s source: " frame (at == "" ? " (no at line)" : "\n" at)
+                bad = 1
+            }
+        }
+        /^ +[0-9]+: / {
+            check()
+            frame = $0; at = ""; frames++
+            if (frames == 1 && $0 !~ /^ +[0-9]+: (<?nmax_negative::toy::Geo>?::|<[^>]*>::)?geocode$/) {
+                print "the first frame is not the probe'"'"'s: " $0
+                bad = 1
+            }
+            next
+        }
+        frame != "" && at == "" && /^ +at / {
+            at = $0
+            if (frames == 1 && !bad && at !~ /^ +at \.\/src\/toy\.rs:/) {
+                print "the first frame is not the probe'"'"'s: " frame "\n" at
+                bad = 1
+            }
+            next
+        }
+        frame != "" && at == "" { check(); frame = "" }
+        END {
+            check()
+            if (frames == 0) { print "no frame"; bad = 1 }
+            exit bad
+        }
+    '
+}
+why=$(sed -n "${block},${verdict}p" <<<"$out" | trimmed) ||
+    fail "$quiet: the block's backtrace is not trimmed to the consumer's frames: $why"$'\n'"$out"
+
+echo "negative: ok ($cases cases failed as expected, the green control passed, the quiet test printed one panic)"

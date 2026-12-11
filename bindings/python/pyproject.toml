@@ -1,0 +1,108 @@
+[project]
+name = "nmax"
+dynamic = ["version"]
+description = "nmax's Python wrapper: claims about outside systems, checked"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "TechyCorp" }]
+dependencies = [
+    "pytest>=9.0.2,<10",
+]
+
+[project.scripts]
+nmax-ratchet = "nmax._ratchet:main"
+nmax-real-guard = "nmax._guard:main"
+
+[project.entry-points.pytest11]
+nmax = "nmax.plugin"
+
+[tool.maturin]
+module-name = "nmax._core"
+python-packages = ["nmax"]
+python-source = "src"
+# Every install builds with the committed Cargo.lock (cargo --locked).
+locked = true
+
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.40.2",
+    "beartype>=0.23.1",
+    "dirty-equals>=0.11",
+    "hypothesis>=6.168.5",
+    "inline-snapshot>=0.37.1",
+    "maturin==1.16.0",
+    "pytest-cov>=7.1.0",
+    "pytest-mock>=3.17.0",
+    "pytest-randomly>=5.0.0",
+    "requests>=2.34.2",
+    "responses==0.26.3",
+    "returns[compatible-mypy]>=0.26.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# The real tier (tests/claims' `nmax_real` items) runs only through `just py-real`, under
+# nmax-real-guard, which sets NMAX_REAL=1.
+# Plugins by name, autoload off: with autoload on, pytest marks every `pytest11` plugin's package
+# (nmax's own) for assertion rewriting, so its import hook loads nmax and beartype's claw
+# (tests/conftest.py) never sees it. The conftest loads nmax's plugin after installing the claw.
+addopts = [
+    "--strict-markers", "--disable-plugin-autoload",
+    "-p", "randomly", "-p", "pytest_cov", "-p", "hypothesispytest", "-p", "inline_snapshot",
+    "-p", "pytest_mock",
+]
+# The real tier's temp dirs hold a uv cache and a release build (about 250 MB a run).
+tmp_path_retention_policy = "failed"
+markers = [
+    "child: a module that starts child processes; `just py-check` deselects it, `just py-integration` runs it",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["src/nmax"]
+# The plugin and registration run in child pytests (tests/integration/test_registration.py).
+patch = ["subprocess"]
+
+[tool.coverage.report]
+# Chosen, not measured (the plan's "Gate", step 5): PY12 sets it to the measured total, rounded
+# down; it is never lowered.
+fail_under = 90
+show_missing = true
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# A case's `expect-text` is basedpyright's message, on one line.
+"negative/cf_*.py" = ["E501"]
+# A red case's `expect:` and `never:` lines are report lines, each on one line.
+"red/test_*.py" = ["E501"]
+
+[tool.mypy]
+strict = true
+python_version = "3.10"
+mypy_path = "src"
+files = ["src/nmax", "tests", "red", "scripts/py-*.py"]
+plugins = ["returns.contrib.mypy.returns_plugin"]
+
+[tool.basedpyright]
+typeCheckingMode = "recommended"
+failOnWarnings = true
+reportUnusedCallResult = "error"
+pythonVersion = "3.10"
+include = ["src/nmax", "tests", "red", "scripts/py-*.py"]
+# The red corpus imports its sibling modules (toy, the assumptions) by name, as pytest's
+# `prepend` import mode puts red/ on the path.
+executionEnvironments = [{ root = "red", extraPaths = ["red"] }, { root = "." }]
+venvPath = "."
+venv = ".venv"

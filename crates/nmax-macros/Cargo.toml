@@ -1,0 +1,16 @@
+[package]
+name = "nmax-macros"
+version = "0.4.0"
+edition = "2024"
+publish = false
+license.workspace = true
+authors.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+nmax-core = { version = "0.4.0", path = "../nmax-core" }
+proc-macro2 = "1.0.91"
+quote = "1.0.35"
+syn = { version = "3.0.0", features = ["full"] }

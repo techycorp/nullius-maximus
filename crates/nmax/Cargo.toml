@@ -1,0 +1,39 @@
+[package]
+name = "nmax"
+version = "0.4.0"
+edition = "2024"
+publish = false
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+nmax-core = { version = "0.4.0", path = "../nmax-core" }
+nmax-fetch = { version = "0.4.0", path = "../nmax-fetch", optional = true }
+nmax-macros = { version = "0.4.0", path = "../nmax-macros" }
+nmax-source = { version = "0.4.0", path = "../nmax-source" }
+
+[features]
+# the real tier of the example claims in tests/ (Q45)
+real = []
+# source claims (`source!`): the fetcher, TLS and the HTML parser
+source = ["dep:nmax-fetch", "nmax-source/fetch"]
+
+[[test]]
+name = "github"
+required-features = ["source"]
+
+[[test]]
+name = "source"
+required-features = ["source"]
+
+[[test]]
+name = "own_repo"
+required-features = ["source"]
+
+[[test]]
+name = "cargo"
+required-features = ["source"]
+
+[[test]]
+name = "custom_harness"
+harness = false

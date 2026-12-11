@@ -1,0 +1,11 @@
+# frozen_string_literal: true
+
+require "rb_sys/extensiontask"
+
+GEMSPEC = Gem::Specification.load("nmax.gemspec")
+
+RbSys::ExtensionTask.new("nmax", GEMSPEC) do |ext|
+  ext.lib_dir = "lib/nmax"
+end
+
+task default: :compile

@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# nmax without features pulls in none of the source-claim stack (the HTTP
+# client, TLS, the HTML parser). Usage: scripts/deps-check [cargo tree args]
+# (`--features source` shows the check failing).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+tree=$(cargo tree -p nmax -e normal --prefix none "$@")
+grep -q '^nmax-core v' <<<"$tree" || {
+	echo "deps: cargo tree shows no nmax-core: the check can't see nmax's dependencies" >&2
+	exit 1
+}
+found=$(grep -E '^(ureq|rustls|ring|html5ever|nmax-fetch|nmax-html) v' <<<"$tree" | sort -u || true)
+if [ -n "$found" ]; then
+	echo "deps: nmax ${*:-without features} depends on:" >&2
+	echo "$found" >&2
+	exit 1
+fi
+[ $# -gt 0 ] && { echo "deps: ok (nmax $*)"; exit 0; }
+
+# With `source`, TLS is rustls on ring: no C crypto library built with
+# cmake (ureq's default rustls provider would pull aws-lc-sys, Q49a). The
+# tree must show rustls and ring, or the check can't see the TLS stack.
+tls=$(cargo tree -p nmax --features source -e normal,build --prefix none)
+for want in rustls ring; do
+	grep -q "^$want v" <<<"$tls" || {
+		echo "deps: nmax with source shows no $want: the check can't see the TLS stack" >&2
+		exit 1
+	}
+done
+found=$(grep -E '^(aws-lc-sys|aws-lc-rs|cmake) v' <<<"$tls" | sort -u || true)
+if [ -n "$found" ]; then
+	echo "deps: nmax with source depends on:" >&2
+	echo "$found" >&2
+	exit 1
+fi
+
+# nmax-py is compiled by every consumer on install (the Python plan's
+# lesson 11): no OpenSSL, native-tls or C crypto built with cmake, in its
+# normal or build dependencies. The tree must show pyo3, or the check can't
+# see nmax-py's dependencies.
+py=$(cargo tree -p nmax-py --features local-network -e normal,build --prefix none)
+grep -q '^pyo3 v' <<<"$py" || {
+	echo "deps: cargo tree shows no pyo3 for nmax-py: the check can't see its dependencies" >&2
+	exit 1
+}
+found=$(grep -E '^(openssl|openssl-sys|native-tls|aws-lc-sys|cmake) v' <<<"$py" | sort -u || true)
+if [ -n "$found" ]; then
+	echo "deps: nmax-py depends on:" >&2
+	echo "$found" >&2
+	exit 1
+fi
+
+# The Ruby extension (bindings/ruby, its own workspace; lesson 11): TLS is rustls on
+# ring, with no OpenSSL, native-tls, aws-lc or cmake. The tree must show
+# rustls, ring and magnus, or the check can't see the extension's stack.
+rb=$(cargo tree --locked --manifest-path bindings/ruby/Cargo.toml -p nmax -e normal,build --prefix none)
+for want in magnus rustls ring; do
+	grep -q "^$want v" <<<"$rb" || {
+		echo "deps: the Ruby extension shows no $want: the check can't see its stack" >&2
+		exit 1
+	}
+done
+found=$(grep -E '^(openssl|openssl-sys|native-tls|aws-lc-sys|aws-lc-rs|cmake) v' <<<"$rb" | sort -u || true)
+if [ -n "$found" ]; then
+	echo "deps: the Ruby extension depends on:" >&2
+	echo "$found" >&2
+	exit 1
+fi
+echo "deps: ok (nmax without features: no HTTP client, TLS or HTML parser; with source: rustls on ring, no cmake; nmax-py: no OpenSSL, native-tls or cmake; the Ruby extension: rustls on ring, no OpenSSL, native-tls, aws-lc or cmake)"

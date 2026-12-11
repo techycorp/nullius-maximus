@@ -1,0 +1,25 @@
+[package]
+name = "nmax-node"
+version = "0.4.0"
+edition = "2024"
+publish = false
+license.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+napi = "3.17.0"
+napi-derive = "3.8.0"
+nmax-core = { version = "0.4.0", path = "../../crates/nmax-core" }
+nmax-fetch = { version = "0.4.0", path = "../../crates/nmax-fetch" }
+nmax-source = { version = "0.4.0", path = "../../crates/nmax-source", features = ["fetch"] }
+
+[features]
+# sourceRealLocal, against a local server: only in the test addon that
+# scripts/build-addon.mjs builds beside the shipped one; never shipped.
+local-network = []
+
+[build-dependencies]
+napi-build = "2.7.0"

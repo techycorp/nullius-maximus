@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# `just linux-targets` (the archive's linux-gate plan, F4): `cargo check
+# --all-targets` (libs, bins, tests, examples, benches) of the pure-Rust crates
+# for x86_64 and aarch64 Linux (glibc). It compiles and type-checks only and
+# links nothing, so it catches `cfg(target_os)` code that doesn't build for
+# Linux, nothing at run time. The crates left out build C or need an
+# interpreter for the target: nmax-fetch, nmax with `source` and nmax-source
+# with `fetch` (ring), nmax-py (pyo3), nmax-node (napi-build). nmax-macros is
+# left out too: a proc-macro builds for the host, never for `--target`, so a
+# Linux-only error in it can't show here.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+targets=(x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu)
+crates=(-p nullius-maximus -p nmax -p nmax-core -p nmax-html -p nmax-negative -p nmax-source)
+
+sysroot=$(rustc --print sysroot)
+for t in "${targets[@]}"; do
+    if [ ! -d "$sysroot/lib/rustlib/$t/lib" ]; then
+        echo "linux-targets: $(rustc --version) has no $t standard library; run: rustup target add ${targets[*]}" >&2
+        exit 1
+    fi
+done
+
+# One cargo run for both targets; `--keep-going` builds every unit it can, so
+# a failure shows each target's errors.
+cargo check --locked --keep-going --all-targets "${targets[@]/#/--target=}" "${crates[@]}"

@@ -1,0 +1,109 @@
+#!/usr/bin/perl
+# run-timed <seconds> <grace seconds> <command> [args...]
+#
+# Runs the command in a process group of its own and waits for it. When it
+# outlives <seconds>, or this process gets SIGINT, SIGTERM or SIGHUP, the
+# whole group gets SIGTERM (and SIGCONT, so a stopped member sees it), then
+# SIGKILL if any member is left after <grace> seconds; when the command exits
+# on its own, whatever it left in its group is ended the same way (a
+# background process holding its output would keep a caller's $(...) waiting).
+# run-timed returns only once no process of the group is left; one still
+# there <grace> s (at least 1 s) after the SIGKILL (a zombie whose parent left
+# the group can't be reaped from here) fails it. A signal ignored when
+# run-timed starts (nohup's SIGHUP) stays ignored, by it and by the command.
+# Exit: the command's code (128 + N if signal N ended it); 142 when it timed
+# out; 130, 143 or 129 when SIGINT, SIGTERM or SIGHUP stopped it; 125 when
+# the group outlived the SIGKILL. A process that leaves the group (setsid,
+# setpgid) is out of its reach. For a step that can hang.
+use strict;
+use warnings;
+use Errno qw(ESRCH);
+use POSIX qw(WNOHANG);
+use Time::HiRes qw(sleep time);
+
+my ($limit, $grace, @cmd) = @ARGV;
+die "usage: run-timed <seconds> <grace seconds> <command> [args...]\n"
+  unless @cmd && $limit =~ /\A[0-9]+\z/ && $grace =~ /\A[0-9]+\z/;
+
+# A stop (the limit's SIGALRM, or SIGINT, SIGTERM or SIGHUP) only records its
+# exit code, the first one kept: the loops below poll for it, so no signal
+# can end run-timed, and none is lost between a check and a blocking wait.
+my %stop_code = (ALRM => 142, INT => 130, TERM => 143, HUP => 129);
+my $stopped;
+for my $signal (keys %stop_code) {
+    next if $signal ne 'ALRM' && ($SIG{$signal} // '') eq 'IGNORE';
+    $SIG{$signal} = sub { $stopped //= $stop_code{$signal} };
+}
+
+# The child waits on this pipe until the parent has put it in a group of its
+# own, so the group exists before the command runs, and only the parent sets
+# it (when both sides did, macOS sometimes refused the child's call, EPERM).
+pipe(my $gate_r, my $gate_w) or die "run-timed: pipe: $!\n";
+my $pid = fork() // die "run-timed: fork: $!\n";
+if ($pid == 0) {
+    $SIG{$_} = 'DEFAULT' for grep { ref $SIG{$_} } keys %stop_code;
+    close $gate_w;
+    sysread($gate_r, my $byte, 1);
+    close $gate_r;
+    { no warnings 'exec'; exec { $cmd[0] } @cmd; }
+    print STDERR "run-timed: exec $cmd[0]: $!\n";
+    POSIX::_exit(127);
+}
+close $gate_r;
+unless (POSIX::setpgid($pid, $pid)) {
+    my $error = "$!";
+    kill 'KILL', $pid;
+    waitpid($pid, 0);
+    die "run-timed: setpgid: $error\n";
+}
+alarm $limit;
+close $gate_w;
+
+my $status;
+until (defined $stopped) {
+    my $reaped = waitpid($pid, WNOHANG);
+    die "run-timed: waitpid: $!\n" if $reaped < 0;
+    if ($reaped == $pid) {
+        $status = $?;
+        last;
+    }
+    sleep 0.02;
+}
+alarm 0;
+
+# Exits with `code`, the stops blocked first: perl restores every signal's
+# default action once `exit` begins, so a stop arriving then would end
+# run-timed with that signal instead.
+sub finish {
+    my ($code) = @_;
+    POSIX::sigprocmask(POSIX::SIG_BLOCK(), POSIX::SigSet->new(map { POSIX->can("SIG$_")->() } keys %stop_code))
+      or die "run-timed: sigprocmask: $!\n";
+    exit $code;
+}
+
+# Whether no process of the group is left (reaping the command if it ended).
+sub group_gone {
+    waitpid($pid, WNOHANG) unless defined $status;
+    return !kill(0, -$pid) && $! == ESRCH;
+}
+
+unless (group_gone()) {
+    kill 'TERM', -$pid;
+    kill 'CONT', -$pid;
+    my $kill_at = time + $grace;
+    my $give_up;
+    until (group_gone()) {
+        if (!defined $give_up && time >= $kill_at) {
+            kill 'KILL', -$pid;
+            $give_up = time + ($grace > 1 ? $grace : 1);
+        }
+        if (defined $give_up && time >= $give_up) {
+            my $after = $grace > 1 ? $grace : 1;
+            print STDERR "run-timed: a process of the group was still there $after s after SIGKILL\n";
+            finish(125);
+        }
+        sleep 0.02;
+    }
+}
+finish($stopped) if !defined $status;
+finish($status & 127 ? 128 + ($status & 127) : $status >> 8);

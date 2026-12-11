@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["ES2024"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["ts/src/**/*.ts", "ts/tests/**/*.ts", "ts/red/**/*.ts", "ts/native/*.d.ts", "vitest.config.ts", "vitest.bun.config.ts", "vitest.real.config.ts"]
+}

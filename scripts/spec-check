@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Build and gate the Lean logic model in spec/lean.
+#
+# 1. Configuration: lakefile.toml only, warnings as errors; a quick scan
+#    for debug options in the sources (an early warning only: step 4 is
+#    the guarantee).
+# 2. lake build: Nullius and every module under Nullius/, the gate, and the
+#    Negative library.
+# 3. The gate (lake exe gate) loads the compiled Nullius modules as data and
+#    rejects any module loaded outside Init and Nullius, non-standard axioms
+#    (sorry, axiom, native_decide), and anything unsafe, opaque, @[extern]
+#    or @[implemented_by] (Gate/Rules.lean).
+# 4. leanchecker re-checks every Nullius declaration with the kernel; Init
+#    is the only module trusted unchecked.
+# 5. Each Negative module is rejected, by the gate or by leanchecker, with
+#    the error its single "-- expect:" line names; the expected set of
+#    modules is all there.
+# 6. The fixtures (Nullius/Fixture.lean), regenerated into scratch, equal
+#    the committed ones (no file changed, missing or extra), and every rule
+#    appears in them.
+#
+# The mutants (slower) are scripts/spec-mutants, `just mutants`.
+set -euo pipefail
+shopt -s nullglob
+
+cd "$(dirname "$0")/../spec/lean"
+
+negatives=(Axiom CtorIdxAbuse Extern ImplementedBy ImportsLean NativeDecide
+	Opaque Partial Private PrivateSorry Sneak Sorry Unsafe)
+
+fail() {
+	echo "spec: $*" >&2
+	exit 1
+}
+
+[ ! -e lakefile.lean ] || fail "lakefile.lean would override lakefile.toml"
+grep -qx 'warningAsError = true' lakefile.toml ||
+	fail "lakefile.toml must set warningAsError = true"
+sources=()
+while IFS= read -r f; do sources+=("$f"); done < <(
+	find Nullius Gate -name '*.lean' | sort
+	echo Nullius.lean
+	echo GateMain.lean
+	echo MutantsMain.lean
+	echo FixturesMain.lean
+	echo mutants.txt
+	echo lakefile.toml
+)
+if grep -n -i -E 'skipKernelTC|debug\.|set_option +warningAsError' "${sources[@]}"; then
+	fail "debug or warning options in the sources (above)"
+fi
+
+if grep -v -E '^(import [A-Za-z.]+)?$' Nullius.lean; then
+	fail "Nullius.lean may hold only imports (above)"
+fi
+
+lake build
+out=$(lake build Negative 2>&1) || fail "the Negative library failed to build:
+$out"
+
+modules=(Nullius)
+while IFS= read -r f; do
+	m=${f%.lean}
+	modules+=("${m//\//.}")
+done < <(find Nullius -name '*.lean' | sort)
+
+lake exe gate Nullius "${modules[@]}"
+# The root module holds only imports (checked above); leanchecker crashes on
+# a module with no declarations of its own (Lean 4.36.0, exit 139).
+for m in "${modules[@]:1}"; do
+	lake env leanchecker "$m" || fail "leanchecker rejected $m"
+done
+
+found=(Negative/*.lean)
+[ "${#found[@]}" -eq "${#negatives[@]}" ] ||
+	fail "expected ${#negatives[@]} negative modules, found ${#found[@]}"
+for name in "${negatives[@]}"; do
+	f=Negative/$name.lean
+	m=Negative.$name
+	[ -f "$f" ] || fail "missing negative module $f"
+	[ "$(grep -c '^-- expect: ' "$f")" -eq 1 ] ||
+		fail "$f needs exactly one '-- expect:' line"
+	expect=$(sed -n 's/^-- expect: //p' "$f")
+	rejected=0
+	gate_out=$(lake exe gate "$m" "$m" 2>&1) || rejected=1
+	checker_out=$(lake env leanchecker "$m" 2>&1) || rejected=1
+	[ "$rejected" -eq 1 ] ||
+		fail "negative module accepted, but must be rejected: $m"
+	out="$gate_out
+$checker_out"
+	grep -qF -- "$expect" <<<"$out" ||
+		fail "$m rejected for the wrong reason (expected '$expect'):
+$out"
+done
+
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+lake exe fixtures "$scratch/fixtures"
+diff -r "$scratch/fixtures" fixtures >&2 ||
+	fail "fixtures differ from the model (above): run just fixtures and review the diff"
+for rule in dup_claim dup_world dup_unreachable bad_control control_has_control control_about \
+	clause_no_wrong_world missing_stand_in no_clauses undeclared_clause dup_clause needs_cycle \
+	shared_wrong_world missing_perturbation about_via_perturb missing_faithful about_via_faithful \
+	about_via_fails_if both_roles control_not_faithful no_unreachable; do
+	grep -q "\"rule\":\"$rule\"" fixtures/validate.json || fail "no fixture case shows $rule"
+done
+
+echo "spec: ok (${#modules[@]} modules gated, $((${#modules[@]} - 1)) kernel-checked (the root holds only imports), ${#negatives[@]} negative modules rejected for the expected reason, fixtures current)"

@@ -1,0 +1,30 @@
+/** The C library on Linux: glibc (`gnu`) or musl. */
+export type Libc = "gnu" | "musl";
+/** Where the code runs: `process.platform`, `process.arch` and, on Linux, the libc. */
+export type Here = {
+    readonly platform: string;
+    readonly arch: string;
+    readonly libc?: Libc | undefined;
+};
+/** A platform nmax builds for, and its files. */
+export type Target = {
+    /** The platform's key in the addon's name, chosen to match napi-rs's naming. */
+    readonly key: string;
+    /** `<platform>-<arch>`, which build.json's `platform` records. */
+    readonly record: string;
+    /** The shipped addon's file name in ts/native. */
+    readonly addon: string;
+    /** The test addon's file name in ts/native. */
+    readonly testAddon: string;
+    /** The library cargo builds for bindings/node, in target/release. */
+    readonly library: string;
+};
+export type Picked = {
+    readonly ok: true;
+    readonly value: Target;
+} | {
+    readonly ok: false;
+    readonly message: string;
+};
+/** The target nmax builds for `here`, or the refusal naming it. */
+export declare const targetFor: (here: Here) => Picked;

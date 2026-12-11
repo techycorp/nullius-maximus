@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Each mutant in spec/lean/mutants.txt (a deliberate bug in the model) shows
+# the theorem it names false (lake exe mutants, MutantsMain.lean). The runner
+# works in a scratch copy; on exit or Ctrl-C this kills the command it has
+# running (its own process group, ID in pgid) and removes the copy.
+set -euo pipefail
+
+cd "$(dirname "$0")/../spec/lean"
+
+scratch=$(mktemp -d)
+cleanup() {
+	if [ -s "$scratch/pgid" ]; then kill -KILL -- "-$(cat "$scratch/pgid")" 2>/dev/null || true; fi
+	rm -rf "$scratch"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+lake exe mutants "$scratch"

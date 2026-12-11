@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# `just gem-smoke-local`: the consumer smoke (bindings/ruby/scripts/consumer_smoke.rb)
+# against a gem built here for Ruby 3.3.5 (bindings/ruby/scripts/build-gem.rb) into a
+# temp dir, removed after. No token and no registry; the source claim's real
+# tier fetches tokio's quotes from GitHub.
+set -euo pipefail
+
+rb="$(cd "$(dirname "$0")/.." && pwd)"
+out="$(mktemp -d "${TMPDIR:-/tmp}/nmax-gem-smoke-local.XXXXXX")"
+trap 'rm -rf "$out"' EXIT
+cd "$rb"
+ruby scripts/build-gem.rb --abis 3.3.5 --out "$out"
+version="$(ruby -e 'require "./lib/nmax/version"; print Nmax::VERSION')"
+ruby scripts/consumer_smoke.rb --gem "$out/techycorp-nmax-$version.gem"

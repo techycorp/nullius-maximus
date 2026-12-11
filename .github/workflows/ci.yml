@@ -79,6 +79,9 @@ jobs:
           ls -li "$d/rustup" "$d/rustc" "$d/cargo"
           readlink -f "$d/rustup" "$d/rustc" || true
           echo "$PATH" | tr ':' '\n' | head -8
+          mise settings ls 2>/dev/null | grep -i ruby || true
+          (cd bindings/ruby && ruby -e 'puts RUBY_VERSION, RbConfig::CONFIG["prefix"], Gem.path; p Gem::Specification.find_all_by_name("minitest").map(&:full_name)')
+          ls "$(cd bindings/ruby && ruby -e 'print Gem.default_dir')/gems" | head -40
 
       - name: Gate
         run: just check

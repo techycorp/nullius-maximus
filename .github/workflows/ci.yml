@@ -30,6 +30,16 @@ jobs:
         with:
           persist-credentials: false
 
+      # The macOS image's Homebrew rustup ships its proxies as wrapper scripts.
+      # rustup's own installer gives the proxies tests/claim_rust_toolchain.rs
+      # checks (one file, rustup), as the Linux images have.
+      - name: rustup (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+            sh -s -- -y --no-modify-path --default-toolchain none --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
       # rust-toolchain.toml's channel, installed before anything runs cargo,
       # with the two Linux targets `just linux-targets` checks.
       - name: Rust

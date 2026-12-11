@@ -15,11 +15,11 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "no
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { targetFor } from "../bindings/node/ts/dist/platform.js";
+import { hereNow, targetFor } from "../bindings/node/ts/dist/platform.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = join(root, "bindings", "node");
-const picked = targetFor({ platform: process.platform, arch: process.arch });
+const picked = targetFor(hereNow());
 if (!picked.ok) {
   console.error(`build-addon: ${picked.message}`);
   process.exit(1);

@@ -28,3 +28,13 @@ export type Picked = {
 };
 /** The target nmax builds for `here`, or the refusal naming it. */
 export declare const targetFor: (here: Here) => Picked;
+/** Linux's libc from Node's diagnostic report: glibc when its header names a glibc runtime. */
+export declare const libcFrom: (report: unknown) => Libc | undefined;
+/** Where the code runs, with `report` asked for the libc on Linux only. */
+export declare const hereFrom: (inputs: {
+    readonly platform: string;
+    readonly arch: string;
+    readonly report: () => unknown;
+}) => Here;
+/** Where this process runs. */
+export declare const hereNow: () => Here;

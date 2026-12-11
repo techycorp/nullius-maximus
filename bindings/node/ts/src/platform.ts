@@ -59,3 +59,27 @@ export const targetFor = (here: Here): Picked => {
   const row = ROWS.find((r) => matches(r, here));
   return row === undefined ? { ok: false, message: refusal(here) } : { ok: true, value: targetOf(row) };
 };
+
+/** Linux's libc from Node's diagnostic report: glibc when its header names a glibc runtime. */
+export const libcFrom = (report: unknown): Libc | undefined => {
+  const header: unknown = typeof report === "object" && report !== null ? (report as { header?: unknown }).header : undefined;
+  const glibc: unknown = typeof header === "object" && header !== null ? (header as { glibcVersionRuntime?: unknown }).glibcVersionRuntime : undefined;
+  return typeof glibc === "string" && glibc !== "" ? "gnu" : undefined;
+};
+
+/** Where the code runs, with `report` asked for the libc on Linux only. */
+export const hereFrom = (inputs: { readonly platform: string; readonly arch: string; readonly report: () => unknown }): Here => ({
+  platform: inputs.platform,
+  arch: inputs.arch,
+  libc: inputs.platform === "linux" ? libcFrom(inputs.report()) : undefined,
+});
+
+/** Node's diagnostic report, without the network section (no DNS lookups). */
+const nodeReport = (): unknown => {
+  // @types/node doesn't declare excludeNetwork (Node 22.13+).
+  (process.report as { excludeNetwork?: boolean }).excludeNetwork = true;
+  return process.report.getReport();
+};
+
+/** Where this process runs. */
+export const hereNow = (): Here => hereFrom({ platform: process.platform, arch: process.arch, report: nodeReport });

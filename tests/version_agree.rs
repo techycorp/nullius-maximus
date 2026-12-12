@@ -1,7 +1,8 @@
 //! `scripts/version-check V [root]`: every place that states nmax's version
 //! states V (P2's plan, 2.1): the root workspace's version and each member's,
 //! the Ruby extension's own version, every path dependency's `=V`, both
-//! lockfiles' entries for those crates, the npm package, `Nmax::VERSION` and a
+//! lockfiles' entries for those crates (each of which must be there),
+//! Gemfile.lock's entry for the gem, the npm package, `Nmax::VERSION` and a
 //! CHANGELOG section. Runs on a small fixture tree laid out like the repo, one
 //! fault per case, so each kind of drift is seen to be named.
 
@@ -24,6 +25,9 @@ version = "0.6.0"
 name = "root"
 version.workspace = true
 
+[workspace.dependencies]
+b = { version = "=0.6.0", path = "crates/b" }
+
 [dependencies]
 a = { version = "=0.6.0", path = "crates/a" }
 regex = "1.0.0"
@@ -36,6 +40,9 @@ name = "a"
 version.workspace = true
 
 [dependencies]
+b = { version = "=0.6.0", path = "../b" }
+
+[target.'cfg(unix)'.dev-dependencies]
 b = { version = "=0.6.0", path = "../b" }
 "#,
     ),
@@ -105,6 +112,10 @@ version = "0.6.0"
 "#,
     ),
     (
+        "bindings/ruby/Gemfile.lock",
+        "PATH\n  remote: .\n  specs:\n    techycorp-nmax (0.6.0)\n",
+    ),
+    (
         "bindings/node/package.json",
         "{\n  \"name\": \"fixture\",\n  \"version\": \"0.6.0\"\n}\n",
     ),
@@ -155,6 +166,7 @@ fn refused(name: &str, faults: &[(&str, &str, &str)], named: &str) {
     let out = check(&fixture(name, faults));
     assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
     assert_eq!(stderr(&out), format!("{named}\n"));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "");
 }
 
 #[test]
@@ -163,36 +175,17 @@ fn version_check_must_pass_a_tree_that_states_v_everywhere() {
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "version-check: ok (0.6.0 in 15 places)\n"
+        "version-check: ok (0.6.0 in 18 places)\n"
     );
+    assert_eq!(stderr(&out), "");
 }
 
 #[test]
 fn version_check_must_name_the_workspace_version() {
     refused(
         "workspace",
-        &[
-            ("Cargo.toml", "version = \"0.6.0\"", "version = \"0.5.0\""),
-            (
-                "Cargo.lock",
-                "name = \"root\"\nversion = \"0.6.0\"",
-                "name = \"root\"\nversion = \"0.5.0\"",
-            ),
-            (
-                "Cargo.lock",
-                "name = \"a\"\nversion = \"0.6.0\"",
-                "name = \"a\"\nversion = \"0.5.0\"",
-            ),
-            (
-                "Cargo.lock",
-                "name = \"b\"\nversion = \"0.6.0\"",
-                "name = \"b\"\nversion = \"0.5.0\"",
-            ),
-        ],
-        "version-check: Cargo.toml: workspace.package.version is 0.5.0, not 0.6.0\n\
-         version-check: Cargo.lock: a is 0.5.0, not 0.6.0\n\
-         version-check: Cargo.lock: b is 0.5.0, not 0.6.0\n\
-         version-check: Cargo.lock: root is 0.5.0, not 0.6.0",
+        &[("Cargo.toml", "version = \"0.6.0\"", "version = \"0.5.0\"")],
+        "version-check: Cargo.toml: workspace.package.version is 0.5.0, not 0.6.0",
     );
 }
 
@@ -293,5 +286,67 @@ fn version_check_must_name_a_missing_changelog_section() {
             "## [0.5.0] - 2026-12-11",
         )],
         "version-check: CHANGELOG.md: no \"## [0.6.0]\" section",
+    );
+}
+
+#[test]
+fn version_check_must_name_a_workspace_dependency_not_pinned_to_exactly_v() {
+    refused(
+        "workspace-dep",
+        &[(
+            "Cargo.toml",
+            "b = { version = \"=0.6.0\"",
+            "b = { version = \"0.5.0\"",
+        )],
+        "version-check: Cargo.toml: workspace.dependencies.b is \"0.5.0\", not \"=0.6.0\"",
+    );
+}
+
+#[test]
+fn version_check_must_name_a_target_specific_path_dependency_by_its_table() {
+    refused(
+        "target-dep",
+        &[(
+            "crates/a/Cargo.toml",
+            "dev-dependencies]\nb = { version = \"=0.6.0\"",
+            "dev-dependencies]\nb = { version = \"0.5.0\"",
+        )],
+        "version-check: crates/a/Cargo.toml: target.cfg(unix).dev-dependencies.b is \"0.5.0\", \
+         not \"=0.6.0\"",
+    );
+}
+
+#[test]
+fn version_check_must_name_a_crate_its_lock_lacks() {
+    refused(
+        "lock-lacks",
+        &[(
+            "Cargo.lock",
+            "[[package]]\nname = \"b\"\nversion = \"0.6.0\"\n\n",
+            "",
+        )],
+        "version-check: Cargo.lock: no entry for b",
+    );
+}
+
+#[test]
+fn version_check_must_refuse_an_empty_members_list() {
+    refused(
+        "no-members",
+        &[(
+            "Cargo.toml",
+            "members = [\"crates/a\", \"crates/b\"]",
+            "members = []",
+        )],
+        "version-check: Cargo.toml: workspace.members is empty",
+    );
+}
+
+#[test]
+fn version_check_must_name_the_gem_s_own_gemfile_lock_entry() {
+    refused(
+        "gemfile-lock",
+        &[("bindings/ruby/Gemfile.lock", "(0.6.0)", "(0.5.0)")],
+        "version-check: bindings/ruby/Gemfile.lock: techycorp-nmax is 0.5.0, not 0.6.0",
     );
 }

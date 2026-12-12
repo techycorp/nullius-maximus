@@ -4,12 +4,17 @@
 //    the root package's) own `package.version` when it doesn't inherit it;
 //  - bindings/ruby/ext/nmax/Cargo.toml's own version (the Ruby workspace's
 //    other member is a test fixture, versioned on its own);
-//  - every path dependency in those manifests, as exactly "=V";
+//  - every path dependency in those manifests (target-specific ones and the
+//    root's [workspace.dependencies] included), as exactly "=V";
 //  - Cargo.lock's and bindings/ruby/Cargo.lock's entries for those crates;
-//  - bindings/node/package.json, Nmax::VERSION and a "## [V]" CHANGELOG section.
+//    Cargo.lock must hold every root workspace crate and the Ruby lock the
+//    extension, and the members list must not be empty, so nothing passes
+//    for want of anything to compare;
+//  - Gemfile.lock's entry for the gem, bindings/node/package.json,
+//    Nmax::VERSION and a "## [V]" CHANGELOG section.
 // Names every place that differs, one line each, and exits 1.
 // Usage: scripts/version-check V [root]
-import { dirname, join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 
 const [v, rootArg] = process.argv.slice(2);
 if (!v) {
@@ -18,21 +23,25 @@ if (!v) {
 }
 const root = resolve(rootArg ?? join(import.meta.dir, ".."));
 const RUBY_EXT = "bindings/ruby/ext/nmax/Cargo.toml";
-const LOCKS = ["Cargo.lock", "bindings/ruby/Cargo.lock"];
 const DEP_TABLES = ["dependencies", "dev-dependencies", "build-dependencies"];
 
 const text = (file) => Bun.file(join(root, file)).text();
 const toml = async (file) => Bun.TOML.parse(await text(file));
 
-// [place, found, wanted] per check; a place passes when found === wanted.
 const workspace = await toml("Cargo.toml");
-const manifests = [
-  "Cargo.toml",
-  ...workspace.workspace.members.map((m) => `${m}/Cargo.toml`),
-  RUBY_EXT,
+const members = workspace.workspace.members ?? [];
+const rootManifests = ["Cargo.toml", ...members.map((m) => `${m}/Cargo.toml`)];
+const parsed = await Promise.all(
+  [...rootManifests, RUBY_EXT].map(async (file) => [file, await toml(file)]),
+);
+const nameOf = Object.fromEntries(parsed.map(([file, m]) => [file, m.package.name]));
+// Each lock and the crates it must hold.
+const LOCKS = [
+  ["Cargo.lock", rootManifests.map((file) => nameOf[file])],
+  ["bindings/ruby/Cargo.lock", [nameOf[RUBY_EXT]]],
 ];
-const parsed = await Promise.all(manifests.map(async (file) => [file, await toml(file)]));
 
+// [place, found, wanted] per check; a place passes when found === wanted.
 const versions = [
   ["Cargo.toml: workspace.package.version", workspace.workspace.package?.version, v],
   ...parsed
@@ -40,30 +49,44 @@ const versions = [
     .map(([file, m]) => [`${file}: package.version`, m.package.version, v]),
 ];
 
-// Path dependencies of every table, the target-specific ones included.
-const pathDeps = (m) =>
-  [m, ...Object.values(m.target ?? {})].flatMap((scope) =>
-    DEP_TABLES.flatMap((table) =>
-      Object.entries(scope[table] ?? {})
-        .filter(([, dep]) => typeof dep === "object" && dep.path !== undefined)
-        .map(([name, dep]) => [`${table}.${name}`, dep.version]),
-    ),
+// Path dependencies of a table of dependency tables, each named by its prefix and table.
+const pathDeps = (prefix, scope, tables) =>
+  tables.flatMap((table) =>
+    Object.entries(scope[table] ?? {})
+      .filter(([, dep]) => typeof dep === "object" && dep.path !== undefined)
+      .map(([name, dep]) => [`${prefix}${table}.${name}`, dep.version]),
   );
+const allPathDeps = (m) => [
+  ...pathDeps("", m, DEP_TABLES),
+  ...Object.entries(m.target ?? {}).flatMap(([cfg, scope]) =>
+    pathDeps(`target.${cfg}.`, scope, DEP_TABLES),
+  ),
+  ...pathDeps("workspace.", m.workspace ?? {}, ["dependencies"]),
+];
 const pins = parsed.flatMap(([file, m]) =>
-  pathDeps(m).map(([dep, req]) => [`${file}: ${dep}`, JSON.stringify(req), JSON.stringify(`=${v}`)]),
+  allPathDeps(m).map(([dep, req]) => [
+    `${file}: ${dep}`,
+    JSON.stringify(req),
+    JSON.stringify(`=${v}`),
+  ]),
 );
 
 const ours = new Set(parsed.map(([, m]) => m.package.name));
-const locked = (
-  await Promise.all(
-    LOCKS.map(async (file) =>
-      (await toml(file)).package
-        .filter((p) => p.source === undefined && ours.has(p.name))
-        .map((p) => [`${file}: ${p.name}`, p.version, v]),
-    ),
-  )
-).flat();
+const locks = await Promise.all(
+  LOCKS.map(async ([file, needed]) => [file, needed, (await toml(file)).package]),
+);
+const locked = locks.flatMap(([file, , packages]) =>
+  packages
+    .filter((p) => p.source === undefined && ours.has(p.name))
+    .map((p) => [`${file}: ${p.name}`, p.version, v]),
+);
+const absent = locks.flatMap(([file, needed, packages]) =>
+  needed
+    .filter((name) => !packages.some((p) => p.source === undefined && p.name === name))
+    .map((name) => `${file}: no entry for ${name}`),
+);
 
+const gemLock = (await text("bindings/ruby/Gemfile.lock")).match(/^ {4}techycorp-nmax \(([^)]*)\)$/m)?.[1];
 const npm = JSON.parse(await text("bindings/node/package.json")).version;
 const gem = (await text("bindings/ruby/lib/nmax/version.rb")).match(/VERSION = "([^"]*)"/)?.[1];
 const section = `## [${v}]`;
@@ -73,13 +96,16 @@ const checks = [
   ...versions,
   ...pins,
   ...locked,
+  ["bindings/ruby/Gemfile.lock: techycorp-nmax", gemLock, v],
   ["bindings/node/package.json: version", npm, v],
   ["bindings/ruby/lib/nmax/version.rb: VERSION", gem, v],
 ];
 const wrong = [
+  ...(members.length > 0 ? [] : ["Cargo.toml: workspace.members is empty"]),
   ...checks
     .filter(([, found, wanted]) => found !== wanted)
     .map(([place, found, wanted]) => `${place} is ${found ?? "missing"}, not ${wanted}`),
+  ...absent,
   ...(changelog ? [] : [`CHANGELOG.md: no "${section}" section`]),
 ];
 

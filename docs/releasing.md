@@ -9,8 +9,9 @@ start at [step 2](#2-checks-before-anything-timed): its checks, then [step 5](#5
 
 ## Release workflow values
 
-**Check this section against the merged `.github/workflows/release.yml` before the first release.** Every other step
-uses these values, and only this section names them.
+**Check this section against the merged `.github/workflows/release.yml` before the first release.** It's the source
+of these values. Later steps repeat some of them (the four trusted-publisher fields, the account id, the job names), so
+a change here changes those steps too.
 
 | What | Value |
 |---|---|
@@ -83,15 +84,18 @@ npm logout --registry https://registry.npmjs.org/
 
 Do these first: the steps after them start clocks (npm's 2 days, RubyGems' 12 hours).
 
-1. **The release dry run is green on `master`.** Start one (a dispatched run never publishes), wait for it, and note
-   the commit it ran on:
+1. **The release dry run is green on `master`.** Start one (a dispatched run never publishes), find its id, and watch
+   it to the end:
 
    ```sh
    gh workflow run release.yml --repo techycorp/nullius-maximus --ref master
+   # a few seconds later; createdAt must be just now, or it's an older run:
    gh run list --repo techycorp/nullius-maximus --workflow release.yml --branch master --event workflow_dispatch \
-     --limit 1 --json headSha,status,conclusion
-   # status "completed", conclusion "success"; headSha is the commit to tag
+     --limit 1 --json databaseId,createdAt,headSha
+   gh run watch <databaseId> --repo techycorp/nullius-maximus --exit-status   # exits 0 only if the run succeeds
    ```
+
+   Its `headSha` is the commit to tag.
 
 2. **The `release` environment** (Settings → Environments → `release`):
    - required reviewer: `joenap`;
@@ -104,6 +108,8 @@ Do these first: the steps after them start clocks (npm's 2 days, RubyGems' 12 ho
    gh api repos/techycorp/nullius-maximus/environments/release \
      --jq '.protection_rules[] | select(.type == "required_reviewers") | {prevent_self_review, reviewers: [.reviewers[].reviewer.login]}'
    # {"prevent_self_review":false,"reviewers":["joenap"]}
+   gh api repos/techycorp/nullius-maximus/environments/release --jq '.deployment_branch_policy'
+   # {"custom_branch_policies":true,"protected_branches":false}
    gh api repos/techycorp/nullius-maximus/environments/release/deployment-branch-policies \
      --jq '[.branch_policies[] | "\(.type) \(.name)"]'
    # ["tag v*"]
@@ -258,7 +264,8 @@ Each quote is from the subject's own docs or code, at a pinned commit and line:
   - [API guide L557-L572](https://github.com/rubygems/guides/blob/42023fe1c173d6dbfa301e87e9d0e3d8a27bcf7c/rubygems-org-api.md#L557-L572):
     `/api/v1/profiles/[USER HANDLE|USER ID]` returns `id` and `handle`; "The same user can be requested by id".
   - [`configure-rubygems-credentials` action.yml L29-L31](https://github.com/rubygems/configure-rubygems-credentials/blob/7da9b777869e28bc99c1f0d8e41b3a4eb3712b8b/action.yml#L29-L31):
-    `owner`, "The ID of the RubyGems.org account that owns the gem."
+    `owner`, "The ID of the RubyGems.org account that owns the gem." `release.yml` pins the action at `c6ca7f4`, and
+    this quote hasn't been checked at that commit yet.
 - GitHub
   - [environments reference L28](https://github.com/github/docs/blob/9fb65586695730468eb620cc391d312f00094793/content/actions/reference/workflows-and-actions/deployments-and-environments.md#L28):
     "If you enable this setting, users who initiate a deployment cannot approve the deployment job, even if they are a

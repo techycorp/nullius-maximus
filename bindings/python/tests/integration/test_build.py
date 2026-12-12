@@ -76,7 +76,7 @@ def test_the_gate_must_import_its_own_abi3_build_and_no_other() -> None:
     stale = [name for name in built if name != "_core.abi3.so"]
     assert not stale, f"remove {stale} from bindings/python/src/nmax: they shadow _core.abi3.so"
     assert built == ["_core.abi3.so"], built
-    assert Path(_core.__file__).name == "_core.abi3.so"
+    assert Path(_core.__file__) == CRATE / "src" / "nmax" / "_core.abi3.so"
 
 
 def test_the_gate_build_must_have_the_local_network_feature() -> None:

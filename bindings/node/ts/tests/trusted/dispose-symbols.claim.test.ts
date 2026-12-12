@@ -1,8 +1,10 @@
 // Claim:    `Symbol.dispose` and `Symbol.asyncDispose` are symbols, the
 //           ones a `using` and an `await using` declaration call.
-// Scope:    Node 26.13.0, and Bun 1.4.4 in the Bun suite, darwin-arm64,
-//           under vitest 5.1.0's `forks` pool
-//           with its module runner (which compiles this file's `using`).
+// Scope:    Node 26.13.0, and Bun 1.4.4 in the Bun suite, darwin-arm64 (macOS
+//           15), and linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39) on
+//           a green CI run, reds seen on darwin-arm64 (Q110 a), under vitest
+//           5.1.0's `forks` pool with its module runner (which compiles this
+//           file's `using`).
 // Relied on by: the runner's dispose (writer's call 7): after each run it
 //           awaits `value[Symbol.asyncDispose]()` or calls
 //           `value[Symbol.dispose]()`, the methods a consumer's value

@@ -72,9 +72,13 @@ module ChildRSpec
   end
 
   # A plain Ruby in `dir` with bindings/ruby/lib on the load path, in the environment
-  # from before this run's Bundler, so no gem is set up.
+  # from before this run's Bundler, so no gem is set up, and with this Ruby's own gem
+  # paths: a Bundler that installed its locked version and restarted (a Ruby whose
+  # default Bundler is older than Gemfile.lock's) records the bundle's GEM_HOME and
+  # GEM_PATH as that environment's.
   def ruby(dir, *args)
-    out, err, status = BoundedCapture.capture3(Bundler.unbundled_env, RbConfig.ruby, "-I", LIB, *args,
+    plain = Bundler.unbundled_env.except("GEM_HOME", "GEM_PATH")
+    out, err, status = BoundedCapture.capture3(plain, RbConfig.ruby, "-I", LIB, *args,
                                                chdir: dir, unsetenv_others: true)
     Run.new(status: status, out: out, err: err, examples: nil)
   end

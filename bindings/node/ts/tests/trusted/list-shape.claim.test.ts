@@ -8,7 +8,9 @@
 //           that a `beforeEach` skips, is listed; a file in two projects'
 //           `include` is listed once per project, each entry with that
 //           project's name and the same absolute file path.
-// Scope:    vitest 5.1.0, Node 26.13.0, darwin-arm64; plain JS fixtures
+// Scope:    vitest 5.1.0, Node 26.13.0, darwin-arm64 (macOS 15), and
+//           linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39) on a green
+//           CI run, reds seen on darwin-arm64 (Q110 a); plain JS fixtures
 //           under the system temp dir, `allowOnly: true` where `.only` is
 //           used, the `forks` pool.
 // Relied on by: ts/src/listing.ts and the `nmax-ratchet` bin (keys by file

@@ -10,12 +10,10 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { targetFor } from "./platform.js";
+import { hereNow, targetFor } from "./platform.js";
 const require = createRequire(import.meta.url);
 /** What a build.json without `platform` was built for: every release before the field. */
 const UNRECORDED = "darwin-arm64";
-/** The darwin-arm64 addon, which addon.claim.test.ts loads; that claim's scope is darwin-arm64. */
-export const ADDON_PATH = fileURLToPath(new URL("../native/nmax.darwin-arm64.node", import.meta.url));
 /** Loads the addon at `path`, with no checks. */
 export function loadAddon(path) {
     return require(path);
@@ -81,8 +79,7 @@ export function loadNative(inputs) {
     return addon;
 }
 const PRODUCTION = {
-    platform: process.platform,
-    arch: process.arch,
+    ...hereNow(),
     nativeDir: fileURLToPath(new URL("../native", import.meta.url)),
     packageJson: fileURLToPath(new URL("../../package.json", import.meta.url)),
     load: loadAddon,

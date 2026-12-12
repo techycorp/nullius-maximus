@@ -3,15 +3,16 @@
 //           `vitest run` and `vitest list --no-staticParse`, and not in
 //           another project's workers, with `isolate` true and false.
 // Scope:    vitest 5.1.0, Node 26.13.0, and Bun 1.4.4 in the Bun suite (its
-//           child vitest on Bun), darwin-arm64, the default pool
-//           (`forks`) and module runner; plain JS fixtures under the system
-//           temp dir, one file pair included by two projects of one config
-//           (one with `env`, one without), the variable absent from the
-//           child's own environment. Not modelled: `threads` (an assumption
-//           for the addon already, T2) and `viteModuleRunner: false`
-//           (vitest's worker setup applies `env` before loading either
-//           runner, read in vitest 5.1.0's `setupBaseEnvironment`, not
-//           tested).
+//           child vitest on Bun), darwin-arm64 (macOS 15), and linux-x64 and
+//           linux-arm64 (ubuntu-24.04, glibc 2.39) on a green CI run, reds
+//           seen on darwin-arm64 (Q110 a), the default pool (`forks`) and
+//           module runner; plain JS fixtures under the system temp dir, one
+//           file pair included by two projects of one config (one with `env`,
+//           one without), the variable absent from the child's own
+//           environment. Not modelled: `threads` (an assumption for the addon
+//           already, T2) and `viteModuleRunner: false` (vitest's worker setup
+//           applies `env` before loading either runner, read in vitest
+//           5.1.0's `setupBaseEnvironment`, not tested).
 // Relied on by: the `nmax_real` test, registered only when `NMAX_REAL` is
 //           "1" while the claim's file is collected (writer's call 3,
 //           ts/src/config.ts read by ts/src/index.ts); the consumer's

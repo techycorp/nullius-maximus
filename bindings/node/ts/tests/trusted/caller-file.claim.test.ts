@@ -12,8 +12,12 @@
 // Scope:    vitest 5.1.0 (`vitest list --no-staticParse`, default `forks`
 //           pool), Node 26.13.0 (its own type stripping for `.ts` without the
 //           module runner), and Bun 1.4.4 in the Bun suite (JSC's V8-style
-//           call sites; its own transpiler without the module runner), darwin-arm64; a fixture project under the system
-//           temp dir (a symlinked /var path); the reading is nmax's own
+//           call sites; its own transpiler without the module runner),
+//           darwin-arm64 (macOS 15), and linux-x64 and linux-arm64
+//           (ubuntu-24.04, glibc 2.39) on a green CI run, reds seen on
+//           darwin-arm64 (Q110 a); a fixture project under the system temp
+//           dir (a symlinked /var path on macOS, /tmp on Linux); the reading
+//           is nmax's own
 //           (`stackFrames`, `callerOf`, `currentSuite` from ts/dist/site.js).
 // Relied on by: ts/src/site.ts (`callerOf`, `place`): a claim or assumption
 //           registers its tests only in the file that declares it.

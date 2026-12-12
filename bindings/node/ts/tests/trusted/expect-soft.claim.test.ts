@@ -1,7 +1,9 @@
 // Claim:    a failed `expect.soft` doesn't throw (the test's function goes
 //           on past it), and a test whose function resolves after a failed
 //           `expect.soft` is reported failed.
-// Scope:    vitest 5.1.0, Node 26.13.0, darwin-arm64; a child vitest run on
+// Scope:    vitest 5.1.0, Node 26.13.0, darwin-arm64 (macOS 15), and
+//           linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39) on a green
+//           CI run, reds seen on darwin-arm64 (Q110 a); a child vitest run on
 //           a plain JS fixture, read through the JSON reporter.
 // Relied on by: product.md §8's row that `expect.soft` in a claim's body
 //           fails closed: it can turn a generated `nmax_fast` test red,

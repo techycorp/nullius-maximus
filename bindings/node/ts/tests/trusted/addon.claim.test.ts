@@ -24,7 +24,8 @@
 //           found in native module. Is this a Node API (napi) module?".
 import { describe, expect, it } from "vitest";
 
-import { ADDON_PATH, loadAddon } from "../../src/native.js";
+import { loadAddon } from "../../src/native.js";
+import { ADDON_PATH } from "../support/test-addon.js";
 
 describe("the addon", () => {
   it("the addon must load under Node and Bun as a module exporting exactly its #[napi] functions and string enums", () => {

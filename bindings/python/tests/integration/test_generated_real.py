@@ -26,13 +26,17 @@ def write(root: Path, files: Mapping[str, str]) -> None:
         _ = path.write_text(text)
 
 
+DROPPED = frozenset({"NMAX_REAL", "CI", "BUILD_NUMBER"})
+
+
 def pytest_child(
     root: Path, *args: str, nmax_real: str | None = None
 ) -> subprocess.CompletedProcess[str]:
-    """pytest in `root` with nmax's plugin, without the gate's pytest environment or
-    `NMAX_REAL`, then with `NMAX_REAL` as given."""
+    """pytest in `root` with nmax's plugin, without the gate's pytest environment,
+    `NMAX_REAL` or a CI runner's `CI` and `BUILD_NUMBER` (pytest's CI mode prints
+    the short summary's messages whole), then with `NMAX_REAL` as given."""
     clean = {
-        k: v for k, v in os.environ.items() if not k.startswith("PYTEST_") and k != "NMAX_REAL"
+        k: v for k, v in os.environ.items() if not k.startswith("PYTEST_") and k not in DROPPED
     }
     real = {} if nmax_real is None else {"NMAX_REAL": nmax_real}
     return subprocess.run(

@@ -1,8 +1,11 @@
 // Claim:    a `#[napi]` function returning `Err(napi::Error::from_reason(m))`
 //           throws, in Node and in Bun, an `Error` whose message is exactly
 //           m.
-// Scope:    Node 26.13.0, and Bun 1.4.4 in the Bun suite, on darwin-arm64, vitest 5.1.0's `forks` pool, napi
-//           3.17.0 / napi-derive 3.8.0; the binding's run-table refusal.
+// Scope:    Node 26.13.0, and Bun 1.4.4 in the Bun suite, on darwin-arm64
+//           (macOS 15), and linux-x64 and linux-arm64 (ubuntu-24.04, glibc
+//           2.39) on a green CI run, reds seen on darwin-arm64 (Q110 a),
+//           vitest 5.1.0's `forks` pool, napi 3.17.0 / napi-derive 3.8.0; the
+//           binding's run-table refusal.
 // Relied on by: every binding call that refuses its input (the run table's
 //           repeated row, a control run without its control): the JS side
 //           sees a thrown Error, never a value it might take for a result.

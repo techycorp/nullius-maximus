@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type * as Binding from "../native/binding.js";
-import { type Libc, type Target, targetFor } from "./platform.js";
+import { type Libc, type Target, hereNow, targetFor } from "./platform.js";
 
 export type { Binding };
 
@@ -25,15 +25,12 @@ const UNRECORDED = "darwin-arm64";
 export type LoadInputs = {
   readonly platform: string;
   readonly arch: string;
-  /** Linux's libc; the production loader passes none yet, so Linux is refused (plan F2, H11). */
+  /** Linux's libc; none refuses Linux. */
   readonly libc?: Libc | undefined;
   readonly nativeDir: string;
   readonly packageJson: string;
   readonly load: (path: string) => typeof Binding;
 };
-
-/** The darwin-arm64 addon, which addon.claim.test.ts loads; that claim's scope is darwin-arm64. */
-export const ADDON_PATH = fileURLToPath(new URL("../native/nmax.darwin-arm64.node", import.meta.url));
 
 /** Loads the addon at `path`, with no checks. */
 export function loadAddon(path: string): typeof Binding {
@@ -112,8 +109,7 @@ export function loadNative(inputs: LoadInputs): typeof Binding {
 }
 
 const PRODUCTION: LoadInputs = {
-  platform: process.platform,
-  arch: process.arch,
+  ...hereNow(),
   nativeDir: fileURLToPath(new URL("../native", import.meta.url)),
   packageJson: fileURLToPath(new URL("../../package.json", import.meta.url)),
   load: loadAddon,

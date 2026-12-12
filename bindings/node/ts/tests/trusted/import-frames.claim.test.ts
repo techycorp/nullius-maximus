@@ -11,9 +11,11 @@
 //           pool), with the module runner, without it
 //           (`experimental.viteModuleRunner: false`), and with `isolate:
 //           false` in one worker; Node 26.13.0, and Bun 1.4.4 in the Bun
-//           suite; darwin-arm64; `.test.js` files in a fixture project under
-//           the system temp dir; the other test file is imported but not
-//           itself collected; the reading is nmax's own, from
+//           suite; darwin-arm64 (macOS 15), and linux-x64 and linux-arm64
+//           (ubuntu-24.04, glibc 2.39) on a green CI run, reds seen on
+//           darwin-arm64 (Q110 a); `.test.js` files in a fixture project
+//           under the system temp dir; the other test file is imported but
+//           not itself collected; the reading is nmax's own, from
 //           ts/dist/site.js. The exported function is written
 //           `record(tag); return 1;`, which keeps its frame under both
 //           runtimes in all three configs. Other forms can lose it under Bun:

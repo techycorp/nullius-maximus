@@ -2,8 +2,10 @@
 #           `importlib` import modes, CPython runs a test module's top-level code in a frame
 #           whose code is named `<module>` and whose globals are the `__dict__` of the module
 #           object pytest collects.
-# Scope:    real use: CPython 3.13.11, pytest 9.2.0, darwin-arm64; a test module under
-#           `tests/` beside a `conftest.py`, as a consumer's. 3.10's frame shapes are PY12's.
+# Scope:    real use: CPython 3.13.11, pytest 9.2.0, darwin-arm64 (macOS 15), and linux-x64 and
+#           linux-arm64 (ubuntu-24.04, glibc 2.39) on a green CI run, reds seen on darwin-arm64
+#           (Q110 a); a test module under `tests/` beside a `conftest.py`, as a consumer's.
+#           3.10's frame shapes are PY12's.
 # Relied on by: registration's rules 1 and 2 (bindings/python/src/nmax/_registration.py's
 #           `place` and `collectable`): a declaration at a module's top level is told apart by
 #           its first frame outside nmax being named `<module>`, and is collected only where

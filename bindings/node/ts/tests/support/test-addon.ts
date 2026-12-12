@@ -8,16 +8,18 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 import type * as Binding from "../../native/binding.js";
-import { targetFor } from "../../src/platform.js";
+import { hereNow, targetFor } from "../../src/platform.js";
 
 export type TestAddon = typeof Binding & {
   /** `sourceReal` against a local server: `http` allowed, no proxy, its own fetcher, GitHub raw files from `rawBase`. */
   readonly sourceRealLocal: (claim: Binding.SourceClaim, dir: string, rawBase: string) => Promise<Binding.SourceJudged>;
 };
 
-const picked = targetFor({ platform: process.platform, arch: process.arch });
+const picked = targetFor(hereNow());
 if (!picked.ok) throw new Error(picked.message);
 
+/** This platform's shipped addon, which addon.claim.test.ts loads. */
+export const ADDON_PATH = fileURLToPath(new URL(`../../native/${picked.value.addon}`, import.meta.url));
 export const TEST_ADDON_PATH = fileURLToPath(new URL(`../../native/${picked.value.testAddon}`, import.meta.url));
 export const BUILD_JSON_PATH = fileURLToPath(new URL("../../native/build.json", import.meta.url));
 

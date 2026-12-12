@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Refuses unless the files `bun pm pack --dry-run` would publish from
 # <package-dir> (default: bindings/node) equal <list> (default:
-# bindings/node/ts/package-files.txt) exactly, naming each difference. Needs no token.
+# bindings/node/ts/package-files.txt) exactly, naming each difference. `<key>`
+# in the list is this platform's addon key, from the committed ts/dist's
+# `targetFor(hereNow())`. Needs no token.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,7 +16,19 @@ packed=$(cd "$dir" && bun pm pack --dry-run 2>&1) || {
     exit 1
 }
 would=$(sed -n 's/^packed [^ ]* //p' <<<"$packed" | LC_ALL=C sort)
-listed=$(grep -v '^$' "$list" | LC_ALL=C sort)
+key() {
+    node --input-type=module -e "
+const m = await import(process.argv[1]);
+const picked = m.targetFor(m.hereNow());
+if (!picked.ok) { console.error('pack-check: ' + picked.message); process.exit(1); }
+console.log(picked.value.key);" "$root/bindings/node/ts/dist/platform.js"
+}
+lines=$(grep -v '^$' "$list")
+if grep -q '<key>' <<<"$lines"; then
+    k=$(key)
+    lines=${lines//<key>/$k}
+fi
+listed=$(LC_ALL=C sort <<<"$lines")
 
 extra=$(LC_ALL=C comm -23 <(printf '%s\n' "$would") <(printf '%s\n' "$listed"))
 missing=$(LC_ALL=C comm -13 <(printf '%s\n' "$would") <(printf '%s\n' "$listed"))

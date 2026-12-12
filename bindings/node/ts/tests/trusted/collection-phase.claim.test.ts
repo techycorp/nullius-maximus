@@ -7,9 +7,11 @@
 //           runner, without it (`experimental.viteModuleRunner: false`), and
 //           with `isolate: false` in one worker.
 // Scope:    vitest 5.1.0 (`vitest run`, default `forks` pool), Node 26.13.0,
-//           darwin-arm64; two plain JS fixture test files under the system
-//           temp dir; the timer fires within its `beforeAll` (a timer firing
-//           while another file is collected is not modelled).
+//           darwin-arm64 (macOS 15), and linux-x64 and linux-arm64
+//           (ubuntu-24.04, glibc 2.39) on a green CI run, reds seen on
+//           darwin-arm64 (Q110 a); two plain JS fixture test files under the
+//           system temp dir; the timer fires within its `beforeAll` (a timer
+//           firing while another file is collected is not modelled).
 // Relied on by: ts/src/site.ts (`placement`, `place`): a declaration made
 //           once its file's collection has ended (in a hook or a timer) is
 //           refused, because vitest drops the tests it would register.

@@ -3,7 +3,7 @@
 // loader and scripts/build-addon.mjs pick through `targetFor`.
 import { describe, expect, it } from "vitest";
 
-import { type Here, targetFor } from "../../src/platform.js";
+import { type Here, type Reporter, hereFrom, libcFrom, reportWithoutNetwork, targetFor } from "../../src/platform.js";
 
 describe("targetFor", () => {
   it.each([
@@ -45,5 +45,63 @@ describe("targetFor", () => {
       ok: false,
       message: `@techycorp/nmax builds native addons for darwin-arm64, linux-arm64-gnu and linux-x64-gnu only; this is ${named}`,
     });
+  });
+});
+
+describe("libcFrom", () => {
+  it("libcFrom must read glibc from a report whose header has glibcVersionRuntime", () => {
+    expect(libcFrom({ header: { glibcVersionRuntime: "2.39" } })).toBe("gnu");
+  });
+
+  it.each<{ readonly name: string; readonly report: unknown }>([
+    { name: "a header without glibcVersionRuntime", report: { header: {} } },
+    { name: "an empty glibcVersionRuntime", report: { header: { glibcVersionRuntime: "" } } },
+    { name: "a report without a header", report: {} },
+    { name: "no report", report: undefined },
+  ])("libcFrom must give no libc for $name", ({ report }) => {
+    expect(libcFrom(report)).toBeUndefined();
+  });
+});
+
+describe("hereFrom", () => {
+  it("hereFrom must ask Linux's report for the libc", () => {
+    expect(hereFrom({ platform: "linux", arch: "x64", report: () => ({ header: { glibcVersionRuntime: "2.39" } }) })).toStrictEqual({
+      platform: "linux",
+      arch: "x64",
+      libc: "gnu",
+    });
+  });
+
+  it("hereFrom must not ask for a report off Linux", () => {
+    const report = (): unknown => {
+      throw new Error("asked for a report");
+    };
+    expect(hereFrom({ platform: "darwin", arch: "arm64", report })).toStrictEqual({ platform: "darwin", arch: "arm64", libc: undefined });
+  });
+});
+
+describe("reportWithoutNetwork", () => {
+  it("reportWithoutNetwork must take the report without its network section and leave the setting as it was", () => {
+    const seen: (boolean | undefined)[] = [];
+    const reporter: Reporter = {
+      excludeNetwork: false,
+      getReport: () => {
+        seen.push(reporter.excludeNetwork);
+        return { header: {} };
+      },
+    };
+    expect(reportWithoutNetwork(reporter)).toStrictEqual({ header: {} });
+    expect([seen, reporter.excludeNetwork]).toStrictEqual([[true], false]);
+  });
+
+  it("reportWithoutNetwork must restore the setting when the report throws", () => {
+    const reporter: Reporter = {
+      excludeNetwork: false,
+      getReport: () => {
+        throw new Error("no report");
+      },
+    };
+    expect(() => reportWithoutNetwork(reporter)).toThrow("no report");
+    expect(reporter.excludeNetwork).toBe(false);
   });
 });

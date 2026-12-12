@@ -66,3 +66,32 @@ fn pack_check_must_refuse_a_listed_file_that_would_not_ship_naming_it() {
         "pack-check: package-files.txt lists dist/a.js, which wouldn't be published\n"
     );
 }
+
+/// This platform's addon key, as bindings/node/ts/src/platform.ts names it.
+fn key() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "darwin-arm64"
+    } else if cfg!(target_arch = "aarch64") {
+        "linux-arm64-gnu"
+    } else {
+        "linux-x64-gnu"
+    }
+}
+
+#[test]
+fn pack_check_must_read_key_in_the_list_as_this_platform_s_addon_key() {
+    let dir = fixture("key", r#"["dist/","native/"]"#);
+    std::fs::create_dir_all(dir.join("native")).unwrap();
+    std::fs::write(dir.join(format!("native/nmax.{}.node", key())), "").unwrap();
+    std::fs::write(
+        dir.join("package-files.txt"),
+        format!("{LIST}native/nmax.<key>.node\n"),
+    )
+    .unwrap();
+    let out = check(&dir);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "pack-check: ok (3 files, as package-files.txt lists)\n"
+    );
+}

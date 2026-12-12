@@ -1,6 +1,8 @@
 // Claim:    `vitest list --no-staticParse --json=<path>` writes the listing
 //           to <path>.
-// Scope:    vitest 5.1.0, Node 26.13.0, darwin-arm64; a plain JS fixture
+// Scope:    vitest 5.1.0, Node 26.13.0, darwin-arm64 (macOS 15), and
+//           linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39) on a green
+//           CI run, reds seen on darwin-arm64 (Q110 a); a plain JS fixture
 //           under the system temp dir; <path> in a fresh temp directory,
 //           given as the last argument. The listing's shape (`describe >
 //           test` names, absolute file paths) is not claimed here: the

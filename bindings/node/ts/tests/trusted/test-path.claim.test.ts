@@ -6,7 +6,9 @@
 //           test file's own when two test files in different directories run
 //           in one worker sharing that module (`isolate: false`).
 // Scope:    vitest 5.1.0 (`vitest run`, default `forks` pool), Node 26.13.0,
-//           darwin-arm64; with the module runner, without it
+//           darwin-arm64 (macOS 15), and linux-x64 and linux-arm64
+//           (ubuntu-24.04, glibc 2.39) on a green CI run, reds seen on
+//           darwin-arm64 (Q110 a); with the module runner, without it
 //           (`experimental.viteModuleRunner: false`), and with `isolate:
 //           false` in one worker; `.test.js` and `.test.ts` files; two test
 //           files, in tests/ and more/; a fixture project under the system

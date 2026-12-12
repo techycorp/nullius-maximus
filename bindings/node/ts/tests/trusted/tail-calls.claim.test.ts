@@ -4,13 +4,15 @@
 //           before returning it has its frame; under Node 26.13.0 both have
 //           their frames.
 // Scope:    Bun 1.4.4 (`bun --bun vitest`, JSC) and Node 26.13.0 (V8),
-//           darwin-arm64, vitest 5.1.0's `forks` pool with its module runner,
-//           an ESM test module (strict code); tested on the `.stack`
-//           string, as ts/src/thrown.ts reads it. ts/src/site.ts reads
-//           structured call sites (`Error.prepareStackTrace`) instead, which
-//           this test doesn't read: under Bun only registration.test.ts's
-//           Bun cases (a helper's `() => claim(…)`, a `describe` callback's)
-//           exercise them.
+//           darwin-arm64 (macOS 15), and linux-x64 and linux-arm64
+//           (ubuntu-24.04, glibc 2.39) on a green CI run, reds seen on
+//           darwin-arm64 (Q110 a), vitest 5.1.0's `forks` pool with its
+//           module runner, an ESM test module (strict code); tested on the
+//           `.stack` string, as ts/src/thrown.ts reads it. ts/src/site.ts
+//           reads structured call sites (`Error.prepareStackTrace`) instead,
+//           which this test doesn't read: under Bun only
+//           registration.test.ts's Bun cases (a helper's `() => claim(…)`, a
+//           `describe` callback's) exercise them.
 // Relied on by: product.md §8's Bun rows and the tests that state Bun's
 //           texts: a backtrace lacks the frames of functions that returned a
 //           call directly (runner.test.ts's library crash); a failure's place

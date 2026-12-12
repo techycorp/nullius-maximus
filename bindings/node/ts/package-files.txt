@@ -53,4 +53,4 @@ ts/dist/vitest-cli.d.ts
 ts/dist/vitest-cli.js
 ts/native/binding.d.ts
 ts/native/build.json
-ts/native/nmax.darwin-arm64.node
+ts/native/nmax.<key>.node

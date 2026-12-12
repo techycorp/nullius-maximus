@@ -10,9 +10,11 @@
 #           Neighbourhood.claim", caused by `KeyError: 'faithful'`); (str) refuses a `str` given
 #           for a `Vec` with a `TypeError` "argument '<argument>': Can't extract `str` to `Vec`",
 #           never reading it as its characters (`ratchet_count`'s `names`).
-# Scope:    real use: the gate's build of the binding, CPython 3.13.11, darwin-arm64; the
-#           fields listed only, through `judge`, `validate` and `ratchet_count`; every other
-#           field is derived the same way (the rule for every field is this claim's, assumed).
+# Scope:    real use: the gate's build of the binding, CPython 3.13.11, darwin-arm64 (macOS 15),
+#           and linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39) on a green CI run, reds seen
+#           on darwin-arm64 (Q110 a); the fields listed only, through `judge`, `validate` and
+#           `ratchet_count`; every other field is derived the same way (the rule for every field
+#           is this claim's, assumed).
 # Relied on by: dto.rs's fail-closed design (writer's call 19): a misspelt or missing key is
 #           refused, never read as absent, and the texts tests/integration/test_misspelt_keys.py
 #           asserts; the tagged enums' fields (dto.rs's `item`) are read the same way by our

@@ -18,5 +18,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   without `--omit=optional`.
 - PyPI: `nmax` ships one stable-ABI (`abi3`) wheel per platform, for CPython 3.10 and later (not free-threaded
   builds).
+- The npm addon and the PyPI wheels carry no build-machine paths.
 - RubyGems: `techycorp-nmax` ships one gem per platform (`arm64-darwin`, `x86_64-linux`, `aarch64-linux`) for Ruby 3.1
   to 4.0, and a platform-independent gem that installs anywhere else and says why on `require`.

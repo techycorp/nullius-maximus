@@ -1,8 +1,11 @@
 """The wheel a consumer installs (P2's plan, 2.4): one stable-ABI wheel per platform.
 
-`maturin build` from HEAD's pyproject.toml, as the release builds it: a `cp310-abi3` wheel that
-any CPython from 3.10 imports, its metadata requiring 3.10, naming the repository, and carrying
-LICENSE and THIRD-PARTY-NOTICES under `.dist-info/licenses/`.
+`scripts/build-wheel` from HEAD's pyproject.toml, as the release builds it (`maturin build` with
+scripts/remap-rustflags' flags; P2's plan, 2.6): a `cp310-abi3` wheel that any CPython from 3.10
+imports, its metadata requiring 3.10, naming the repository, carrying LICENSE and
+THIRD-PARTY-NOTICES under `.dist-info/licenses/`, and its extension holding no build-machine path
+(scripts/path-check). build-wheel refuses CARGO_ENCODED_RUSTFLAGS, which cargo reads in place of
+RUSTFLAGS.
 """
 
 import re
@@ -18,6 +21,8 @@ import pytest
 pytestmark = pytest.mark.child
 
 CRATE = Path(__file__).resolve().parents[2]
+ROOT = CRATE.parents[1]
+BUILD_WHEEL = ROOT / "scripts" / "build-wheel"
 REPOSITORY = "https://github.com/techycorp/nullius-maximus"
 
 
@@ -26,18 +31,7 @@ def wheel(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The release build's wheel, built once for this module: a release compile takes minutes."""
     out = tmp_path_factory.mktemp("wheel")
     build = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "maturin",
-            "build",
-            "--release",
-            "--locked",
-            "--out",
-            str(out),
-            "--interpreter",
-            sys.executable,
-        ],
+        [str(BUILD_WHEEL), sys.executable, "--out", str(out), "--interpreter", sys.executable],
         cwd=CRATE,
         capture_output=True,
         text=True,
@@ -85,3 +79,71 @@ def test_the_wheel_must_name_the_repository(wheel: Path) -> None:
 )
 def test_the_wheel_must_carry_the_file_under_licenses(wheel: Path, name: str) -> None:
     assert dist_info(wheel, f"licenses/{name}") == (CRATE / name).read_text()
+
+
+def test_the_wheel_extension_must_hold_remapped_paths_and_no_build_machine_path(
+    wheel: Path, tmp_path: Path
+) -> None:
+    with zipfile.ZipFile(wheel) as archive:
+        found = [entry for entry in archive.namelist() if entry.endswith("_core.abi3.so")]
+        assert found == ["nmax/_core.abi3.so"], archive.namelist()
+        extension = Path(archive.extract(found[0], tmp_path))
+    check = subprocess.run(
+        [
+            str(ROOT / "scripts" / "path-check"),
+            "--root",
+            str(ROOT),
+            "--expect-remapped",
+            str(extension),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert check.stderr == ""
+    assert check.stdout == "path-check: ok (1 file)\n"
+    assert check.returncode == 0
+
+
+def overridden(name: str) -> str:
+    return (
+        f"build-wheel: {name} is set, and the RUSTFLAGS this build sets would make cargo ignore "
+        "it; unset it, or move its flags into RUSTFLAGS\n"
+    )
+
+
+REFUSALS = [
+    pytest.param(
+        "CARGO_ENCODED_RUSTFLAGS",
+        (
+            "build-wheel: CARGO_ENCODED_RUSTFLAGS is set, and cargo would read it in place of "
+            "RUSTFLAGS, dropping the path remap; unset it\n"
+        ),
+        id="encoded",
+    ),
+    pytest.param("CARGO_BUILD_RUSTFLAGS", overridden("CARGO_BUILD_RUSTFLAGS"), id="build"),
+    pytest.param(
+        "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS",
+        overridden("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS"),
+        id="target",
+    ),
+]
+
+
+@pytest.mark.parametrize(("name", "message"), REFUSALS)
+def test_build_wheel_must_refuse_a_rustflags_source_rustflags_would_drop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, message: str
+) -> None:
+    monkeypatch.setenv(name, "--cfg=nmax_probe")
+    refused = subprocess.run(
+        [str(BUILD_WHEEL), sys.executable, "--out", str(tmp_path), "--interpreter", sys.executable],
+        cwd=CRATE,
+        capture_output=True,
+        text=True,
+        timeout=1800,
+        check=False,
+    )
+    assert refused.stderr == message
+    assert refused.returncode == 1
+    assert list(tmp_path.glob("*.whl")) == []

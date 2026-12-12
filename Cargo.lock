@@ -537,7 +537,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "nmax"
-version = "0.4.0"
+version = "0.6.0"
 dependencies = [
  "nmax-core",
  "nmax-fetch",
@@ -547,7 +547,7 @@ dependencies = [
 
 [[package]]
 name = "nmax-core"
-version = "0.4.0"
+version = "0.6.0"
 dependencies = [
  "serde_json",
  "unicode-normalization",
@@ -555,7 +555,7 @@ dependencies = [
 
 [[package]]
 name = "nmax-fetch"
-version = "0.4.0"
+version = "0.6.0"
 dependencies = [
  "nmax-core",
  "rustls",
@@ -564,14 +564,14 @@ dependencies = [
 
 [[package]]
 name = "nmax-html"
-version = "0.4.0"
+version = "0.6.0"
 dependencies = [
  "html5ever",
 ]
 
 [[package]]
 name = "nmax-macros"
-version = "0.4.0"
+version = "0.6.0"
 dependencies = [
  "nmax-core",
  "proc-macro2",
@@ -581,14 +581,14 @@ dependencies = [
 
 [[package]]
 name = "nmax-negative"
-version = "0.4.0"
+version = "0.6.0"
 dependencies = [
  "nmax",
 ]
 
 [[package]]
 name = "nmax-node"
-version = "0.4.0"
+version = "0.6.0"
 dependencies = [
  "napi",
  "napi-build",
@@ -600,7 +600,7 @@ dependencies = [
 
 [[package]]
 name = "nmax-py"
-version = "0.4.0"
+version = "0.6.0"
 dependencies = [
  "nmax-core",
  "nmax-fetch",
@@ -610,7 +610,7 @@ dependencies = [
 
 [[package]]
 name = "nmax-source"
-version = "0.4.0"
+version = "0.6.0"
 dependencies = [
  "nmax-core",
  "nmax-fetch",
@@ -631,7 +631,7 @@ checksum = "61807f77802ff30975e01f4f071c8ba10c022052f98b3294119f3e615d13e5be"
 
 [[package]]
 name = "nullius-maximus"
-version = "0.4.0"
+version = "0.6.0"
 dependencies = [
  "assert_cmd",
  "clap",

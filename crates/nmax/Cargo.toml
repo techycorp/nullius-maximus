@@ -1,16 +1,16 @@
 [package]
 name = "nmax"
-version = "0.4.0"
+version.workspace = true
 edition = "2024"
 publish = false
 license.workspace = true
 authors.workspace = true
 
 [dependencies]
-nmax-core = { version = "0.4.0", path = "../nmax-core" }
-nmax-fetch = { version = "0.4.0", path = "../nmax-fetch", optional = true }
-nmax-macros = { version = "0.4.0", path = "../nmax-macros" }
-nmax-source = { version = "0.4.0", path = "../nmax-source" }
+nmax-core = { version = "=0.6.0", path = "../nmax-core" }
+nmax-fetch = { version = "=0.6.0", path = "../nmax-fetch", optional = true }
+nmax-macros = { version = "=0.6.0", path = "../nmax-macros" }
+nmax-source = { version = "=0.6.0", path = "../nmax-source" }
 
 [features]
 # the real tier of the example claims in tests/ (Q45)

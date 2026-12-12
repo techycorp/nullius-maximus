@@ -1,13 +1,13 @@
 [package]
 name = "nmax-negative"
-version = "0.4.0"
+version.workspace = true
 edition = "2024"
 publish = false
 license.workspace = true
 authors.workspace = true
 
 [dependencies]
-nmax = { version = "0.4.0", path = "../nmax" }
+nmax = { version = "=0.6.0", path = "../nmax" }
 
 # Every case is off by default, so the workspace's own build, tests and
 # clippy see none of it; scripts/negative-check turns them on one at a time.

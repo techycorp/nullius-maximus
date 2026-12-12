@@ -7,5 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.0]
+
+### Added
+
 - nmax: claims about the outside systems a test relies on, declared in test code and checked, with a Rust core and
-  wrappers for Rust, TypeScript (vitest), Python (pytest) and Ruby (RSpec); not yet on a public registry.
+  wrappers for Rust, TypeScript (vitest), Python (pytest) and Ruby (RSpec).

@@ -120,6 +120,14 @@ version = "0.6.0"
         "{\n  \"name\": \"fixture\",\n  \"version\": \"0.6.0\"\n}\n",
     ),
     (
+        "bindings/node/npm/darwin-arm64/package.json",
+        "{\n  \"name\": \"fixture-darwin-arm64\",\n  \"version\": \"0.6.0\"\n}\n",
+    ),
+    (
+        "bindings/node/npm/linux-x64-gnu/package.json",
+        "{\n  \"name\": \"fixture-linux-x64-gnu\",\n  \"version\": \"0.6.0\"\n}\n",
+    ),
+    (
         "bindings/ruby/lib/nmax/version.rb",
         "module Nmax\n  VERSION = \"0.6.0\"\nend\n",
     ),
@@ -175,7 +183,7 @@ fn version_check_must_pass_a_tree_that_states_v_everywhere() {
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "version-check: ok (0.6.0 in 18 places)\n"
+        "version-check: ok (0.6.0 in 20 places)\n"
     );
     assert_eq!(stderr(&out), "");
 }
@@ -260,6 +268,31 @@ fn version_check_must_name_the_npm_package() {
         "npm",
         &[("bindings/node/package.json", "\"0.6.0\"", "\"0.5.0\"")],
         "version-check: bindings/node/package.json: version is 0.5.0, not 0.6.0",
+    );
+}
+
+#[test]
+fn version_check_must_name_a_platform_package() {
+    refused(
+        "npm-platform",
+        &[(
+            "bindings/node/npm/linux-x64-gnu/package.json",
+            "\"0.6.0\"",
+            "\"0.5.0\"",
+        )],
+        "version-check: bindings/node/npm/linux-x64-gnu/package.json: version is 0.5.0, not 0.6.0",
+    );
+}
+
+#[test]
+fn version_check_must_refuse_a_tree_without_platform_packages() {
+    let dir = fixture("npm-none", &[]);
+    std::fs::remove_dir_all(dir.join("bindings/node/npm")).unwrap();
+    let out = check(&dir);
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert_eq!(
+        stderr(&out),
+        "version-check: bindings/node/npm: no platform packages\n"
     );
 }
 

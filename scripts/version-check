@@ -10,10 +10,12 @@
 //    Cargo.lock must hold every root workspace crate and the Ruby lock the
 //    extension, and the members list must not be empty, so nothing passes
 //    for want of anything to compare;
-//  - Gemfile.lock's entry for the gem, bindings/node/package.json,
-//    Nmax::VERSION and a "## [V]" CHANGELOG section.
+//  - Gemfile.lock's entry for the gem, bindings/node/package.json, each
+//    platform package's bindings/node/npm/<key>/package.json (there must be
+//    one), Nmax::VERSION and a "## [V]" CHANGELOG section.
 // Names every place that differs, one line each, and exits 1.
 // Usage: scripts/version-check V [root]
+import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const [v, rootArg] = process.argv.slice(2);
@@ -88,6 +90,15 @@ const absent = locks.flatMap(([file, needed, packages]) =>
 
 const gemLock = (await text("bindings/ruby/Gemfile.lock")).match(/^ {4}techycorp-nmax \(([^)]*)\)$/m)?.[1];
 const npm = JSON.parse(await text("bindings/node/package.json")).version;
+const NPM_PLATFORMS = "bindings/node/npm";
+const platformFiles = existsSync(join(root, NPM_PLATFORMS))
+  ? readdirSync(join(root, NPM_PLATFORMS))
+      .map((key) => `${NPM_PLATFORMS}/${key}/package.json`)
+      .filter((file) => existsSync(join(root, file)))
+  : [];
+const platforms = await Promise.all(
+  platformFiles.map(async (file) => [`${file}: version`, JSON.parse(await text(file)).version, v]),
+);
 const gem = (await text("bindings/ruby/lib/nmax/version.rb")).match(/VERSION = "([^"]*)"/)?.[1];
 const section = `## [${v}]`;
 const changelog = (await text("CHANGELOG.md")).split("\n").some((l) => l.startsWith(section));
@@ -98,10 +109,12 @@ const checks = [
   ...locked,
   ["bindings/ruby/Gemfile.lock: techycorp-nmax", gemLock, v],
   ["bindings/node/package.json: version", npm, v],
+  ...platforms,
   ["bindings/ruby/lib/nmax/version.rb: VERSION", gem, v],
 ];
 const wrong = [
   ...(members.length > 0 ? [] : ["Cargo.toml: workspace.members is empty"]),
+  ...(platforms.length > 0 ? [] : [`${NPM_PLATFORMS}: no platform packages`]),
   ...checks
     .filter(([, found, wanted]) => found !== wanted)
     .map(([place, found, wanted]) => `${place} is ${found ?? "missing"}, not ${wanted}`),

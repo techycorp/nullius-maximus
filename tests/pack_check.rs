@@ -67,31 +67,82 @@ fn pack_check_must_refuse_a_listed_file_that_would_not_ship_naming_it() {
     );
 }
 
-/// This platform's addon key, as bindings/node/ts/src/platform.ts names it.
-fn key() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "darwin-arm64"
-    } else if cfg!(target_arch = "aarch64") {
-        "linux-arm64-gnu"
-    } else {
-        "linux-x64-gnu"
-    }
+/// The main package, @techycorp/nmax, with ts/native holding the type
+/// declarations, a dev build.json and an addon; `list` is what `files` packs,
+/// so only the main package's own rules can refuse it.
+fn main_fixture(name: &str, files: &str, list: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("pack-check-main-{name}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("ts/native")).unwrap();
+    std::fs::write(dir.join("ts/native/binding.d.ts"), "export {};\n").unwrap();
+    std::fs::write(dir.join("ts/native/build.json"), "{}\n").unwrap();
+    std::fs::write(dir.join("ts/native/nmax.linux-x64-gnu.node"), "").unwrap();
+    std::fs::write(
+        dir.join("package.json"),
+        format!(r#"{{"name":"@techycorp/nmax","version":"0.0.1","files":{files}}}"#),
+    )
+    .unwrap();
+    std::fs::write(dir.join("package-files.txt"), list).unwrap();
+    dir
 }
 
 #[test]
-fn pack_check_must_read_key_in_the_list_as_this_platform_s_addon_key() {
-    let dir = fixture("key", r#"["dist/","native/"]"#);
-    std::fs::create_dir_all(dir.join("native")).unwrap();
-    std::fs::write(dir.join(format!("native/nmax.{}.node", key())), "").unwrap();
-    std::fs::write(
-        dir.join("package-files.txt"),
-        format!("{LIST}native/nmax.<key>.node\n"),
-    )
-    .unwrap();
-    let out = check(&dir);
+fn pack_check_must_pass_a_main_package_shipping_binding_d_ts_and_no_addon() {
+    let out = check(&main_fixture(
+        "good",
+        r#"["ts/native/binding.d.ts"]"#,
+        "package.json\nts/native/binding.d.ts\n",
+    ));
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "pack-check: ok (3 files, as package-files.txt lists)\n"
+        "pack-check: ok (2 files, as package-files.txt lists)\n"
+    );
+}
+
+#[test]
+fn pack_check_must_refuse_a_main_package_shipping_the_dev_build_json() {
+    let out = check(&main_fixture(
+        "build-json",
+        r#"["ts/native/binding.d.ts","ts/native/build.json"]"#,
+        "package.json\nts/native/binding.d.ts\nts/native/build.json\n",
+    ));
+    assert!(!out.status.success());
+    assert_eq!(
+        stderr(&out),
+        "pack-check: @techycorp/nmax would publish ts/native/build.json; \
+         its addon and build.json ship in @techycorp/nmax-<key>\n"
+    );
+}
+
+#[test]
+fn pack_check_must_refuse_a_main_package_shipping_an_addon() {
+    let out = check(&main_fixture(
+        "addon",
+        r#"["ts/native/"]"#,
+        "package.json\nts/native/binding.d.ts\nts/native/build.json\nts/native/nmax.linux-x64-gnu.node\n",
+    ));
+    assert!(!out.status.success());
+    assert_eq!(
+        stderr(&out),
+        "pack-check: @techycorp/nmax would publish ts/native/build.json; \
+         its addon and build.json ship in @techycorp/nmax-<key>\n\
+         pack-check: @techycorp/nmax would publish ts/native/nmax.linux-x64-gnu.node; \
+         its addon and build.json ship in @techycorp/nmax-<key>\n"
+    );
+}
+
+#[test]
+fn pack_check_must_refuse_a_main_package_without_binding_d_ts() {
+    let out = check(&main_fixture(
+        "no-types",
+        r#"["README.md"]"#,
+        "package.json\n",
+    ));
+    assert!(!out.status.success());
+    assert_eq!(
+        stderr(&out),
+        "pack-check: @techycorp/nmax wouldn't publish ts/native/binding.d.ts, \
+         which its shipped .d.ts files import\n"
     );
 }

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Refuses unless the files `bun pm pack --dry-run` would publish from
 # <package-dir> (default: bindings/node) equal <list> (default:
-# bindings/node/ts/package-files.txt) exactly, naming each difference. `<key>`
-# in the list is this platform's addon key, from the committed ts/dist's
-# `targetFor(hereNow())`. Needs no token.
+# bindings/node/ts/package-files.txt) exactly, naming each difference. The
+# main package, @techycorp/nmax, must also ship ts/native/binding.d.ts (its
+# shipped .d.ts files import it) and no ts/native/build.json or addon: those
+# ship in the platform packages, @techycorp/nmax-<key> (P2's plan, 2.3).
+# Needs no token.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,19 +18,7 @@ packed=$(cd "$dir" && bun pm pack --dry-run 2>&1) || {
     exit 1
 }
 would=$(sed -n 's/^packed [^ ]* //p' <<<"$packed" | LC_ALL=C sort)
-key() {
-    node --input-type=module -e "
-const m = await import(process.argv[1]);
-const picked = m.targetFor(m.hereNow());
-if (!picked.ok) { console.error('pack-check: ' + picked.message); process.exit(1); }
-console.log(picked.value.key);" "$root/bindings/node/ts/dist/platform.js"
-}
-lines=$(grep -v '^$' "$list")
-if grep -q '<key>' <<<"$lines"; then
-    k=$(key)
-    lines=${lines//<key>/$k}
-fi
-listed=$(LC_ALL=C sort <<<"$lines")
+listed=$(grep -v '^$' "$list" | LC_ALL=C sort)
 
 extra=$(LC_ALL=C comm -23 <(printf '%s\n' "$would") <(printf '%s\n' "$listed"))
 missing=$(LC_ALL=C comm -13 <(printf '%s\n' "$would") <(printf '%s\n' "$listed"))
@@ -37,6 +27,18 @@ if [ -z "$would" ]; then
     echo "pack-check: bun pm pack --dry-run listed no files" >&2
     exit 1
 fi
+
+package=$(node -e 'process.stdout.write(String(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).name))' "$dir/package.json")
+if [ "$package" = "@techycorp/nmax" ]; then
+    addon=$(grep -E '^ts/native/(build\.json|.*\.node)$' <<<"$would" || true)
+    types=$(grep -c -x 'ts/native/binding.d.ts' <<<"$would" || true)
+    if [ -n "$addon" ] || [ "$types" = 0 ]; then
+        [ -z "$addon" ] || sed "s|.*|pack-check: $package would publish &; its addon and build.json ship in $package-<key>|" <<<"$addon" >&2
+        [ "$types" != 0 ] || echo "pack-check: $package wouldn't publish ts/native/binding.d.ts, which its shipped .d.ts files import" >&2
+        exit 1
+    fi
+fi
+
 if [ -n "$extra$missing" ]; then
     [ -z "$extra" ] || sed "s/.*/pack-check: would publish &, which $name doesn't list/" <<<"$extra" >&2
     [ -z "$missing" ] || sed "s/.*/pack-check: $name lists &, which wouldn't be published/" <<<"$missing" >&2

@@ -4,6 +4,8 @@ target/
 node_modules/
 bindings/node/ts/native/*.node
 bindings/node/ts/native/build.json
+bindings/node/npm/*/*.node
+bindings/node/npm/*/build.json
 bindings/python/src/nmax/_core*.so
 __pycache__/
 bindings/python/.venv/

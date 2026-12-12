@@ -1,0 +1,77 @@
+#!/usr/bin/env bun
+// Usage: scripts/npm-platform-check [npm-dir] [main-package.json]
+// (defaults: bindings/node/npm and bindings/node/package.json).
+//
+// Each platform package, <npm-dir>/<key>/package.json, one per target in
+// ts/src/platform.ts's TARGETS and no other, must hold exactly (P2's plan, 2.3):
+//  - name @techycorp/nmax-<key>, and the main package's version and license;
+//  - repository exactly REPOSITORY: npm's provenance needs it to match the
+//    publishing repo, case included;
+//  - os and cpu for its platform, and libc ["glibc"] on Linux only (npm reads
+//    libc only when os is linux);
+//  - files: its addon, build.json, LICENSE and THIRD-PARTY-NOTICES.
+// Names each field missing, wrong or extra. Needs no token.
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+
+import { TARGETS, type Target } from "../bindings/node/ts/src/platform.ts";
+
+type Json = Readonly<Record<string, unknown>>;
+
+const REPOSITORY = { type: "git", url: "git+https://github.com/techycorp/nullius-maximus.git" };
+
+const root = join(import.meta.dir, "..");
+const npmDir = process.argv[2] ?? join(root, "bindings", "node", "npm");
+const mainJson = process.argv[3] ?? join(root, "bindings", "node", "package.json");
+
+const readJson = (path: string): Json => JSON.parse(readFileSync(path, "utf8")) as Json;
+const show = (value: unknown): string => JSON.stringify(value);
+const shown = (path: string): string => relative(dirname(npmDir), path);
+
+/** The package.json `target`'s platform package must hold. */
+const expected = (target: Target, main: Json): Json => {
+  const [os, cpu] = target.record.split("-");
+  return {
+    name: `@techycorp/nmax-${target.key}`,
+    version: main.version,
+    description: `nmax's native addon for ${target.key}, installed by @techycorp/nmax`,
+    license: main.license,
+    repository: REPOSITORY,
+    os: [os],
+    cpu: [cpu],
+    ...(os === "linux" ? { libc: ["glibc"] } : {}),
+    files: [target.addon, "build.json", "LICENSE", "THIRD-PARTY-NOTICES"],
+  };
+};
+
+const fieldProblem = (field: string, want: unknown, have: Json): string | undefined => {
+  if (!(field in have)) return `lacks ${field}, which must be ${show(want)}`;
+  return show(have[field]) === show(want) ? undefined : `has ${field} ${show(have[field])}, which must be ${show(want)}`;
+};
+
+/** What's wrong with `have`, one line per field. */
+const fieldProblems = (key: string, want: Json, have: Json): readonly string[] => [
+  ...Object.entries(want).flatMap(([field, value]) => fieldProblem(field, value, have) ?? []),
+  ...Object.keys(have)
+    .filter((field) => !(field in want))
+    .map((field) => `has ${field}, which a ${key} package must not`),
+];
+
+const targetProblems = (target: Target, main: Json): readonly string[] => {
+  const path = join(npmDir, target.key, "package.json");
+  if (!existsSync(path)) return [`no ${shown(path)}, nmax's package for ${target.key}`];
+  return fieldProblems(target.key, expected(target, main), readJson(path)).map((why) => `${shown(path)} ${why}`);
+};
+
+const strays = (): readonly string[] =>
+  readdirSync(npmDir)
+    .filter((name) => statSync(join(npmDir, name)).isDirectory() && !TARGETS.some((target) => target.key === name))
+    .map((name) => `${shown(join(npmDir, name))} is for no platform nmax builds for`);
+
+const main = readJson(mainJson);
+const problems = [...TARGETS.flatMap((target) => targetProblems(target, main)), ...strays()];
+if (problems.length > 0) {
+  for (const problem of problems) console.error(`npm-platform-check: ${problem}`);
+  process.exit(1);
+}
+console.log(`npm-platform-check: ok (${TARGETS.length} platform packages at ${String(main.version)})`);

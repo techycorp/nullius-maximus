@@ -1,5 +1,6 @@
 LICENSE
 README.md
+THIRD-PARTY-NOTICES
 package.json
 ts/dist/bin/nmax-ratchet.d.ts
 ts/dist/bin/nmax-ratchet.js
@@ -52,5 +53,3 @@ ts/dist/types.js
 ts/dist/vitest-cli.d.ts
 ts/dist/vitest-cli.js
 ts/native/binding.d.ts
-ts/native/build.json
-ts/native/nmax.<key>.node

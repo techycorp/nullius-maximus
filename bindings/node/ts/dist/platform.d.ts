@@ -26,6 +26,8 @@ export type Picked = {
     readonly ok: false;
     readonly message: string;
 };
+/** Every platform nmax builds for, in key order. */
+export declare const TARGETS: readonly Target[];
 /** The target nmax builds for `here`, or the refusal naming it. */
 export declare const targetFor: (here: Here) => Picked;
 /** Linux's libc from Node's diagnostic report: glibc when its header names a glibc runtime. */

@@ -3,7 +3,7 @@
 // loader and scripts/build-addon.mjs pick through `targetFor`.
 import { describe, expect, it } from "vitest";
 
-import { type Here, type Reporter, hereFrom, libcFrom, reportWithoutNetwork, targetFor } from "../../src/platform.js";
+import { type Here, type Reporter, TARGETS, hereFrom, libcFrom, reportWithoutNetwork, targetFor } from "../../src/platform.js";
 
 describe("targetFor", () => {
   it.each([
@@ -45,6 +45,15 @@ describe("targetFor", () => {
       ok: false,
       message: `@techycorp/nmax builds native addons for darwin-arm64, linux-arm64-gnu and linux-x64-gnu only; this is ${named}`,
     });
+  });
+});
+
+describe("TARGETS", () => {
+  it("TARGETS must list each platform nmax builds for, as targetFor picks it", () => {
+    expect(TARGETS?.map((target) => target.key)).toStrictEqual(["darwin-arm64", "linux-arm64-gnu", "linux-x64-gnu"]);
+    const linux = targetFor({ platform: "linux", arch: "x64", libc: "gnu" });
+    expect(linux.ok).toBe(true);
+    expect(TARGETS.at(-1)).toStrictEqual(linux.ok ? linux.value : undefined);
   });
 });
 

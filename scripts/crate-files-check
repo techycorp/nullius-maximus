@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# The files `cargo package --list` would put in a crate's .crate equal its
+# committed list exactly (P2's plan, 2.2): names any file the list lacks and
+# any listed file that wouldn't ship. Offline, and dirty trees allowed, so the
+# gate runs it before a commit; .cargo_vcs_info.json is listed inside git.
+# Usage: scripts/crate-files-check <Cargo.toml> <list>
+set -euo pipefail
+
+manifest="$1"
+list="$2"
+name="$(basename "$list")"
+
+if ! packed=$(cargo package --list --offline --allow-dirty --manifest-path "$manifest" 2>&1 >/dev/null) ||
+    ! would=$(cargo package --list --offline --allow-dirty --manifest-path "$manifest" 2>/dev/null | LC_ALL=C sort); then
+    printf 'crate-files-check: cargo package --list failed:\n%s\n' "$packed" >&2
+    exit 1
+fi
+listed=$(LC_ALL=C sort "$list")
+
+if [ -z "$would" ]; then
+    echo "crate-files-check: cargo package --list listed no files" >&2
+    exit 1
+fi
+
+extra=$(LC_ALL=C comm -23 <(printf '%s\n' "$would") <(printf '%s\n' "$listed"))
+missing=$(LC_ALL=C comm -13 <(printf '%s\n' "$would") <(printf '%s\n' "$listed"))
+status=0
+while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    echo "crate-files-check: would publish $f, which $name doesn't list" >&2
+    status=1
+done <<<"$extra"
+while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    echo "crate-files-check: $name lists $f, which wouldn't be published" >&2
+    status=1
+done <<<"$missing"
+[ "$status" -eq 0 ] || exit 1
+echo "crate-files-check: ok ($(wc -l <<<"$would" | tr -d ' ') files, as $name lists)"

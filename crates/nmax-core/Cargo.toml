@@ -2,9 +2,12 @@
 name = "nmax-core"
 version.workspace = true
 edition = "2024"
-publish = false
 license.workspace = true
 authors.workspace = true
+description = "nmax's core: the claim object model, its validation, the run plan and the verdict."
+repository.workspace = true
+readme = "README.md"
+exclude = ["tests/", "package-files.txt"]
 
 [dependencies]
 unicode-normalization = "0.1.26"

@@ -2,9 +2,12 @@
 name = "nmax-source"
 version.workspace = true
 edition = "2024"
-publish = false
 license.workspace = true
 authors.workspace = true
+description = "Source claims for nmax: the claim's repo from git, URL rules, and quote matching."
+repository.workspace = true
+readme = "README.md"
+exclude = ["tests/", "package-files.txt"]
 
 [dependencies]
 nmax-core = { version = "=0.6.0", path = "../nmax-core" }

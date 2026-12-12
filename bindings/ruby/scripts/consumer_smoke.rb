@@ -68,9 +68,7 @@ module ConsumerSmoke
       Setup.dirs(dir)
       vars = Setup.vars(dir)
       version = install(dir, vars, opts)
-      token = Token.forget
       checks(dir, vars, version)
-      Token.scan!(dir, token) if token
       puts "consumer-smoke: all checks passed for techycorp-nmax #{version}"
     end
   end

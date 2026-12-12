@@ -15,10 +15,9 @@ RSpec.describe "OneOs", :pure do
     expect(OneOs.with_left_out("claims/**/*_spec.rb", [])).to eq("claims/**/*_spec.rb")
   end
 
-  it "keeps the gem build's specs to macOS until P2 brings the Linux platform gems" do
+  it "keeps the Mach-O checks to macOS and the real ELF build's check to Linux, and nothing else" do
     expect(OneOs::FILES.map { |e| [e[:file], e[:os]] }).to eq(
-      [["integration/gem_files_spec.rb", "darwin"], ["integration/bundle_checks_spec.rb", "darwin"]]
+      [["integration/bundle_checks_spec.rb", "darwin"], ["integration/elf_checks_spec.rb", "linux"]]
     )
-    expect(OneOs::FILES.map { |e| e[:reason].include?("P2") }).to eq([true, true])
   end
 end

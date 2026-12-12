@@ -117,18 +117,18 @@ rb-check:
     mise exec -- bundle exec exe/nmax-ratchet --file nmax-assumptions -- spec/claims
     mise exec -- bundle exec rubocop
     mise exec -- ruby scripts/other_rubies.rb --syntax 3.1.7 --pure 3.1.7 --pure 4.0.9
-    # The gem build reads Mach-O (otool) and names nmax.bundle: macOS only until
-    # P2's Linux platform gems and their ELF checks (the linux-gate plan's rows 7-9).
-    if [ "$(uname -s)" != Darwin ]; then
-        echo "rb-check: the gem build runs on macOS only until P2's Linux platform gems"
-        exit 0
-    fi
     out=$(mktemp -d)
     trap 'rm -rf "$out"' EXIT
-    mise exec -- ruby scripts/build-gem.rb --abis 3.3.5 --out "$out"
+    # The fallback gem builds anywhere. The arm64-darwin gem builds natively on
+    # macOS; the Linux gems build in rb-sys-dock's containers in the release
+    # workflow, then scripts/repack-gem.rb.
+    mise exec -- ruby scripts/build-gem.rb --fallback --out "$out"
+    if [ "$(uname -s)" = Darwin ]; then
+        mise exec -- ruby scripts/build-gem.rb --abis 3.3.5 --out "$out"
+    fi
 
-# The gem (platform ruby, a bundle per Ruby in bindings/ruby/ruby-abis.txt)
-# into bindings/ruby/pkg.
+# The arm64-darwin gem (a bundle per Ruby in bindings/ruby/ruby-abis.txt) into
+# bindings/ruby/pkg.
 [doc("build the Ruby gem")]
 gem-build:
     mise exec -- ruby bindings/ruby/scripts/build-gem.rb

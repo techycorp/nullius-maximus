@@ -7,10 +7,10 @@
 # spec/, as the pattern's are. spec/unit/one_os_spec.rb holds the list.
 module OneOs
   FILES = [
-    { file: "integration/gem_files_spec.rb", os: "darwin",
-      reason: "builds the darwin gem (nmax.bundle); the Linux platform gems come with P2 (rb-sys-dock)" },
     { file: "integration/bundle_checks_spec.rb", os: "darwin",
-      reason: "Mach-O checks (otool, -mmacosx-version-min); the ELF checks (readelf, NEEDED) come with P2" }
+      reason: "Mach-O checks (otool, -mmacosx-version-min) on the local build and fixture dylibs" },
+    { file: "integration/elf_checks_spec.rb", os: "linux",
+      reason: "the ELF checks on the local build, lib/nmax/nmax.so, which only Linux compiles" }
   ].freeze
 
   module_function

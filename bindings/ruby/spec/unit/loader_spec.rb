@@ -151,6 +151,45 @@ RSpec.describe Nmax::Loader, :pure do
     end
   end
 
+  # The fallback gem (platform ruby): no bundles, and build.json's platform is
+  # null. RubyGems picks it where no platform gem fits.
+  describe "the fallback gem" do
+    ships = "techycorp-nmax #{Nmax::VERSION} ships native extensions for arm64-darwin, aarch64-linux and " \
+            "x86_64-linux (glibc) on Ruby 3.1-4.0"
+
+    def fallback
+      layout(build: { version: Nmax::VERSION, platform: nil })
+    end
+
+    it "names Ruby 4.1 on Ruby 4.1.0, which no platform gem covers" do
+      fallback
+      loaded = []
+      expect { load_with(platform: "x86_64-linux", ruby_version: "4.1.0", loaded: loaded) }.to raise_error(
+        Nmax::LoadError, "#{ships}; this is x86_64-linux, Ruby 4.1"
+      )
+      expect(loaded).to eq([])
+    end
+
+    [%w[arm64-darwin24 arm64-darwin], %w[x86_64-linux x86_64-linux],
+     %w[aarch64-linux-gnu aarch64-linux]].each do |platform, key|
+      it "names `bundle lock --add-platform #{key}` on #{platform} and a Ruby the platform gems cover" do
+        fallback
+        expect { load_with(platform: platform, ruby_version: "3.3.5") }.to raise_error(
+          Nmax::LoadError,
+          "#{ships}; this is #{key}, Ruby 3.3. Bundler installed the platform-independent gem: run " \
+          "`bundle lock --add-platform #{key}`, then `bundle install`"
+        )
+      end
+    end
+
+    it "names musl and no Bundler step on x86_64-linux-musl" do
+      fallback
+      expect { load_with(platform: "x86_64-linux-musl", ruby_version: "3.3.5") }.to raise_error(
+        Nmax::LoadError, "#{ships}; this is x86_64-linux-musl, Ruby 3.3"
+      )
+    end
+  end
+
   describe "no bundle for this Ruby" do
     it "refuses a shipped ABI whose bundle is missing, naming the ABI and the directory" do
       layout("3.3/nmax.bundle")

@@ -24,6 +24,28 @@ RSpec.describe GemBuild do
     end
   end
 
+  base = Gem::Specification.new do |s|
+    s.name = "techycorp-nmax"
+    s.version = Nmax::VERSION
+    s.files = ["lib/nmax.rb", "LICENSE", "THIRD-PARTY-NOTICES"]
+    s.required_ruby_version = [">= 3.1", "< 4.1.dev"]
+  end
+
+  [%w[arm64-darwin24 arm64-darwin], %w[x86_64-linux x86_64-linux],
+   %w[aarch64-linux-gnu aarch64-linux]].each do |platform, key|
+    it "gives the gem built on #{platform} the platform #{key}" do
+      expect(described_class.gem_spec(base, ["3.3"], platform: platform).platform.to_s).to eq(key)
+    end
+  end
+
+  it "gives the fallback gem the platform ruby, no bundle, build.json, and Ruby 3.1 with no upper bound" do
+    spec = described_class.fallback_spec(base)
+    expect(spec.platform.to_s).to eq("ruby")
+    expect(spec.files).to contain_exactly("lib/nmax.rb", "LICENSE", "THIRD-PARTY-NOTICES", "lib/nmax/build.json")
+    expect(spec.required_ruby_version.to_s).to eq(">= 3.1")
+    expect(spec.extensions).to eq([])
+  end
+
   # No record for a build nmax doesn't make, so none can pass the loader's record check.
   [%w[x86_64-linux-musl x86_64-linux-musl], %w[x86_64-darwin23 x86_64-darwin]].each do |platform, named|
     it "refuses to record a build on #{platform}, naming it" do

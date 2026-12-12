@@ -64,6 +64,7 @@ Naming/FileName:
     - "scripts/build-gem.rb"
     - "scripts/red-check.rb"
     - "scripts/build-test-ext.rb"
+    - "scripts/repack-gem.rb"
 
 # The gem isn't pushed to a public registry yet.
 Gemspec/RequireMFA:

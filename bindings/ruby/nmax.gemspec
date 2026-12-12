@@ -2,8 +2,9 @@
 
 require_relative "lib/nmax/version"
 
-# The base of the gem scripts/build-gem.rb builds (Decision 47): it adds the
-# bundles and build.json, and sets the platform to ruby.
+# The base of the gems scripts/gem_build.rb builds (P2's plan, 2.5): each
+# platform gem adds its bundles, build.json and its platform; the fallback gem
+# adds build.json, keeps the platform ruby and drops the upper bound on Ruby.
 Gem::Specification.new do |spec|
   spec.name = "techycorp-nmax"
   spec.version = Nmax::VERSION
@@ -13,7 +14,7 @@ Gem::Specification.new do |spec|
   spec.homepage = "https://github.com/techycorp/nullius-maximus"
   spec.metadata["github_repo"] = "ssh://github.com/techycorp/nullius-maximus"
 
-  spec.files = Dir["lib/**/*.rb"] + Dir["exe/*"] + ["LICENSE", "README.md"]
+  spec.files = Dir["lib/**/*.rb"] + Dir["exe/*"] + ["LICENSE", "README.md", "THIRD-PARTY-NOTICES"]
   spec.bindir = "exe"
   spec.executables = %w[nmax-ratchet nmax-real-guard]
   spec.require_paths = ["lib"]

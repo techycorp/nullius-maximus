@@ -58,13 +58,25 @@ def test_the_suite_must_run_on_the_pinned_interpreter_from_the_crates_venv() -> 
     assert (
         isinstance(suffix, str) and suffix.startswith(".cpython-313") and suffix.endswith(".so")
     ), suffix
-    assert Path(_core.__file__).name.endswith(suffix), (_core.__file__, suffix)
 
 
 def test_core_must_carry_the_commit_it_was_built_from() -> None:
     head = git_head()
     assert re.fullmatch(r"[0-9a-f]{40}", head), head
     assert _core.version()["commit"] == head
+
+
+def test_the_gate_must_import_its_own_abi3_build_and_no_other() -> None:
+    """A per-version extension from an older build (`_core.cpython-*.so`) would shadow it.
+
+    Python tries that suffix before `.abi3.so`. Checkouts built before nmax-py went abi3 hold one;
+    the fix is to remove it once.
+    """
+    built = sorted(path.name for path in (CRATE / "src" / "nmax").glob("_core*.so"))
+    stale = [name for name in built if name != "_core.abi3.so"]
+    assert not stale, f"remove {stale} from bindings/python/src/nmax: they shadow _core.abi3.so"
+    assert built == ["_core.abi3.so"], built
+    assert Path(_core.__file__) == CRATE / "src" / "nmax" / "_core.abi3.so"
 
 
 def test_the_gate_build_must_have_the_local_network_feature() -> None:

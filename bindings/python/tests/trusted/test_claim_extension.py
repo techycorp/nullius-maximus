@@ -4,16 +4,13 @@
 #           from that file as a module whose public names are exactly the binding's
 #           twenty-four `#[pyfunction]`s (`source_real_local` among them, the `local-network`
 #           build's), each a builtin function, and `BindingError`, a class.
-# Scope:    pyo3 0.28.2, maturin 1.16.0's `develop --release` build with `local-network`;
-#           darwin-arm64 (macOS 15), where the file is `_core.cpython-313-darwin.so`, and
-#           linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39), where maturin built
-#           cp313-cp313-linux_x86_64 and cp313-cp313-linux_aarch64 wheels and the file is
-#           named by the interpreter's EXT_SUFFIX (by CPython's convention
-#           `.cpython-313-<arch>-linux-gnu.so`;
-#           the Linux file names weren't recorded); reds seen on each (Linux in CI run
-#           48912661476, 2026-12-12). The import runs in a child Python (`-c`), the package
-#           copied to a temp dir put first on `sys.path`, so the copy is the one loaded
-#           (asserted).
+# Scope:    pyo3 0.28.2 with `abi3-py310`, maturin 1.16.0's `develop --release` build with
+#           `local-network`, the file `_core.abi3.so`: on darwin-arm64 (macOS 15) seen red
+#           and green, 2026-12-12; on linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39)
+#           seen green in CI run 49004224592, 2026-12-12, its red seen only for the earlier
+#           per-version build (`cp313-cp313`, CI run 48912661476). The import runs in a child
+#           Python (`-c`), the package copied to a temp dir put first on `sys.path`, so the copy
+#           is the one loaded (asserted).
 # Relied on by: every call into the core from the Python package goes through `nmax._core`;
 #           src/nmax/_core.pyi types exactly these names (tests/integration/test_build.py checks
 #           the stub against the module).
@@ -21,13 +18,13 @@
 #           and the load assertion shows its message; or a name is missing or extra (a
 #           `#[pyfunction]` not exported, a feature-gated one exported), and the exports
 #           assertion shows the list.
-# Control:  a positive claim. Seen red (2026-12-09): the same test with the copy's `_core` file
-#           replaced by a non-extension dylib (pyo3-macros' proc-macro `.dylib`) failed on the
-#           load assertion with CPython's "dynamic module does not define module export
-#           function (PyInit__core)"; and with `table_of_runs` left out of the module, on the
-#           exports assertion. On Linux, in CI run 48912661476, the same two: pyo3-macros'
-#           proc-macro `.so` as the copy's `_core` failed on the load assertion with "dynamic
-#           module does not define module export function (PyInit__core)".
+# Control:  a positive claim. Seen red for the abi3 build on macOS (2026-12-12): the copy's
+#           `_core` replaced by pyo3-macros' proc-macro `.dylib` failed on the load assertion
+#           with CPython's "dynamic module does not define module export function
+#           (PyInit__core)". Seen red for the per-version build (2026-12-09): the same, and with
+#           `table_of_runs` left out of the module, on the exports assertion. On Linux, in CI
+#           run 48912661476 (per-version build), pyo3-macros' proc-macro `.so` as the copy's
+#           `_core` failed on the load assertion with the same message.
 
 import json
 import shutil

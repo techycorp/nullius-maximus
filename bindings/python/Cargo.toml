@@ -20,7 +20,7 @@ local-network = []
 nmax-core = { version = "=0.6.0", path = "../../crates/nmax-core" }
 nmax-fetch = { version = "=0.6.0", path = "../../crates/nmax-fetch" }
 nmax-source = { version = "=0.6.0", path = "../../crates/nmax-source", features = ["fetch"] }
-pyo3 = { version = "=0.28.2", features = ["extension-module"] }
+pyo3 = { version = "=0.28.2", features = ["abi3-py310", "extension-module"] }
 
 [build-dependencies]
 nmax-source = { version = "=0.6.0", path = "../../crates/nmax-source" }

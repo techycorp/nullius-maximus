@@ -5,10 +5,14 @@ description = "nmax's Python wrapper: claims about outside systems, checked"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
+license-files = ["LICENSE", "THIRD-PARTY-NOTICES"]
 authors = [{ name = "TechyCorp" }]
 dependencies = [
     "pytest>=9.0.2,<10",
 ]
+
+[project.urls]
+Repository = "https://github.com/techycorp/nullius-maximus"
 
 [project.scripts]
 nmax-ratchet = "nmax._ratchet:main"

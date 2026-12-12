@@ -1,0 +1,95 @@
+#!/usr/bin/env bun
+// Usage: scripts/path-check --root <dir> FILE...
+//
+// Refuses a native library (a .node, .so or .bundle) holding a build
+// machine's path (P2's plan, 2.6). Scans each file's printable runs of 4 or
+// more bytes, as `strings -a` does, and names each run holding:
+//  - the repo root;
+//  - cargo home ($CARGO_HOME or ~/.cargo);
+//  - a cargo registry or rustup toolchain anywhere: .cargo/registry, .rustup/;
+//  - a home, temp, CI workspace or container toolchain directory: /Users/,
+//    /home/, /root/.cargo, /root/.rustup, /usr/local/cargo, /usr/local/rustup,
+//    /private/var/, /tmp/, /github/workspace.
+// The native builds remap these to /nmax, /cargo and /rustup
+// (scripts/remap-rustflags). Names at most 5 per file as
+// `<file>: <offset>: <string>`, then the total; exit 1. Exit 0 when clean,
+// 2 on bad usage or an unreadable file.
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { resolve } from "node:path";
+
+const GENERIC = [
+  ".cargo/registry",
+  ".rustup/",
+  "/Users/",
+  "/home/",
+  "/root/.cargo",
+  "/root/.rustup",
+  "/usr/local/cargo",
+  "/usr/local/rustup",
+  "/private/var/",
+  "/tmp/",
+  "/github/workspace",
+];
+const SHOWN_PER_FILE = 5;
+const SHOWN_LENGTH = 200;
+const MIN_RUN = 4;
+
+const usage = (): never => {
+  console.error("path-check: usage: path-check --root <dir> FILE...");
+  process.exit(2);
+};
+
+const args = process.argv.slice(2);
+if (args[0] !== "--root" || args.length < 3) usage();
+const root = resolve(args[1] as string);
+const files = args.slice(2);
+
+const patterns: readonly string[] = [root, process.env.CARGO_HOME ?? `${homedir()}/.cargo`, ...GENERIC].filter(
+  (p) => p.length > 1,
+);
+
+const printable = (byte: number): boolean => (byte >= 0x20 && byte <= 0x7e) || byte === 0x09;
+
+/** Each printable run of `bytes` holding a pattern, as [offset, text]. */
+const leaks = (bytes: Uint8Array): readonly (readonly [number, string])[] => {
+  const found: (readonly [number, string])[] = [];
+  let start = -1;
+  for (let i = 0; i <= bytes.length; i++) {
+    if (i < bytes.length && printable(bytes[i] as number)) {
+      if (start === -1) start = i;
+      continue;
+    }
+    if (start !== -1 && i - start >= MIN_RUN) {
+      const text = Buffer.from(bytes.subarray(start, i)).toString("latin1");
+      if (patterns.some((p) => text.includes(p))) found.push([start, text]);
+    }
+    start = -1;
+  }
+  return found;
+};
+
+let total = 0;
+let leaking = 0;
+for (const file of files) {
+  let bytes: Uint8Array;
+  try {
+    bytes = readFileSync(file);
+  } catch (e) {
+    console.error(`path-check: can't read ${file}: ${(e as Error).message}`);
+    process.exit(2);
+  }
+  const found = leaks(bytes);
+  if (found.length === 0) continue;
+  total += found.length;
+  leaking += 1;
+  for (const [offset, text] of found.slice(0, SHOWN_PER_FILE)) console.error(`path-check: ${file}: ${offset}: ${text.slice(0, SHOWN_LENGTH)}`);
+  if (found.length > SHOWN_PER_FILE) console.error(`path-check: ${file}: and ${found.length - SHOWN_PER_FILE} more`);
+}
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
+if (total > 0) {
+  console.error(`path-check: ${plural(total, "build-machine path")} in ${plural(leaking, "file")}`);
+  process.exit(1);
+}
+console.log(`path-check: ok (${plural(files.length, "file")})`);

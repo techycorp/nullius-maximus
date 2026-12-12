@@ -1,0 +1,28 @@
+#!/bin/sh
+# Usage: scripts/build-wheel PYTHON [MATURIN-BUILD-ARGS...]
+#
+# Builds nmax's wheel as the release does (P2's plan, 2.6): `PYTHON -m
+# maturin build --release --locked` in bindings/python, with
+# scripts/remap-rustflags' flags at the end of RUSTFLAGS, so the extension
+# holds no build-machine path, into <root>/target/remapped, apart from the
+# gate's unflagged builds. Refuses CARGO_ENCODED_RUSTFLAGS: cargo would read
+# it in place of RUSTFLAGS.
+set -eu
+
+if [ "$#" -lt 1 ]; then
+  echo "build-wheel: usage: build-wheel PYTHON [MATURIN-BUILD-ARGS...]" >&2
+  exit 2
+fi
+if [ -n "${CARGO_ENCODED_RUSTFLAGS+set}" ]; then
+  echo "build-wheel: CARGO_ENCODED_RUSTFLAGS is set, and cargo would read it in place of RUSTFLAGS, dropping the path remap; unset it" >&2
+  exit 1
+fi
+
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+python=$1
+shift
+flags=$("$root/scripts/remap-rustflags" --rustflags)
+RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }$flags"
+export RUSTFLAGS
+cd "$root/bindings/python"
+exec "$python" -m maturin build --release --locked --target-dir "$root/target/remapped" "$@"

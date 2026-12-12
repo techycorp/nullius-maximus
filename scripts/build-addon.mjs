@@ -11,6 +11,11 @@
 // ts/src/platform.ts's `targetFor`, through the committed ts/dist (this runs
 // before tsc in the gate; ts-fresh-check keeps ts/dist current).
 //
+// Every build passes scripts/remap-rustflags' flags at the end of RUSTFLAGS
+// and builds into <root>/target/remapped, so the addon holds no build-machine
+// path (P2's plan, 2.6; scripts/addon-build.mjs). CARGO_ENCODED_RUSTFLAGS is
+// refused: cargo would read it in place of RUSTFLAGS.
+//
 // `--target <key>`, the release's: the shipped addon and its build.json only,
 // into the platform package's directory, bindings/node/npm/<key>, leaving
 // ts/native as it was. <key> must be this platform's: cargo builds for the
@@ -21,6 +26,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { hereNow, targetFor } from "../bindings/node/ts/dist/platform.js";
+import { librarySource, remappedEnv, remappedTargetDir } from "./addon-build.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = join(root, "bindings", "node");
@@ -44,6 +50,15 @@ if (flag !== -1 && wanted !== target.key) {
   process.exit(1);
 }
 
+const remapped = remappedEnv(
+  process.env,
+  execFileSync(join(root, "scripts", "remap-rustflags"), ["--rustflags"], { encoding: "utf8" }).trim(),
+);
+if (!remapped.ok) {
+  console.error(`build-addon: ${remapped.message}`);
+  process.exit(1);
+}
+
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const version = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8")).version;
 const dirty = git("status", "--porcelain") !== "";
@@ -55,12 +70,13 @@ mkdirSync(out, { recursive: true });
 
 /** Builds nmax-node (bindings/node) with `features` and copies the library to `out`/`name`. */
 const build = (features, name) => {
-  execFileSync("cargo", ["build", "--release", "--locked", "-p", "nmax-node", ...features], {
+  const cargoArgs = ["build", "--release", "--locked", "-p", "nmax-node", "--target-dir", remappedTargetDir(root), ...features];
+  execFileSync("cargo", cargoArgs, {
     cwd: root,
     stdio: "inherit",
-    env: { ...process.env, NMAX_PACKAGE_VERSION: version, NMAX_COMMIT: commit },
+    env: { ...remapped.vars, NMAX_PACKAGE_VERSION: version, NMAX_COMMIT: commit },
   });
-  copyFileSync(join(root, "target", "release", target.library), join(out, name));
+  copyFileSync(librarySource(root, target.library), join(out, name));
   console.error(`build-addon: ${shown}/${name} ${version} ${commit}`);
 };
 

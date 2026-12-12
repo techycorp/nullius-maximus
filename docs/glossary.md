@@ -318,6 +318,14 @@ Compiled code remembers where its sources were on the machine that built it; the
 
 Technical: rustc's `--remap-path-prefix` flags from `scripts/remap-rustflags` (repo root to `/nmax`, cargo home to `/cargo`, the sysroot to `/rustup`), checked by `scripts/path-check`.
 
+### pending publisher
+
+**Short:** a trusted publisher set up before its package exists.
+
+A registry setting, on PyPI and RubyGems, that lets nmax's release workflow create a package on its first publish, so nobody uploads that first version by hand.
+
+Technical: registered under the publishing account with the package's name (PyPI project `nmax`, gem `techycorp-nmax`) and the [trusted publisher](#trusted-publisher) values, and turned into an ordinary trusted publisher by the first publish; see [docs/releasing.md](releasing.md).
+
 ### perturbation
 
 **Short:** the real subject set up differently, as a wrong world.
@@ -325,6 +333,14 @@ Technical: rustc's `--remap-path-prefix` flags from `scripts/remap-rustflags` (r
 Instead of a stand-in, the real system is started or configured differently (a removed variable, another flag, an empty data directory) so that part of the claim is false, and the test must fail there.
 
 Technical: a factory that takes the real value and returns a differently configured one, listed in `fails_if` beside stand-ins and run only in the real tier.
+
+### placeholder version
+
+**Short:** a 0.0.0 release that only claims a package name.
+
+An empty first version, uploaded by hand on crates.io and npm, that exists only so the name can be tied to nmax's release workflow; the real releases come from CI.
+
+Technical: the crates and npm packages `scripts/release/placeholders` builds (README, LICENSE and a manifest at version 0.0.0, no code), published by `just placeholders-publish` and yanked or deprecated after 0.6.0; see [docs/releasing.md](releasing.md).
 
 ### positive control
 
@@ -475,6 +491,14 @@ Technical: a required `version` on each claim: a range such as `">=1.2, <2"`, `a
 A claim whose test runs against stand-ins in the ordinary test suite and against the real subject on demand.
 
 Technical: evidence `verified.test`, with `control`, an optional `faithful` and `fails_if`.
+
+### trusted publisher
+
+**Short:** a registry's permission for nmax's release workflow to publish.
+
+A setting on a package registry that lets one GitHub workflow publish a package with a short-lived login instead of a stored password.
+
+Technical: an OIDC trust configured per package with the values in [docs/releasing.md](releasing.md#release-workflow-values).
 
 ### unclaimed reliance
 

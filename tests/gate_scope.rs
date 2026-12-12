@@ -47,6 +47,9 @@ fn docs_only_gives_no_suite() {
         &["docs/product.md"][..],
         &["docs/decisions/0002-x.md", "docs/glossary.md"],
         &["AGENTS.md"],
+        // Read only by always-run checks (version-check, the root crate's
+        // version_agree), which every gate runs.
+        &["CHANGELOG.md"],
         &["docs/building.md", "AGENTS.md", "docs/open-questions.md"],
     ] {
         assert_eq!(scope(paths), "", "{paths:?}");
@@ -105,10 +108,8 @@ fn each_shared_input_gives_every_suite() {
         "mise.toml",
         "release/expected.txt",
         "rust-toolchain.toml",
-        // Read by the gate: the four README example tests, the root crate's
-        // package; version-check.
+        // Read by the four README example tests and the root crate's package.
         "README.md",
-        "CHANGELOG.md",
         // A binding's dependency graph, which the notices check reads.
         "bindings/node/Cargo.toml",
         "bindings/ruby/Cargo.toml",

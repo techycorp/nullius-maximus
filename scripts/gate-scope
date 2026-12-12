@@ -12,12 +12,13 @@
 # --paths: the paths given.
 #
 # Per path, first match wins:
-#   docs/**, and *.md at the root except README.md and CHANGELOG.md: none
+#   docs/**, and *.md at the root except README.md: none (CHANGELOG.md is
+#   read only by always-run checks, which every gate runs)
 #   Cargo.toml, Cargo.lock or THIRD-PARTY-NOTICES anywhere: all
 #   bindings/node/**: node; bindings/python/**: python; bindings/ruby/**: ruby
 #   src/**, tests/**, nmax-assumptions, package-files.txt: rust
 #   anything else (crates/, justfile, scripts/, .github/, mise.toml,
-#   release/, README.md, CHANGELOG.md, any unknown path): all
+#   release/, README.md, any unknown path): all
 # A *.md inside a code dir is that dir's code.
 # Bash 3.2 (macOS's /bin/bash) runs it too: no mapfile, no associative arrays.
 set -euo pipefail
@@ -30,7 +31,7 @@ usage() {
 # The suite one path needs: rust, node, python, ruby, all, or nothing.
 suite_of() {
     case $1 in
-    README.md | CHANGELOG.md) echo all ;;
+    README.md) echo all ;;
     docs/*) ;;
     */*.md) suite_of_code "$1" ;;
     *.md) ;;

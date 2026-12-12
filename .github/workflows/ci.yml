@@ -92,3 +92,9 @@ jobs:
 
       - name: Gate
         run: just check
+
+      # Temporary: re-sees the OS-dependent claims' reds on Linux; removed
+      # with scripts/linux-reds.py before this branch merges.
+      - name: Linux reds (temporary)
+        if: runner.os == 'Linux'
+        run: python3 scripts/linux-reds.py

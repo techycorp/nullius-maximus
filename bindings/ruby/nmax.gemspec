@@ -13,6 +13,7 @@ Gem::Specification.new do |spec|
   spec.summary = "nmax for RSpec: claims about the systems your tests rely on, checked"
   spec.homepage = "https://github.com/techycorp/nullius-maximus"
   spec.metadata["github_repo"] = "ssh://github.com/techycorp/nullius-maximus"
+  spec.metadata["allowed_push_host"] = "https://rubygems.org"
 
   spec.files = Dir["lib/**/*.rb"] + Dir["exe/*"] + ["LICENSE", "README.md", "THIRD-PARTY-NOTICES"]
   spec.bindir = "exe"

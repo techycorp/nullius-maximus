@@ -1,0 +1,62 @@
+#!/bin/sh
+# Usage: scripts/remap-rustflags [--rustflags]
+#
+# Prints the rustc flags that keep the build machine's paths out of nmax's
+# native libraries (P2's plan, 2.6), one per line, or space-joined for
+# RUSTFLAGS with --rustflags:
+#   --remap-path-prefix=<repo root>=/nmax     (resolved, and as reached when it differs)
+#   --remap-path-prefix=<cargo home>=/cargo   ($CARGO_HOME or ~/.cargo, plus
+#                                              /root/.cargo and /usr/local/cargo)
+#   --remap-path-prefix=<rustc sysroot>=/rustup
+# The root comes from this script's own location (no git, no
+# $GITHUB_WORKSPACE), so it holds in a container. Ordered ascending by prefix
+# length: rustc applies the last matching remap, so a nested prefix beats its
+# parent. Refuses a path holding whitespace, which RUSTFLAGS splits on.
+#
+# Source claim, rustc's book, "Remap source paths"
+# (https://github.com/rust-lang/rust/blob/cabd4e80002cbf5393cab06c828977afd3b175d4/src/doc/rustc/src/remap-source-paths.md,
+# line 18): "When multiple remappings are given and several of them match,
+# the **last** matching one is applied."
+set -eu
+
+joined=no
+case "${1-}" in
+  "") ;;
+  --rustflags) joined=yes ;;
+  *) echo "remap-rustflags: unknown argument $1; usage: remap-rustflags [--rustflags]" >&2; exit 2 ;;
+esac
+
+here=$(dirname "$0")
+physical=$(cd "$here/.." && pwd -P)
+logical=$(cd "$here/.." && pwd -L)
+cargo_home=${CARGO_HOME:-$HOME/.cargo}
+if ! sysroot=$(cd "$physical" && rustc --print sysroot); then
+  echo "remap-rustflags: rustc --print sysroot failed in $physical" >&2
+  exit 1
+fi
+
+tab=$(printf '\t')
+pairs=$(printf '%s\n' \
+  "$physical$tab/nmax" "$logical$tab/nmax" \
+  "$cargo_home$tab/cargo" "/root/.cargo$tab/cargo" "/usr/local/cargo$tab/cargo" \
+  "$sysroot$tab/rustup")
+
+for path in "$physical" "$logical" "$cargo_home" "$sysroot"; do
+  case "$path" in
+    *[[:space:]]*)
+      echo "remap-rustflags: $path holds whitespace, which RUSTFLAGS splits on; build from a path without it" >&2
+      exit 1
+      ;;
+  esac
+done
+
+flags=$(printf '%s\n' "$pairs" \
+  | awk -F "$tab" '{ printf "%d\t%s\t%s\n", length($1), $1, $2 }' \
+  | LC_ALL=C sort -s -t "$tab" -k1,1n -k2,2 \
+  | awk -F "$tab" '!seen[$2]++ { printf "--remap-path-prefix=%s=%s\n", $2, $3 }')
+
+if [ "$joined" = yes ]; then
+  printf '%s\n' "$flags" | paste -s -d ' ' -
+else
+  printf '%s\n' "$flags"
+fi

@@ -188,6 +188,14 @@ Example inputs with the right answers, produced from the proven model, so the Ru
 
 Technical: `spec/lean/fixtures/*.json`, written by `just fixtures` and read by the core's tests.
 
+### glibc floor
+
+**Short:** the oldest Linux C library nmax's native code runs on.
+
+A Linux build of nmax runs only on systems whose C library (glibc) is at least this version, so a lower floor reaches older systems.
+
+Technical: the highest `GLIBC_` symbol version a shipped `.so` or `.node` needs; the release's check against it (2.17 for npm, 2.28 for the manylinux_2_28 wheels) is planned for P2 part 7.
+
 ### header-only claim
 
 **Short:** a claim written only as a `// Claim:` comment on a test.
@@ -285,6 +293,14 @@ Technical: Python `@nmax.own_code_stand_in`, Ruby `Nmax.own_stand_in`.
 A quote from our own code or docs proves nothing about an outside system, so nmax refuses a source address that points into the claim's own repository.
 
 Technical: the own repository is the `origin` remote of the git repository holding the claim's file; checked in both tiers and after redirects.
+
+### path remap
+
+**Short:** rewriting the build machine's paths out of nmax's native libraries.
+
+Compiled code remembers where its sources were on the machine that built it; the remap swaps those folders for neutral names, so a shipped library doesn't reveal the builder's home or user name.
+
+Technical: rustc's `--remap-path-prefix` flags from `scripts/remap-rustflags` (repo root to `/nmax`, cargo home to `/cargo`, the sysroot to `/rustup`), checked by `scripts/path-check`.
 
 ### perturbation
 

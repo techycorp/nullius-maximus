@@ -1,0 +1,90 @@
+#!/usr/bin/env bun
+// Every place that states nmax's version states V (P2's plan, 2.1):
+//  - the root workspace's `workspace.package.version`, and each member's (and
+//    the root package's) own `package.version` when it doesn't inherit it;
+//  - bindings/ruby/ext/nmax/Cargo.toml's own version (the Ruby workspace's
+//    other member is a test fixture, versioned on its own);
+//  - every path dependency in those manifests, as exactly "=V";
+//  - Cargo.lock's and bindings/ruby/Cargo.lock's entries for those crates;
+//  - bindings/node/package.json, Nmax::VERSION and a "## [V]" CHANGELOG section.
+// Names every place that differs, one line each, and exits 1.
+// Usage: scripts/version-check V [root]
+import { dirname, join, relative, resolve } from "node:path";
+
+const [v, rootArg] = process.argv.slice(2);
+if (!v) {
+  console.error("usage: scripts/version-check V [root]");
+  process.exit(2);
+}
+const root = resolve(rootArg ?? join(import.meta.dir, ".."));
+const RUBY_EXT = "bindings/ruby/ext/nmax/Cargo.toml";
+const LOCKS = ["Cargo.lock", "bindings/ruby/Cargo.lock"];
+const DEP_TABLES = ["dependencies", "dev-dependencies", "build-dependencies"];
+
+const text = (file) => Bun.file(join(root, file)).text();
+const toml = async (file) => Bun.TOML.parse(await text(file));
+
+// [place, found, wanted] per check; a place passes when found === wanted.
+const workspace = await toml("Cargo.toml");
+const manifests = [
+  "Cargo.toml",
+  ...workspace.workspace.members.map((m) => `${m}/Cargo.toml`),
+  RUBY_EXT,
+];
+const parsed = await Promise.all(manifests.map(async (file) => [file, await toml(file)]));
+
+const versions = [
+  ["Cargo.toml: workspace.package.version", workspace.workspace.package?.version, v],
+  ...parsed
+    .filter(([, m]) => m.package.version?.workspace !== true)
+    .map(([file, m]) => [`${file}: package.version`, m.package.version, v]),
+];
+
+// Path dependencies of every table, the target-specific ones included.
+const pathDeps = (m) =>
+  [m, ...Object.values(m.target ?? {})].flatMap((scope) =>
+    DEP_TABLES.flatMap((table) =>
+      Object.entries(scope[table] ?? {})
+        .filter(([, dep]) => typeof dep === "object" && dep.path !== undefined)
+        .map(([name, dep]) => [`${table}.${name}`, dep.version]),
+    ),
+  );
+const pins = parsed.flatMap(([file, m]) =>
+  pathDeps(m).map(([dep, req]) => [`${file}: ${dep}`, JSON.stringify(req), JSON.stringify(`=${v}`)]),
+);
+
+const ours = new Set(parsed.map(([, m]) => m.package.name));
+const locked = (
+  await Promise.all(
+    LOCKS.map(async (file) =>
+      (await toml(file)).package
+        .filter((p) => p.source === undefined && ours.has(p.name))
+        .map((p) => [`${file}: ${p.name}`, p.version, v]),
+    ),
+  )
+).flat();
+
+const npm = JSON.parse(await text("bindings/node/package.json")).version;
+const gem = (await text("bindings/ruby/lib/nmax/version.rb")).match(/VERSION = "([^"]*)"/)?.[1];
+const section = `## [${v}]`;
+const changelog = (await text("CHANGELOG.md")).split("\n").some((l) => l.startsWith(section));
+
+const checks = [
+  ...versions,
+  ...pins,
+  ...locked,
+  ["bindings/node/package.json: version", npm, v],
+  ["bindings/ruby/lib/nmax/version.rb: VERSION", gem, v],
+];
+const wrong = [
+  ...checks
+    .filter(([, found, wanted]) => found !== wanted)
+    .map(([place, found, wanted]) => `${place} is ${found ?? "missing"}, not ${wanted}`),
+  ...(changelog ? [] : [`CHANGELOG.md: no "${section}" section`]),
+];
+
+if (wrong.length > 0) {
+  for (const line of wrong) console.error(`version-check: ${line}`);
+  process.exit(1);
+}
+console.log(`version-check: ok (${v} in ${checks.length + 1} places)`);

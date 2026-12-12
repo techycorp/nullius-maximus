@@ -16,7 +16,7 @@ test: py-venv
     cargo test --workspace
 
 # The whole gate: format check, clippy (with its feature sets) and tests over
-# every crate in the workspace, deps-check, the Rust assumption ratchet, the
+# every crate in the workspace, deps-check, version-check, the Rust assumption ratchet, the
 # macros' negative cases, the Linux targets, then ts-check, py-check,
 # py-integration and rb-check. A tree it already passed on is skipped
 # (scripts/gate-memo.sh; NMAX_GATE_FORCE=1 runs it anyway).
@@ -39,6 +39,8 @@ check:
     cargo test -p nmax --features source
     cargo test -p nmax --features real --test claims --test git --test async_bodies --test readme_example
     scripts/deps-check
+    # The first `version = ` line of Cargo.toml is [workspace.package]'s.
+    mise exec -- scripts/version-check "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
     cargo run -q --bin nmax -- ratchet --features nmax/source,nmax/real
     just negative
     just linux-targets

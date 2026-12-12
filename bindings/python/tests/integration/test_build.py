@@ -71,11 +71,21 @@ def test_the_gate_build_must_have_the_local_network_feature() -> None:
     assert "local-network" in _core.version()["features"]
 
 
+def first_version(manifest: Path) -> str | None:
+    found = re.search(r'^version = "([^"]+)"$', manifest.read_text(), re.MULTILINE)
+    return found.group(1) if found else None
+
+
+def crate_version() -> str:
+    """nmax-py's version: its own, or else the workspace's (the root Cargo.toml's first
+    `version = ` line is [workspace.package]'s)."""
+    version = first_version(CRATE / "Cargo.toml") or first_version(CRATE.parents[1] / "Cargo.toml")
+    assert version is not None, "neither nmax-py's nor the root Cargo.toml has a version"
+    return version
+
+
 def test_nmax_version_must_be_the_crates() -> None:
-    manifest = (CRATE / "Cargo.toml").read_text()
-    crate = re.search(r'^version = "([^"]+)"$', manifest, re.MULTILINE)
-    assert crate is not None, "nmax-py's Cargo.toml has no version"
-    assert nmax.__version__ == crate.group(1)
+    assert nmax.__version__ == crate_version()
 
 
 def test_the_stub_must_name_exactly_the_modules_exports() -> None:

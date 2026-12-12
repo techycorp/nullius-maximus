@@ -1,6 +1,6 @@
 [package]
 name = "nmax-py"
-version = "0.4.0"
+version.workspace = true
 edition = "2024"
 rust-version = "1.99"
 publish = false
@@ -17,10 +17,10 @@ crate-type = ["cdylib"]
 local-network = []
 
 [dependencies]
-nmax-core = { version = "0.4.0", path = "../../crates/nmax-core" }
-nmax-fetch = { version = "0.4.0", path = "../../crates/nmax-fetch" }
-nmax-source = { version = "0.4.0", path = "../../crates/nmax-source", features = ["fetch"] }
+nmax-core = { version = "=0.6.0", path = "../../crates/nmax-core" }
+nmax-fetch = { version = "=0.6.0", path = "../../crates/nmax-fetch" }
+nmax-source = { version = "=0.6.0", path = "../../crates/nmax-source", features = ["fetch"] }
 pyo3 = { version = "=0.28.2", features = ["extension-module"] }
 
 [build-dependencies]
-nmax-source = { version = "0.4.0", path = "../../crates/nmax-source" }
+nmax-source = { version = "=0.6.0", path = "../../crates/nmax-source" }

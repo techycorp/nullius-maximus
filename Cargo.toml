@@ -4,12 +4,13 @@ members = ["crates/nmax", "crates/nmax-core", "crates/nmax-fetch", "crates/nmax-
 exclude = ["bindings/ruby"]
 
 [workspace.package]
+version = "0.6.0"
 license = "MIT"
 authors = ["TechyCorp"]
 
 [package]
 name = "nullius-maximus"
-version = "0.4.0"
+version.workspace = true
 edition = "2024"
 license.workspace = true
 authors.workspace = true
@@ -21,7 +22,7 @@ path = "src/main.rs"
 [dependencies]
 clap = { version = "4.6.7", features = ["derive"] }
 glob = "0.3.4"
-nmax-core = { version = "0.4.0", path = "crates/nmax-core" }
+nmax-core = { version = "=0.6.0", path = "crates/nmax-core" }
 regex = "1.13.1"
 toml = "1.2.0"
 

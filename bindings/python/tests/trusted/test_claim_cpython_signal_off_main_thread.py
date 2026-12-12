@@ -1,10 +1,12 @@
 # Claim:    under CPython 3.13.11, a `source_real` call made on a thread other than the main
 #           thread isn't ended by a signal whose handler raises: every fetch runs and the call
 #           returns its result, while the handler's exception is raised in the main thread.
-# Scope:    darwin-arm64, pyo3 0.28.2, the gate's `local-network` build's `source_real_local`
+# Scope:    pyo3 0.28.2, the gate's `local-network` build's `source_real_local`
 #           (`source_real`'s code with a local fetcher) against a local server, in a child
 #           Python under a 20 s limit; SIGINT sent with `signal.pthread_kill` to the main thread
-#           from the server's handler, before it answers the first of three requests.
+#           from the server's handler, before it answers the first of three requests;
+#           darwin-arm64 (macOS 15), and linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39),
+#           the (1) and (2) reds below seen on each (Linux in CI run 48912661476, 2026-12-12).
 # Relied on by: product.md §8's Python (PY10) row: Ctrl-C ends a `source_real` call on the main
 #           thread before its next fetch, and one on another thread only once it returns
 #           (`src/source.rs`'s cancel check calls `check_signals`, which runs handlers only on

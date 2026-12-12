@@ -84,7 +84,9 @@ end
 #           example runs, fails that example with class `fatal` and the panic's message (FAILS), and rspec goes on:
 #           the next example runs and passes, and rspec exits 1, killed by no signal (GOES_ON).
 # Scope:    the panic probe (spec/fixtures/panic_probe; see panic_claim_spec.rb for how it differs from the
-#           extension), called from the example's body; rspec-core 3.13.7, Ruby 3.3.5, darwin-arm64.
+#           extension), called from the example's body; rspec-core 3.13.7, Ruby 3.3.5, darwin-arm64 (macOS 15), and
+#           linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39), each world's red below seen on each (Linux in CI
+#           run 48912661476, 2026-12-12).
 # Relied on by: the generated example, which calls the binding through the runner (its `rescue` frames, which
 #           `rb_exc_fatal` skips, are covered by the next claim, on that path); a panic in the binding or the core
 #           (a bug) must fail that claim's example, never pass it nor end the whole run silently.
@@ -129,7 +131,9 @@ end
 # Scope:    the panic probe (as above), called from the factory and the clause, and from a wrapper prepended to
 #           `Nmax::Native.judge` that panics before the real call (the binding has no input that panics); the
 #           runner and `nmax/rspec` as shipped; two setups: spec_helper requiring nmax/rspec alone, and requiring
-#           `webmock/rspec` (webmock 3.42.0) before nmax/rspec; rspec-core 3.13.7, Ruby 3.3.5, darwin-arm64.
+#           `webmock/rspec` (webmock 3.42.0) before nmax/rspec; rspec-core 3.13.7, Ruby 3.3.5, darwin-arm64
+#           (macOS 15), and linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39), each world's red below seen on each
+#           (Linux in CI run 48912661476, 2026-12-12).
 # Relied on by: Nmax::Runner and Nmax::RSpecExample.fast, which call the factory, the body and the binding
 #           inside `rescue Exception` frames (to close the value, print the run names, raise again); a panic in
 #           the binding or the core (a bug) must fail that claim's example, never pass it nor end the run.

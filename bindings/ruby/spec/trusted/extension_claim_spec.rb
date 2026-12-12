@@ -9,16 +9,21 @@ require "tmpdir"
 require_relative "../../lib/nmax/platform"
 
 # Claim:    Ruby 3.3.5, `require "nmax"` on a copy of bindings/ruby/lib holding the gate's build of
-#           bindings/ruby/ext/nmax (lib/nmax/nmax.bundle and build.json) loads that bundle file as an extension (LOADS)
-#           whose module `Nmax::Native` has exactly the binding's twenty-three module functions, and which defines
-#           `Nmax::Error`, a class (EXPORTS).
-# Scope:    darwin-arm64, magnus 0.8.2, rb-sys 0.9.126, the gate's `rake compile` build; the require runs in a child
-#           Ruby (`-I` the copy, no Bundler), so the copy's bundle is the one loaded (asserted by its path).
+#           bindings/ruby/ext/nmax (this platform's bundle, from Nmax::Platform: lib/nmax/nmax.bundle on macOS,
+#           lib/nmax/nmax.so on Linux; and build.json) loads that bundle file as an extension (LOADS) whose module
+#           `Nmax::Native` has exactly the binding's twenty-three module functions, and which defines `Nmax::Error`,
+#           a class (EXPORTS).
+# Scope:    magnus 0.8.2, rb-sys 0.9.126, the gate's `rake compile` build; the require runs in a child Ruby (`-I` the
+#           copy, no Bundler), so the copy's bundle is the one loaded (asserted by its path); darwin-arm64
+#           (macOS 15), and linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39), reds seen on each (Linux in CI run
+#           48912661476, 2026-12-12).
 # Relied on by: every call into the core from the gem's Ruby code goes through `Nmax::Native` (RB3 onward); the
 #           loader (lib/nmax/loader.rb) requires the bundle by path.
 # Fails if: the file isn't a loadable extension: Ruby's require raises LoadError, and LOADS' assertion shows its
-#           message; or a function is missing or extra (an export not defined, a test-only one defined), or
-#           `Nmax::Error` isn't there, and EXPORTS' assertion shows the list.
+#           message (seen red with a text file written over the copy's bundle: dlopen's "not valid mach-o file" on
+#           macOS, "invalid ELF header" on Linux, the latter in CI run 48912661476); or a function is missing or
+#           extra (an export not defined, a test-only one defined), or `Nmax::Error` isn't there, and EXPORTS'
+#           assertion shows the list (seen red with `table_of_runs` not defined, on each OS above).
 # Control:  a positive claim: both clauses assert what was loaded.
 RSpec.describe "the extension loads with exactly its exports" do
   lib = File.expand_path("../../lib", __dir__)

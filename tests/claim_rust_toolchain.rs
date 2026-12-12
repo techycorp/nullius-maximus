@@ -2,9 +2,19 @@
 //           (1) names the 1.99.1 toolchain and (2) gives the root's rust-toolchain.toml as the reason
 //           it is active; (3) run in bindings/ruby/, a subdirectory the gate builds from, it says the same; and
 //           (4) `rustc --version` through rustup's `rustc` proxy, run in the root, reports 1.99.1.
-// Scope:    rustup 1.29.3 (edbc831ce 2026-11-02) on macOS arm64, with 1.99.1, 1.92.0, stable and
-//           nightly installed and stable the default; no directory override set; the proxy is the
-//           `rustc` beside the first `rustup` on PATH, both one file named `rustup`. The test
+// Scope:    rustup 1.29.3 (edbc831ce 2026-11-02) on three setups. The dev Mac (darwin-arm64,
+//           macOS 15), with 1.99.1, 1.92.0, stable and nightly installed and stable the default:
+//           every red below seen there. CI linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39):
+//           the image's rustup, the image's stable the default and 1.99.1 installed by the
+//           workflow, active from rust-toolchain.toml (logged "rustup toolchains here:
+//           stable-x86_64-unknown-linux-gnu (default), 1.99.1-x86_64-unknown-linux-gnu (active)",
+//           and the same for aarch64), plus 1.92.0 (minimal, rustfmt and clippy) installed for
+//           the wrong worlds: every red below seen there too, in CI run 48912661476 (2026-12-12).
+//           CI macos-latest: rustup's own installer with `--default-toolchain none`, then 1.99.1
+//           installed: only the unperturbed green seen there. No directory override set; the
+//           proxy is the `rustc` beside the first `rustup` on PATH, both one file named `rustup`
+//           (asserted, and green on all three setups; whether a hard link or a symlink, and
+//           which directory, isn't asserted). The test
 //           removes RUSTUP_TOOLCHAIN from each child: a user-level mise config with a `rust`
 //           entry sets it in the shell and `mise exec --` sets it too, and rustup sets it for
 //           every process it runs (`cargo test` through a proxy hands it to this test), so it
@@ -17,19 +27,25 @@
 //           bindings/node, where the gate's Ruby, Python and napi builds run cargo
 //           (the archive's linux-gate plan, F1 and "The Linux CI gate").
 // Fails if: (1) rustup honours another channel than 1.99.1: seen red with `channel = "1.92.0"`,
-//           the name assertion fails (1.92.0-aarch64-apple-darwin), the reason still the file.
-//           (2) an override ranked above the file takes precedence: seen red with RUSTUP_TOOLCHAIN
-//           left set to 1.99.1, the reason assertion fails ("overridden by environment variable
-//           RUSTUP_TOOLCHAIN"), the name still 1.99.1. (3) rustup doesn't find the file from below
-//           the root: seen red with that run moved to a directory outside the repo, which gives
-//           stable-aarch64-apple-darwin (default), failing the walk-up assertion alone. (4) the proxy
-//           runs another toolchain than the one rustup shows: seen red with RUSTUP_TOOLCHAIN=1.92.0
-//           given to the proxy alone, which reports rustc 1.92.0, failing the version assertion alone.
+//           the name assertion fails (1.92.0-aarch64-apple-darwin; on Linux
+//           1.92.0-x86_64-unknown-linux-gnu and 1.92.0-aarch64-unknown-linux-gnu), the reason still
+//           the file. (2) an override ranked above the file takes precedence: seen red with
+//           RUSTUP_TOOLCHAIN left set to 1.99.1, the reason assertion fails ("overridden by
+//           environment variable RUSTUP_TOOLCHAIN"), the name still 1.99.1. (3) rustup doesn't find
+//           the file from below the root: seen red with that run moved to a directory outside the
+//           repo, which gives stable-aarch64-apple-darwin (default) (on Linux
+//           stable-<arch>-unknown-linux-gnu (default)), failing the walk-up assertion alone. (4) the
+//           proxy runs another toolchain than the one rustup shows: seen red with
+//           RUSTUP_TOOLCHAIN=1.92.0 given to the proxy alone, which reports rustc 1.92.0, failing the
+//           version assertion alone. The Linux reds in CI run 48912661476.
 // Control:  not a negative claim; each clause is checked on a line rustup or rustc printed, after
 //           checking it printed one, and the proxy is checked to be rustup itself: the same file as
 //           the `rustup` on PATH, resolved to a file named `rustup`. A mise shim dir also holds
 //           both as links to one file; seen red with mise's shim dir first on PATH, on the name
-//           assertion (the shim is mise), where the same-file check alone passed.
+//           assertion (the shim is mise), where the same-file check alone passed. On Linux (CI run
+//           48912661476, no mise rust there), seen red with a temp dir first on PATH holding
+//           `rustup` and `rustc` as symlinks to one script, `shim`, that runs the real rustup: the
+//           name assertion fails ("… is …/shim, not rustup").
 //
 // Wrong worlds considered and not modelled: a `+toolchain` shorthand on the command line and a
 // directory override (`rustup override set`), which rustup's overrides doc ranks above the file;
@@ -38,7 +54,8 @@
 //
 // The file's `components`, and rustup installing a missing toolchain on first use, are a source
 // claim and an assumption (the archive's rust-toolchain-file notes): both components and
-// 1.99.1 are installed here, so neither wrong world is reachable on this Mac.
+// 1.99.1 are installed on the dev Mac, and CI's workflow installs them before anything runs
+// cargo, so neither wrong world is reachable on any of the three setups.
 
 mod bounded;
 

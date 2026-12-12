@@ -1,11 +1,19 @@
 # Claim:    CPython 3.13.11, importing the package `nmax` from a directory holding its Python
-#           files and the gate's build of bindings/python (`_core.cpython-313-darwin.so`), loads
-#           `nmax._core` from that file as a module whose public names are exactly the
-#           binding's twenty-four `#[pyfunction]`s (`source_real_local` among them, the
-#           `local-network` build's), each a builtin function, and `BindingError`, a class.
-# Scope:    darwin-arm64, pyo3 0.28.2, maturin 1.16.0's `develop --release` build with
-#           `local-network`; the import runs in a child Python (`-c`), the package copied to a
-#           temp dir put first on `sys.path`, so the copy is the one loaded (asserted).
+#           files and the gate's build of bindings/python (the extension module `_core`, the
+#           file the suite's own `nmax._core` loads, under its own name), loads `nmax._core`
+#           from that file as a module whose public names are exactly the binding's
+#           twenty-four `#[pyfunction]`s (`source_real_local` among them, the `local-network`
+#           build's), each a builtin function, and `BindingError`, a class.
+# Scope:    pyo3 0.28.2, maturin 1.16.0's `develop --release` build with `local-network`;
+#           darwin-arm64 (macOS 15), where the file is `_core.cpython-313-darwin.so`, and
+#           linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39), where maturin built
+#           cp313-cp313-linux_x86_64 and cp313-cp313-linux_aarch64 wheels and the file is
+#           named by the interpreter's EXT_SUFFIX (by CPython's convention
+#           `.cpython-313-<arch>-linux-gnu.so`;
+#           the Linux file names weren't recorded); reds seen on each (Linux in CI run
+#           48912661476, 2026-12-12). The import runs in a child Python (`-c`), the package
+#           copied to a temp dir put first on `sys.path`, so the copy is the one loaded
+#           (asserted).
 # Relied on by: every call into the core from the Python package goes through `nmax._core`;
 #           src/nmax/_core.pyi types exactly these names (tests/integration/test_build.py checks
 #           the stub against the module).
@@ -17,7 +25,9 @@
 #           replaced by a non-extension dylib (pyo3-macros' proc-macro `.dylib`) failed on the
 #           load assertion with CPython's "dynamic module does not define module export
 #           function (PyInit__core)"; and with `table_of_runs` left out of the module, on the
-#           exports assertion.
+#           exports assertion. On Linux, in CI run 48912661476, the same two: pyo3-macros'
+#           proc-macro `.so` as the copy's `_core` failed on the load assertion with "dynamic
+#           module does not define module export function (PyInit__core)".
 
 import json
 import shutil

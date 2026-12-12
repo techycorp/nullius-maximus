@@ -16,8 +16,13 @@ require_relative "../support/panic_probe"
 #           bindings/ruby/Cargo.lock and MACOSX_DEPLOYMENT_TARGET 11.0, as the extension is, but without the extension's
 #           rb-sys `stable-api-compiled-fallback` feature and its `-include stdbool.h` bindgen argument), not the
 #           extension itself, since no known input makes an export of the extension panic; Ruby 3.3.5 only,
-#           rb-sys 0.9.126, darwin-arm64; each case in a spawned child Ruby. That a `rescue` outside an `ensure`
-#           catches what magnus raises is undocumented CRuby behaviour, observed here on 3.3.5 only.
+#           rb-sys 0.9.126, darwin-arm64 (macOS 15), and linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39), each
+#           world's red below seen on each (Linux in CI run 48912661476, 2026-12-12; the abort world (SIGABRT) there,
+#           and in the 2026-12-11 macOS re-run, was the probe built with panic=abort
+#           (CARGO_PROFILE_RELEASE_PANIC=abort), not the stand-in named below, where the panic aborts at once instead
+#           of unwinding into a C frame); each case in a spawned child Ruby. That a `rescue` outside an `ensure`
+#           catches what magnus raises is undocumented CRuby behaviour,
+#           observed here on 3.3.5 only.
 # Why:      magnus raises a panic with `rb_exc_fatal`, which skips every `rescue` on the way out, not because
 #           its class is `fatal` (a plain `raise` of class `fatal` is caught by `rescue Exception`: an assumption,
 #           observed in a one-off run on Ruby 3.3.5, 2026-12-09). Source claim

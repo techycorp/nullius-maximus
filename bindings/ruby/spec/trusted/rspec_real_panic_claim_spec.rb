@@ -13,7 +13,11 @@ require_relative "../support/panic_probe"
 # Scope:    the panic probe (spec/fixtures/panic_probe; see panic_claim_spec.rb for how it differs from the
 #           extension), called from the real run's body and from the version probe; the runner and `nmax/rspec` as
 #           shipped, under NMAX_REAL=1; two setups: spec_helper requiring nmax/rspec alone, and requiring
-#           `webmock/rspec` (webmock 3.42.0) before nmax/rspec; rspec-core 3.13.7, Ruby 3.3.5, darwin-arm64.
+#           `webmock/rspec` (webmock 3.42.0) before nmax/rspec; rspec-core 3.13.7, Ruby 3.3.5, darwin-arm64
+#           (macOS 15), and linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39), each world's red below seen on each
+#           (Linux in CI run 48912661476, 2026-12-12; the abort world (SIGABRT) there, and in the 2026-12-11 macOS
+#           re-run, was the probe built with panic=abort (CARGO_PROFILE_RELEASE_PANIC=abort), not the stand-in named
+#           below).
 # Relied on by: Nmax::RealTier, which closes the real value in a `rescue Exception` frame when something
 #           propagates from the probe or the runs, and the plan's statement (RB4's panic claim, for the real value)
 #           that a panic leaves the real value unclosed: a panic in the binding or the core (a bug) must fail that

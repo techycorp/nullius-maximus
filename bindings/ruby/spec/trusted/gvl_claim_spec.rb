@@ -14,7 +14,9 @@ require_relative "../support/gvl_child"
 #           shipped `source_real`'s two steps (ext/nmax/src/source.rs) with a local fetcher, against a spawned
 #           local server (spec/support/raw_server.rb) that holds the first answer until released; each case in a
 #           spawned child Ruby under a 20 s deadline (spec/support/gvl_child.rb), under nmax-fetch's 30 s read
-#           timeout, so a fetch left waiting can't pass; darwin-arm64, rb-sys 0.9.126, magnus 0.8.2.
+#           timeout, so a fetch left waiting can't pass; rb-sys 0.9.126, magnus 0.8.2; darwin-arm64 (macOS 15), and
+#           linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39), each stand-in's red below seen on each (Linux in CI
+#           run 48912661476, 2026-12-12).
 # Relied on by: `Nmax::Native.source_real` (writer's call 9): a source claim's fetches never stop the consumer's
 #           other threads; a raising interrupt (`Timeout`, `Thread#raise`, a plain Ruby's Interrupt) ends the call
 #           at the next fetch; one that raises nothing (`Thread#wakeup`, a signal's handler) doesn't.

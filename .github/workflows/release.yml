@@ -455,6 +455,16 @@ jobs:
       - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0 (2026-11-25)
         with:
           ruby-version: "3.3.5"
+      # repack-gem's path check runs scripts/path-check (Bun), which asks
+      # rustc for the sysroot.
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
+        with:
+          install_args: bun
+          cache: false
+      - name: Rust
+        run: |
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy
+          cargo --version
       - name: rb-sys-dock
         run: gem install rb_sys --version "$(sed -n 's/^    rb_sys (\(.*\))$/\1/p' bindings/ruby/Gemfile.lock)" --no-document
       # rb-sys-dock runs `<setup> && bundle exec rake native:<platform> gem`

@@ -25,7 +25,7 @@ REPOSITORY = "https://github.com/techycorp/nullius-maximus"
 def wheel(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The release build's wheel, built once for this module: a release compile takes minutes."""
     out = tmp_path_factory.mktemp("wheel")
-    _ = subprocess.run(
+    build = subprocess.run(
         [
             sys.executable,
             "-m",
@@ -42,8 +42,9 @@ def wheel(tmp_path_factory: pytest.TempPathFactory) -> Path:
         capture_output=True,
         text=True,
         timeout=1800,
-        check=True,
+        check=False,
     )
+    assert build.returncode == 0, build.stderr
     wheels = sorted(out.glob("*.whl"))
     assert len(wheels) == 1, wheels
     return wheels[0]

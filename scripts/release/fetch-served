@@ -1,0 +1,123 @@
+#!/usr/bin/env bun
+// Usage: scripts/release/fetch-served <manifest.json> <served-dir>
+//
+// Fetches what the registries serve for each artifact in artifact-check's
+// manifest (P2's plan, 2.8), into the layout scripts/release/verify-served
+// reads:
+//   files/<file>         the served artifact: a crate from crates.io's
+//                        download endpoint, an npm tarball from the
+//                        registry's /<name>/-/<base>-<version>.tgz, a wheel
+//                        from the url PyPI's version JSON lists for it, a gem
+//                        from rubygems.org's /downloads/<file>
+//   pypi.json            PyPI's version JSON
+//   rubygems.json        RubyGems' versions list for the gem
+//   npm/<tgz stem>.json  npm's document for the package version
+//   crates/<name>.json   crates.io's version document
+// Documents are asked once each, no redirect followed; files follow
+// redirects, as the registries serve them from a CDN, and verify-served
+// checks every file's digest against its registry's. Any answer other than
+// 200 fails, naming the URL; so does a wheel PyPI doesn't list. Exit 0 when
+// everything is fetched, 1 otherwise, 2 on bad usage.
+// Registries and the override: scripts/release/registry.ts.
+
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { base, get, refuse, TIMEOUT_MS, USER_AGENT, type Registry } from "./registry.ts";
+
+const SCRIPT = "fetch-served";
+
+type Entry = { registry: Registry; name: string; version: string; key: string | null; file: string };
+
+const [manifestPath, served, ...rest] = process.argv.slice(2);
+if (!manifestPath || !served || rest.length > 0) {
+  console.error(`${SCRIPT}: usage: fetch-served <manifest.json> <served-dir>`);
+  process.exit(2);
+}
+
+const origin = (registry: Registry): string => {
+  const b = base(registry, process.env);
+  return b.ok ? b.value : refuse(SCRIPT, b.error);
+};
+
+/** One document, its body; any answer but 200 fails. */
+const doc = async (url: string): Promise<string> => {
+  const answer = await get(url);
+  if (!answer.ok) return refuse(SCRIPT, answer.error);
+  if (answer.value.status !== 200) return refuse(SCRIPT, `${url} answered ${answer.value.status}`);
+  return answer.value.body;
+};
+
+/** One file's bytes, redirects followed; any final answer but 200 fails. */
+const file = async (url: string): Promise<Uint8Array> => {
+  try {
+    const response = await fetch(url, {
+      headers: { "User-Agent": USER_AGENT },
+      redirect: "follow",
+      signal: AbortSignal.timeout(TIMEOUT_MS * 4),
+    });
+    if (response.status !== 200) return refuse(SCRIPT, `${url} answered ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  } catch (e) {
+    return refuse(SCRIPT, `${url} failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+};
+
+const write = (path: string, data: string | Uint8Array) => {
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, data);
+};
+
+let manifest: { version?: unknown; artifacts?: unknown };
+try {
+  manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+} catch (e) {
+  refuse(SCRIPT, `${manifestPath}: ${e instanceof Error ? e.message : String(e)}`);
+}
+const entries = (Array.isArray(manifest!.artifacts) ? manifest!.artifacts : []) as Entry[];
+if (entries.length === 0) refuse(SCRIPT, `${manifestPath} lists no artifact`);
+
+const pypiDocs = new Map<string, string>();
+const gemDocs = new Map<string, string>();
+for (const e of entries) {
+  const at = origin(e.registry);
+  const target = join(served, "files", e.file);
+  switch (e.registry) {
+    case "crates": {
+      write(join(served, "crates", `${e.name}.json`), await doc(`${at}/api/v1/crates/${e.name}/${e.version}`));
+      write(target, await file(`${at}/api/v1/crates/${e.name}/${e.version}/download`));
+      break;
+    }
+    case "npm": {
+      const encoded = e.name.replace("/", "%2f");
+      write(join(served, "npm", `${e.file.replace(/\.tgz$/, "")}.json`), await doc(`${at}/${encoded}/${e.version}`));
+      const unscoped = e.name.split("/").pop();
+      write(target, await file(`${at}/${e.name}/-/${unscoped}-${e.version}.tgz`));
+      break;
+    }
+    case "pypi": {
+      const key = `${e.name} ${e.version}`;
+      if (!pypiDocs.has(key)) pypiDocs.set(key, await doc(`${at}/pypi/${e.name}/${e.version}/json`));
+      const body = pypiDocs.get(key) as string;
+      write(join(served, "pypi.json"), body);
+      let urls: { filename?: unknown; url?: unknown }[] = [];
+      try {
+        urls = (JSON.parse(body) as { urls?: typeof urls }).urls ?? [];
+      } catch {
+        refuse(SCRIPT, `PyPI's JSON for ${key} isn't JSON`);
+      }
+      const listed = urls.find((u) => u.filename === e.file);
+      if (!listed || typeof listed.url !== "string") refuse(SCRIPT, `PyPI lists no ${e.file} for ${key}`);
+      write(target, await file(listed!.url as string));
+      break;
+    }
+    case "rubygems": {
+      if (!gemDocs.has(e.name)) gemDocs.set(e.name, await doc(`${at}/api/v1/versions/${e.name}.json`));
+      write(join(served, "rubygems.json"), gemDocs.get(e.name) as string);
+      write(target, await file(`${at}/downloads/${e.file}`));
+      break;
+    }
+    default:
+      refuse(SCRIPT, `unknown registry ${(e as Entry).registry}`);
+  }
+}
+console.log(`${SCRIPT}: fetched ${entries.length} artifacts into ${served}`);

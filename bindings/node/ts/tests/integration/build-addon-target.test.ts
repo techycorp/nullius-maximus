@@ -36,6 +36,23 @@ it("build-addon --target must refuse a key other than this platform's, naming bo
   expect(out.status).toBe(1);
 });
 
+it("build-addon must refuse an argument it doesn't know, rather than build into ts/native", () => {
+  const out = buildAddon("--target=darwin-arm64");
+  expect(out.stderr).toBe("build-addon: unknown argument --target=darwin-arm64; usage: build-addon.mjs [--target <key>]\n");
+  expect(out.status).toBe(1);
+});
+
+/** Whether the addon at `path`, loaded in a child Node, exports sourceRealLocal (the local-network feature's). */
+const hasLocalNetwork = (path: string): string => {
+  const out = spawnSync(
+    process.execPath,
+    ["-e", "process.stdout.write(typeof require(process.argv[1]).sourceRealLocal)", path],
+    { encoding: "utf8", timeout: 60_000 },
+  );
+  expect(out.status, out.stderr).toBe(0);
+  return out.stdout;
+};
+
 it(
   "build-addon --target must write npm/<key>'s addon and build.json and leave ts/native as it was",
   () => {
@@ -55,7 +72,8 @@ it(
     expect(build.version).toBe(readJson(join(pkg, "package.json")).version);
     expect(build.platform).toBe(`${process.platform}-${process.arch}`);
     expect(String(build.commit)).toMatch(/^[0-9a-f]{40}(-dirty)?$/);
-    expect(readFileSync(join(out, `nmax.${key}.node`)).length).toBeGreaterThan(0);
+    expect(hasLocalNetwork(join(pkg, "ts", "native", `nmax-test.${key}.node`))).toBe("function");
+    expect(hasLocalNetwork(join(out, `nmax.${key}.node`))).toBe("undefined");
     expect(modified()).toStrictEqual(nativeBefore);
   },
   600_000,

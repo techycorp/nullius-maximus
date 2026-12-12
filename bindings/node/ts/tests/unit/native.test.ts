@@ -181,7 +181,30 @@ describe("loadNative's source of the addon", () => {
     const { inputs, loaded } = makeInputs({ noDevBuild: true });
     expect(() => loadNative(inputs)).toThrow(
       "@techycorp/nmax: can't find @techycorp/nmax-darwin-arm64, the package holding its native addon for darwin-arm64; " +
-        "it is an optional dependency, so install without --omit=optional (or --no-optional)",
+        "it is an optional dependency, so install without --omit=optional (or --no-optional); " +
+        "in nmax's own repo, build ts/native with scripts/build-addon.mjs",
+    );
+    expect(loaded).toStrictEqual([]);
+  });
+
+  it("loadNative must refuse a platform package whose build.json records another platform, before loading the addon", () => {
+    const { inputs, loaded } = makeInputs({
+      noDevBuild: true,
+      platformPackage: { name: "@techycorp/nmax-darwin-arm64", build: { ...STAMP, platform: "linux-x64" } },
+    });
+    expect(() => loadNative(inputs)).toThrow(
+      "@techycorp/nmax: this package's native addon is built for linux-x64; this is darwin-arm64",
+    );
+    expect(loaded).toStrictEqual([]);
+  });
+
+  it("loadNative must refuse a platform package whose build.json records no platform, naming the file, before loading the addon", () => {
+    const { inputs, loaded, platformDir } = makeInputs({
+      noDevBuild: true,
+      platformPackage: { name: "@techycorp/nmax-darwin-arm64" },
+    });
+    expect(() => loadNative(inputs)).toThrow(
+      `@techycorp/nmax: ${join(platformDir, "build.json")} records no platform; reinstall the package`,
     );
     expect(loaded).toStrictEqual([]);
   });

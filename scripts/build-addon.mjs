@@ -31,10 +31,16 @@ if (!picked.ok) {
 }
 const target = picked.value;
 
-const flag = process.argv.indexOf("--target");
-const wanted = flag === -1 ? undefined : process.argv[flag + 1];
+const args = process.argv.slice(2);
+const flag = args.indexOf("--target");
+const wanted = flag === -1 ? undefined : args[flag + 1];
+const unknown = args.filter((arg, i) => !(i === flag || (flag !== -1 && i === flag + 1)));
+if (unknown.length > 0) {
+  console.error(`build-addon: unknown argument ${unknown[0]}; usage: build-addon.mjs [--target <key>]`);
+  process.exit(1);
+}
 if (flag !== -1 && wanted !== target.key) {
-  console.error(`build-addon: --target ${wanted ?? ""} isn't this platform's key, ${target.key}; build each platform's addon on it`);
+  console.error(`build-addon: --target ${wanted ?? "(no key)"} isn't this platform's key, ${target.key}; build each platform's addon on it`);
   process.exit(1);
 }
 

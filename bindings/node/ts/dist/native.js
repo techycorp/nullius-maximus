@@ -81,7 +81,8 @@ const refuseMismatch = (addon, packageVersion, buildCommit) => {
 };
 const platformPackage = (key) => `@techycorp/nmax-${key}`;
 const missingPlatformPackage = (key) => `@techycorp/nmax: can't find ${platformPackage(key)}, the package holding its native addon for ${key}; ` +
-    "it is an optional dependency, so install without --omit=optional (or --no-optional)";
+    "it is an optional dependency, so install without --omit=optional (or --no-optional); " +
+    "in nmax's own repo, build ts/native with scripts/build-addon.mjs";
 const refuseOtherPackageVersion = (name, version, packageVersion) => {
     if (version !== packageVersion)
         throw new Error(`@techycorp/nmax: ${name} is version ${String(version)}, but the package is ${String(packageVersion)}; reinstall the package`);
@@ -117,6 +118,9 @@ export function loadNative(inputs) {
     const record = tryReadJson(buildJson);
     if (record === undefined)
         throw new Error(cantRead(buildJson));
+    // Only ts/native's build.json predates the platform record; a platform package's must name it.
+    if (dir !== inputs.nativeDir && record.platform === undefined)
+        throw new Error(`@techycorp/nmax: ${buildJson} records no platform; reinstall the package`);
     refuseOtherBuildPlatform(record.platform, inputs.platform, inputs.arch);
     refuseOtherBuildVersion(record.version, packageVersion);
     const addon = inputs.load(join(dir, target.addon));

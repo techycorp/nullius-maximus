@@ -52,7 +52,8 @@ describe("TARGETS", () => {
   it("TARGETS must list each platform nmax builds for, as targetFor picks it", () => {
     expect(TARGETS?.map((target) => target.key)).toStrictEqual(["darwin-arm64", "linux-arm64-gnu", "linux-x64-gnu"]);
     const linux = targetFor({ platform: "linux", arch: "x64", libc: "gnu" });
-    expect(linux.ok && TARGETS.at(-1)).toStrictEqual(linux.ok && linux.value);
+    expect(linux.ok).toBe(true);
+    expect(TARGETS.at(-1)).toStrictEqual(linux.ok ? linux.value : undefined);
   });
 });
 

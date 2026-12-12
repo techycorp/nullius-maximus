@@ -11,8 +11,13 @@ require "json"
 require "open3"
 require_relative "../lib/nmax/version"
 require_relative "gem_build"
+require_relative "remap_env"
 
 rb = File.expand_path("..", __dir__)
+
+# Checked here as well as in extconf.rb: rake doesn't rerun extconf for a configured build.
+remap_problems = RemapEnv.problems(ENV.to_h)
+abort "compile: #{remap_problems.join('; ')}" unless remap_problems.empty?
 
 def git(rb, *args)
   out, status = Open3.capture2("git", *args, chdir: rb)

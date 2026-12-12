@@ -4,6 +4,12 @@ require "rb_sys/extensiontask"
 
 GEMSPEC = Gem::Specification.load("nmax.gemspec")
 
+# rake's builds carry extconf.rb's remap flags; their own target dir keeps the plain cargo runs (clippy) in
+# target/ from rebuilding on each switch. rb_sys keeps a value already set (rb_sys 0.9.126,
+# https://github.com/oxidize-rb/rb-sys/blob/daa12b6521a0c442a705d7f9a929029119aab1d6/gem/lib/rb_sys/extensiontask.rb
+# line 106, `ENV["RB_SYS_CARGO_TARGET_DIR"] ||= target_directory`).
+ENV["RB_SYS_CARGO_TARGET_DIR"] ||= File.expand_path("target/remapped", __dir__)
+
 RbSys::ExtensionTask.new("nmax", GEMSPEC) do |ext|
   ext.lib_dir = "lib/nmax"
 end

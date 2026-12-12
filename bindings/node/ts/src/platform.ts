@@ -74,12 +74,25 @@ export const hereFrom = (inputs: { readonly platform: string; readonly arch: str
   libc: inputs.platform === "linux" ? libcFrom(inputs.report()) : undefined,
 });
 
-/** Node's diagnostic report, without the network section (no DNS lookups). */
-const nodeReport = (): unknown => {
-  // @types/node doesn't declare excludeNetwork (Node 22.13+).
-  (process.report as { excludeNetwork?: boolean }).excludeNetwork = true;
-  return process.report.getReport();
+/** The part of `process.report` the libc read uses. */
+export type Reporter = { excludeNetwork?: boolean; readonly getReport: () => unknown };
+
+/**
+ * `reporter`'s report, without the network section (no DNS lookups), its
+ * setting restored after: the consumer's own reports keep theirs.
+ */
+export const reportWithoutNetwork = (reporter: Reporter): unknown => {
+  const before = reporter.excludeNetwork;
+  reporter.excludeNetwork = true;
+  try {
+    return reporter.getReport();
+  } finally {
+    reporter.excludeNetwork = before;
+  }
 };
+
+// @types/node doesn't declare excludeNetwork (Node 22.13+), hence the cast.
+const nodeReport = (): unknown => reportWithoutNetwork(process.report as Reporter);
 
 /** Where this process runs. */
 export const hereNow = (): Here => hereFrom({ platform: process.platform, arch: process.arch, report: nodeReport });

@@ -12,7 +12,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A PR's newer commit replaces its run; every master commit keeps its own.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -54,7 +55,8 @@ jobs:
           just-version: "1.59.0"
 
       # mise.toml's tools; the post step saves the other Rubies too.
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      # v5.3.0 (2026-11-21): the newest release two weeks old (ci-runners.md).
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           cache_save_post: true
           # v2: drops the macOS Ruby 3.1.7 built without socket (see Other Rubies).

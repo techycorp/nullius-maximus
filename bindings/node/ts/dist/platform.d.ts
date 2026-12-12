@@ -36,5 +36,15 @@ export declare const hereFrom: (inputs: {
     readonly arch: string;
     readonly report: () => unknown;
 }) => Here;
+/** The part of `process.report` the libc read uses. */
+export type Reporter = {
+    excludeNetwork?: boolean;
+    readonly getReport: () => unknown;
+};
+/**
+ * `reporter`'s report, without the network section (no DNS lookups), its
+ * setting restored after: the consumer's own reports keep theirs.
+ */
+export declare const reportWithoutNetwork: (reporter: Reporter) => unknown;
 /** Where this process runs. */
 export declare const hereNow: () => Here;

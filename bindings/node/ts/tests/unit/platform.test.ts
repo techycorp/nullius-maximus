@@ -3,7 +3,7 @@
 // loader and scripts/build-addon.mjs pick through `targetFor`.
 import { describe, expect, it } from "vitest";
 
-import { type Here, hereFrom, libcFrom, targetFor } from "../../src/platform.js";
+import { type Here, type Reporter, hereFrom, libcFrom, reportWithoutNetwork, targetFor } from "../../src/platform.js";
 
 describe("targetFor", () => {
   it.each([
@@ -77,5 +77,31 @@ describe("hereFrom", () => {
       throw new Error("asked for a report");
     };
     expect(hereFrom({ platform: "darwin", arch: "arm64", report })).toStrictEqual({ platform: "darwin", arch: "arm64", libc: undefined });
+  });
+});
+
+describe("reportWithoutNetwork", () => {
+  it("reportWithoutNetwork must take the report without its network section and leave the setting as it was", () => {
+    const seen: (boolean | undefined)[] = [];
+    const reporter: Reporter = {
+      excludeNetwork: false,
+      getReport: () => {
+        seen.push(reporter.excludeNetwork);
+        return { header: {} };
+      },
+    };
+    expect(reportWithoutNetwork(reporter)).toStrictEqual({ header: {} });
+    expect([seen, reporter.excludeNetwork]).toStrictEqual([[true], false]);
+  });
+
+  it("reportWithoutNetwork must restore the setting when the report throws", () => {
+    const reporter: Reporter = {
+      excludeNetwork: false,
+      getReport: () => {
+        throw new Error("no report");
+      },
+    };
+    expect(() => reportWithoutNetwork(reporter)).toThrow("no report");
+    expect(reporter.excludeNetwork).toBe(false);
   });
 });

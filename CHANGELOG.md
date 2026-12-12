@@ -20,6 +20,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   builds).
 - The npm addon, the PyPI wheels and the RubyGems gems carry no build-machine paths.
 - Every artifact is built, checked and published by one GitHub Actions workflow, `.github/workflows/release.yml`; the npm
-  packages carry provenance, and the Linux npm addons need glibc 2.17 or later.
+  packages carry provenance, and the Linux npm addons need glibc 2.28 or later.
 - RubyGems: `techycorp-nmax` ships one gem per platform (`arm64-darwin`, `x86_64-linux`, `aarch64-linux`) for Ruby 3.1
   to 4.0, and a platform-independent gem that installs anywhere else and says why on `require`.

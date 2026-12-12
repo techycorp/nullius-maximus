@@ -93,6 +93,10 @@ falling back to d; a keeps older distributions (RHEL 7, Ubuntu 18.04) in reach.
 Answer (director, 2026-12-12): a, napi's cross build with a glibc floor of 2.17, as outpunch does; falling back to
 d (manylinux_2_28, floor 2.28) if the first dry run can't build ring or fails the floor check.
 
+Outcome (2026-12-12): the fallback, d. The first dry run (run 49042023826) couldn't build ring with napi's aarch64
+cross toolchain (gcc 4.8.5, which doesn't define `__ARM_ARCH`), so the Linux addons build in the manylinux_2_28 image
+at a floor of 2.28.
+
 Recorded in [ADR 0001](decisions/0001-release-platforms-and-glibc-floors.md).
 
 ### Q6: the `release` environment's tag rule and the pending publishers

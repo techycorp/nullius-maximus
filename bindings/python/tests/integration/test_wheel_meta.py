@@ -165,8 +165,8 @@ def test_build_wheel_must_run_the_maturin_beside_the_python_it_is_given(tmp_path
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     record = tmp_path / "maturin-args"
-    (bin_dir / "python").write_text("#!/bin/sh\nexit 3\n")
-    (bin_dir / "maturin").write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {record}\n')
+    _ = (bin_dir / "python").write_text("#!/bin/sh\nexit 3\n")
+    _ = (bin_dir / "maturin").write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {record}\n')
     for script in bin_dir.iterdir():
         script.chmod(0o755)
     ran = subprocess.run(

@@ -30,19 +30,21 @@ DROPPED = frozenset({"NMAX_REAL", "CI", "BUILD_NUMBER"})
 
 
 def pytest_child(
-    root: Path, *args: str, nmax_real: str | None = None
+    root: Path, *args: str, nmax_real: str | None = None, ci: bool = False
 ) -> subprocess.CompletedProcess[str]:
     """pytest in `root` with nmax's plugin, without the gate's pytest environment,
     `NMAX_REAL` or a CI runner's `CI` and `BUILD_NUMBER` (pytest's CI mode prints
-    the short summary's messages whole), then with `NMAX_REAL` as given."""
+    the short summary's messages whole), then with `NMAX_REAL` as given, and with
+    `CI=true` (pytest's CI mode) when `ci`."""
     clean = {
         k: v for k, v in os.environ.items() if not k.startswith("PYTEST_") and k not in DROPPED
     }
     real = {} if nmax_real is None else {"NMAX_REAL": nmax_real}
+    mode = {"CI": "true"} if ci else {}
     return subprocess.run(
         [sys.executable, "-m", "pytest", "-p", "nmax", *args],
         cwd=root,
-        env=clean | {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"} | real,
+        env=clean | {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"} | real | mode,
         capture_output=True,
         text=True,
         timeout=60,
@@ -224,6 +226,47 @@ def test_nmax_real_must_pass_a_real_green_claim_and_fail_a_red_one_with_the_core
     assert reports(tmp_path) == [
         {"nodeid": "test_a.py::no_op::nmax_real", "outcome": "failed", "text": red_text},
     ]
+
+
+def nmax_section(stdout: str) -> list[str]:
+    """The lines of the summary section `nmax`, up to the next section's rule."""
+    lines = stdout.splitlines()
+    starts = [i for i, line in enumerate(lines) if line.startswith("=") and " nmax " in line]
+    assert len(starts) == 1, stdout
+    after = lines[starts[0] + 1 :]
+    ends = [i for i, line in enumerate(after) if line.startswith("=")]
+    return after[: ends[0]] if ends else after
+
+
+def short_summary(stdout: str) -> str:
+    """pytest's short test summary: what follows its rule."""
+    _, rule, rest = stdout.partition(" short test summary info ")
+    assert rule, stdout
+    return rest
+
+
+def test_pytest_s_ci_mode_must_leave_the_nmax_section_and_the_red_claim_s_text_as_they_are(
+    tmp_path: Path,
+) -> None:
+    write(tmp_path, {"conftest.py": REPORTS, "test_a.py": CLAIMS})
+    args = ("-k", "nmax_real", "-p", "no:randomly")
+    plain = pytest_child(tmp_path, *args, nmax_real="1")
+    plain_reports = reports(tmp_path)
+    ci = pytest_child(tmp_path, *args, nmax_real="1", ci=True)
+    ci_reports = reports(tmp_path)
+    assert (plain.returncode, ci.returncode) == (1, 1), plain.stdout + ci.stdout
+    # CI mode reached the child: its short summary carries the red's text past its first line.
+    block = "nmax: test_a::no_op: runs"
+    shown = (block in short_summary(plain.stdout), block in short_summary(ci.stdout))
+    assert shown == (False, True), ci.stdout
+    section = nmax_section(plain.stdout)
+    assert section[:2] == [
+        "nmax: test_a::isolated: version: toy:svc is 2.1.340; the claim says >=2.1.339",
+        "nmax: test_a::isolated: runs",
+    ], plain.stdout
+    assert nmax_section(ci.stdout) == section, ci.stdout
+    assert len(plain_reports) == 2
+    assert ci_reports == plain_reports
 
 
 def test_a_green_nmax_fast_must_put_no_block_in_the_summary_section(tmp_path: Path) -> None:

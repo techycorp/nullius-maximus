@@ -74,6 +74,10 @@ An assumption's `nmax_assumption` item is reported skipped, never passed. Its re
 `nmax_fast` or `nmax_real` item that a hook skips (`pytest.skip`, or a skip, `skipif` or `xfail` mark added after
 collection) fails, naming the item and saying its claim never ran.
 
+Under pytest's CI mode (`CI` or `BUILD_NUMBER` set, as on most CI runners), the summary section `nmax` and a red
+item's failure text are the same as without it. Only pytest's own short test summary changes: it prints each
+failure's text whole instead of its first line, so a red claim's text appears there too.
+
 ## Strict mode on `responses`
 
 Always on wherever nmax's pytest plugin loads, with no opt-out. A stub registered on any

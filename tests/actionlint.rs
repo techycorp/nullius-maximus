@@ -1,17 +1,11 @@
 //! `scripts/actionlint`, the gate's workflow lint: actionlint (mise.toml's
 //! pin) with its shellcheck and pyflakes integrations off, since neither tool
-//! is approved for the repo. With no arguments it lints every workflow under
-//! .github/workflows; `just check` runs it that way.
-//!
-//! The integrations' off switch is a source claim, actionlint's docs/usage.md
-//! at v1.7.12 (914e7df21a07ef503a81201c76d2b11c789d3fca): "`-shellcheck` and
-//! `-pyflakes` specifies file paths of executables. Setting empty string to
-//! them disables `shellcheck` and `pyflakes` rules." The tests below also
-//! show it: a stand-in `shellcheck` and `pyflakes` first on PATH, each
-//! leaving a mark when run, are run by plain actionlint and never by the
-//! script. The stand-ins are tripwires of our own; they claim nothing about
-//! the real tools.
+//! is approved for the repo. With no file arguments it lints every workflow
+//! under .github/workflows; `just check` runs it that way. What it relies on
+//! about actionlint itself (the off switch, the empty-dir refusal) is in
+//! tests/claim_actionlint.rs.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -19,35 +13,36 @@ fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// A fresh temp dir for one test.
-fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("nmax-actionlint-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
+/// A fresh temp dir for one test, removed when dropped.
+struct Temp(PathBuf);
 
-fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
-    let path = dir.join(name);
-    std::fs::write(&path, text).unwrap();
-    path
-}
-
-fn script(args: &[&Path], path_prefix: Option<&Path>) -> Output {
-    let mut cmd = Command::new(root().join("scripts/actionlint"));
-    cmd.args(args);
-    if let Some(dir) = path_prefix {
-        cmd.env("PATH", prefixed_path(dir));
+impl Temp {
+    fn new(name: &str) -> Temp {
+        let dir =
+            std::env::temp_dir().join(format!("nmax-actionlint-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Temp(dir)
     }
-    cmd.output().unwrap()
+
+    fn write(&self, name: &str, text: &str) -> PathBuf {
+        let path = self.0.join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    }
 }
 
-fn prefixed_path(dir: &Path) -> String {
-    format!(
-        "{}:{}",
-        dir.display(),
-        std::env::var("PATH").unwrap_or_default()
-    )
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn script<S: AsRef<OsStr>>(args: &[S]) -> Output {
+    Command::new(root().join("scripts/actionlint"))
+        .args(args)
+        .output()
+        .unwrap()
 }
 
 fn text(o: &Output) -> String {
@@ -76,17 +71,17 @@ jobs:
 
 #[test]
 fn a_valid_workflow_passes() {
-    let dir = temp("valid");
-    let file = write(&dir, "valid.yml", VALID);
-    let out = script(&[&file], None);
+    let dir = Temp::new("valid");
+    let file = dir.write("valid.yml", VALID);
+    let out = script(&[&file]);
     assert!(out.status.success(), "{}", text(&out));
 }
 
 #[test]
 fn an_undefined_needs_is_reported_by_actionlint() {
-    let dir = temp("needs");
-    let file = write(&dir, "needs.yml", &VALID.replace("needs: a", "needs: nope"));
-    let out = script(&[&file], None);
+    let dir = Temp::new("needs");
+    let file = dir.write("needs.yml", &VALID.replace("needs: a", "needs: nope"));
+    let out = script(&[&file]);
     assert!(!out.status.success(), "{}", text(&out));
     let said = text(&out);
     assert!(
@@ -96,72 +91,26 @@ fn an_undefined_needs_is_reported_by_actionlint() {
     );
 }
 
-/// A dir holding stand-in `shellcheck` and `pyflakes` that each touch a mark
-/// file in `marks`, and a workflow with a bash step and a python step.
-fn tripwires(name: &str) -> (PathBuf, PathBuf, PathBuf) {
-    let dir = temp(name);
-    let bin = dir.join("bin");
-    let marks = dir.join("marks");
-    std::fs::create_dir_all(&bin).unwrap();
-    std::fs::create_dir_all(&marks).unwrap();
-    for tool in ["shellcheck", "pyflakes"] {
-        let path = write(
-            &bin,
-            tool,
-            &format!(
-                "#!/bin/sh\ntouch '{}'\ncat > /dev/null\nexit 0\n",
-                marks.join(tool).display()
-            ),
-        );
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
-    let workflow = write(
-        &dir,
-        "steps.yml",
-        "\
-on: push
-permissions:
-  contents: read
-jobs:
-  a:
-    runs-on: ubuntu-24.04
-    steps:
-      - run: echo $HOME
-        shell: bash
-      - run: print(1)
-        shell: python
-",
-    );
-    (bin, marks, workflow)
-}
-
-fn marked(marks: &Path) -> Vec<String> {
-    let mut found: Vec<String> = std::fs::read_dir(marks)
+#[test]
+fn with_no_file_arguments_it_lints_every_workflow_in_the_repo() {
+    let mut workflows: Vec<String> = std::fs::read_dir(root().join(".github/workflows"))
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".yml") || n.ends_with(".yaml"))
         .collect();
-    found.sort();
-    found
-}
-
-#[test]
-fn plain_actionlint_runs_shellcheck_and_pyflakes_from_path() {
-    let (bin, marks, workflow) = tripwires("control");
-    let out = Command::new("mise")
-        .args(["exec", "--", "actionlint"])
-        .arg(&workflow)
-        .current_dir(root())
-        .env("PATH", prefixed_path(&bin))
-        .output()
-        .unwrap();
-    assert_eq!(marked(&marks), ["pyflakes", "shellcheck"], "{}", text(&out));
-}
-
-#[test]
-fn the_script_runs_neither_shellcheck_nor_pyflakes() {
-    let (bin, marks, workflow) = tripwires("off");
-    let out = script(&[&workflow], Some(&bin));
-    assert_eq!(marked(&marks), Vec::<String>::new(), "{}", text(&out));
+    workflows.sort();
+    assert!(!workflows.is_empty(), "no workflows to lint");
+    let out = script(&["-verbose"]);
     assert!(out.status.success(), "{}", text(&out));
+    let said = text(&out);
+    assert!(
+        said.contains(&format!("Linting {} files", workflows.len())),
+        "{said}"
+    );
+    for name in &workflows {
+        assert!(
+            said.contains(&format!("Linting .github/workflows/{name}")),
+            "{name} not linted: {said}"
+        );
+    }
 }

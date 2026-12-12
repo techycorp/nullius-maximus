@@ -15,9 +15,9 @@ release:
 test: py-venv
     cargo test --workspace
 
-# The whole gate: format check, clippy (with its feature sets) and tests over
-# every crate in the workspace, deps-check, the workflow lint
-# (scripts/actionlint), version-check, crate-files, the
+# The whole gate: format check, the workflow lint (scripts/actionlint), clippy
+# (with its feature sets) and tests over every crate in the workspace,
+# deps-check, version-check, crate-files, the
 # THIRD-PARTY-NOTICES check (scripts/notices), the Rust assumption ratchet, the
 # macros' negative cases, the Linux targets, then ts-check, py-check,
 # py-integration and rb-check. A tree it already passed on is skipped
@@ -29,6 +29,7 @@ check:
     source "{{justfile_directory()}}/scripts/gate-memo.sh" check
     just py-venv
     cargo fmt --all -- --check
+    scripts/actionlint
     cargo clippy --workspace --all-targets -- -D warnings
     cargo clippy -p nmax --all-targets -- -D warnings
     cargo clippy -p nmax --features source --all-targets -- -D warnings
@@ -41,7 +42,6 @@ check:
     cargo test -p nmax --features source
     cargo test -p nmax --features real --test claims --test git --test async_bodies --test readme_example
     scripts/deps-check
-    scripts/actionlint
     # The first `version = ` line of Cargo.toml is [workspace.package]'s.
     mise exec -- scripts/version-check "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
     just crate-files

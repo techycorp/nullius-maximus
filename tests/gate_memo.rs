@@ -1,5 +1,6 @@
-//! `scripts/gate-memo.sh`: a gate recipe (`check`, `py-gate`, `rb-gate`)
-//! skips when the same recipe already passed on this exact tree. The memo is
+//! `scripts/gate-memo.sh`: `just gate` skips when the same suites already
+//! passed on this exact tree; its key names them (`gate always python`,
+//! `gate always rust node python ruby`). The memo is
 //! `<git common dir>/nmax-gate-green`, so every worktree of the repo shares
 //! it. A dirty tree (`git status --porcelain` not empty) never skips and never
 //! records; a run records only when it passed and the tree is still clean and
@@ -53,7 +54,7 @@ fn gate(d: &Path, repo: &Path, recipe: &str, body: &str, force: bool) -> Output 
     std::fs::write(
         &script,
         format!(
-            "set -euo pipefail\nsource '{}' {recipe}\n{body}\necho {recipe} >>runs\ngate_memo_record\n",
+            "set -euo pipefail\nsource '{}' '{recipe}'\n{body}\necho {recipe} >>runs\ngate_memo_record\n",
             root().join("scripts/gate-memo.sh").display()
         ),
     )
@@ -199,28 +200,33 @@ fn a_tree_dirtied_or_moved_during_the_run_is_not_recorded() {
 }
 
 #[test]
-fn a_green_py_gate_does_not_skip_check() {
+fn a_green_suite_set_does_not_skip_a_larger_one() {
     let d = fixture("per-recipe");
     let repo = d.join("repo");
-    assert_ran(&gate(&d, &repo, "py-gate", "", false), &repo, 1);
-    assert_ran(&gate(&d, &repo, "check", "", false), &repo, 2);
-    assert_skipped(&gate(&d, &repo, "py-gate", "", false), &repo, "py-gate", 2);
+    let py = "gate always python";
+    assert_ran(&gate(&d, &repo, py, "", false), &repo, 1);
+    assert_ran(
+        &gate(&d, &repo, "gate always python ruby", "", false),
+        &repo,
+        2,
+    );
+    assert_skipped(&gate(&d, &repo, py, "", false), &repo, py, 2);
 }
 
 #[test]
 fn another_worktree_of_the_same_tree_skips() {
     let d = fixture("worktrees");
     let repo = d.join("repo");
-    assert_ran(&gate(&d, &repo, "rb-gate", "", false), &repo, 1);
+    assert_ran(&gate(&d, &repo, "gate always ruby", "", false), &repo, 1);
     let other = d.join("other");
     git(
         &repo,
         &["worktree", "add", "-q", "--detach", other.to_str().unwrap()],
     );
     assert_skipped(
-        &gate(&d, &other, "rb-gate", "", false),
+        &gate(&d, &other, "gate always ruby", "", false),
         &other,
-        "rb-gate",
+        "gate always ruby",
         0,
     );
 }

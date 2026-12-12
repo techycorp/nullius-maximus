@@ -1,0 +1,298 @@
+//! `scripts/gate-scope`: the changed paths in, the gate's suites out (`rust`,
+//! `node`, `python`, `ruby`, in that order, space-separated on one line; an
+//! empty line for none). Docs only means no suite; a binding's own files mean
+//! its suite; a shared input or any path the mapping doesn't know means every
+//! suite. With `--paths` it maps the paths given; with `--base <rev>` it maps
+//! what changed from the merge base of `<rev>` and HEAD to the working tree,
+//! untracked files included, renames as both paths. AGENTS.md, "CI and the
+//! gate's suites", is the rule this checks.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+const ALL: &str = "rust node python ruby";
+
+fn root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn run(dir: &Path, args: &[&str]) -> Output {
+    common::output_within(
+        Command::new(root().join("scripts/gate-scope"))
+            .args(args)
+            .current_dir(dir)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("GIT_INDEX_FILE")
+            .env_remove("GIT_COMMON_DIR"),
+    )
+}
+
+/// The suites `paths` map to.
+fn scope(paths: &[&str]) -> String {
+    let mut args = vec!["--paths"];
+    args.extend_from_slice(paths);
+    let o = run(root(), &args);
+    assert!(o.status.success(), "gate-scope {paths:?}: {o:?}");
+    let out = String::from_utf8(o.stdout).unwrap();
+    assert!(out.ends_with('\n'), "no line: {out:?}");
+    out.trim_end_matches('\n').to_owned()
+}
+
+#[test]
+fn docs_only_gives_no_suite() {
+    for paths in [
+        &["docs/product.md"][..],
+        &["docs/decisions/0002-x.md", "docs/glossary.md"],
+        &["AGENTS.md"],
+        &["docs/building.md", "AGENTS.md", "docs/open-questions.md"],
+    ] {
+        assert_eq!(scope(paths), "", "{paths:?}");
+    }
+}
+
+#[test]
+fn no_change_gives_no_suite() {
+    assert_eq!(scope(&[]), "");
+}
+
+#[test]
+fn each_binding_gives_only_its_suite() {
+    for (path, suite) in [
+        ("bindings/node/ts/src/index.ts", "node"),
+        ("bindings/node/package.json", "node"),
+        ("bindings/node/src/lib.rs", "node"),
+        ("bindings/python/src/nmax/_api.py", "python"),
+        ("bindings/python/uv.lock", "python"),
+        ("bindings/ruby/lib/nmax/runner.rb", "ruby"),
+        ("bindings/ruby/Gemfile.lock", "ruby"),
+        ("bindings/ruby/ext/nmax/src/lib.rs", "ruby"),
+    ] {
+        assert_eq!(scope(&[path]), suite, "{path}");
+        assert_eq!(
+            scope(&[path, "docs/ruby.md", "AGENTS.md"]),
+            suite,
+            "{path} with docs"
+        );
+    }
+}
+
+#[test]
+fn the_root_crates_own_files_give_the_rust_suite() {
+    for path in [
+        "src/main.rs",
+        "tests/cli.rs",
+        "nmax-assumptions",
+        "package-files.txt",
+    ] {
+        assert_eq!(scope(&[path]), "rust", "{path}");
+    }
+}
+
+#[test]
+fn each_shared_input_gives_every_suite() {
+    for path in [
+        "crates/nmax-core/src/lib.rs",
+        "crates/nmax/README.md",
+        "Cargo.toml",
+        "Cargo.lock",
+        "justfile",
+        "scripts/gate-scope",
+        "scripts/README.md",
+        ".github/workflows/ci.yml",
+        "mise.toml",
+        "release/expected.txt",
+        "rust-toolchain.toml",
+        // Read by the gate: the four README example tests, the root crate's
+        // package; version-check.
+        "README.md",
+        "CHANGELOG.md",
+        // A binding's dependency graph, which the notices check reads.
+        "bindings/node/Cargo.toml",
+        "bindings/ruby/Cargo.toml",
+        "bindings/ruby/Cargo.lock",
+        "bindings/ruby/ext/nmax/Cargo.toml",
+        "bindings/python/THIRD-PARTY-NOTICES",
+        "bindings/node/npm/linux-x64-gnu/THIRD-PARTY-NOTICES",
+    ] {
+        assert_eq!(scope(&[path]), ALL, "{path}");
+        assert_eq!(scope(&["docs/product.md", path]), ALL, "{path} with docs");
+    }
+}
+
+#[test]
+fn an_unknown_path_gives_every_suite() {
+    for path in [
+        "spec/lean/Nmax/Model.lean",
+        "LICENSE",
+        ".gitignore",
+        "about.toml",
+        "new-dir/file.txt",
+        "notes.txt",
+    ] {
+        assert_eq!(scope(&[path]), ALL, "{path}");
+    }
+}
+
+#[test]
+fn mixed_changes_give_the_union_in_order() {
+    assert_eq!(
+        scope(&[
+            "bindings/ruby/lib/nmax.rb",
+            "docs/ruby.md",
+            "bindings/python/src/nmax/_api.py"
+        ]),
+        "python ruby"
+    );
+    assert_eq!(
+        scope(&[
+            "bindings/ruby/lib/nmax.rb",
+            "src/main.rs",
+            "bindings/node/package.json"
+        ]),
+        "rust node ruby"
+    );
+    assert_eq!(
+        scope(&["bindings/ruby/lib/nmax.rb", "crates/nmax/src/lib.rs"]),
+        ALL
+    );
+}
+
+#[test]
+fn markdown_inside_a_code_dir_is_that_dirs_code() {
+    assert_eq!(scope(&["bindings/ruby/README.md"]), "ruby");
+    assert_eq!(scope(&["bindings/node/docs/notes.md"]), "node");
+    assert_eq!(scope(&["bindings/python/README.md"]), "python");
+    assert_eq!(scope(&["tests/README.md"]), "rust");
+    assert_eq!(scope(&["crates/nmax-core/README.md"]), ALL);
+    assert_eq!(scope(&["spec/lean/README.md"]), ALL);
+}
+
+#[test]
+fn an_unknown_option_is_refused() {
+    let o = run(root(), &["--bogus"]);
+    assert_eq!(o.status.code(), Some(2), "{o:?}");
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let o = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@example.invalid")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@example.invalid")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_COMMON_DIR")
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "git {args:?}: {o:?}");
+    String::from_utf8(o.stdout).unwrap().trim().to_owned()
+}
+
+fn write(repo: &Path, path: &str, text: &str) {
+    let p = repo.join(path);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, text).unwrap();
+}
+
+/// A throwaway repo: `base` holds one file per area; `topic` is cut from it.
+fn repo(test: &str) -> PathBuf {
+    let d = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("gate-scope-{test}"));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    git(&d, &["init", "-q", "-b", "base"]);
+    for path in [
+        "docs/a.md",
+        "bindings/ruby/lib/a.rb",
+        "bindings/python/src/a.py",
+        "bindings/node/ts/a.ts",
+        "crates/core/src/lib.rs",
+    ] {
+        // Distinct content, so git's rename detection pairs only a moved file.
+        write(&d, path, &format!("{path}\nline 2\nline 3\n"));
+    }
+    git(&d, &["add", "."]);
+    git(&d, &["commit", "-q", "-m", "test: base"]);
+    git(&d, &["switch", "-q", "-c", "topic"]);
+    d
+}
+
+fn scope_of(repo: &Path) -> String {
+    let o = run(repo, &["--base", "base"]);
+    assert!(o.status.success(), "gate-scope --base base: {o:?}");
+    String::from_utf8(o.stdout)
+        .unwrap()
+        .trim_end_matches('\n')
+        .to_owned()
+}
+
+#[test]
+fn a_clean_branch_with_no_change_gives_no_suite() {
+    let r = repo("none");
+    assert_eq!(scope_of(&r), "");
+}
+
+#[test]
+fn committed_changes_count() {
+    let r = repo("committed");
+    write(&r, "bindings/ruby/lib/a.rb", "changed\n");
+    git(&r, &["commit", "-qam", "test: ruby"]);
+    assert_eq!(scope_of(&r), "ruby");
+}
+
+#[test]
+fn a_rename_counts_both_paths() {
+    let r = repo("rename");
+    git(&r, &["mv", "bindings/ruby/lib/a.rb", "docs/a.rb.md"]);
+    git(&r, &["commit", "-qm", "test: rename"]);
+    let detected = git(&r, &["diff", "--name-status", "-M", "base", "HEAD"]);
+    assert!(detected.starts_with('R'), "git saw no rename: {detected}");
+    assert_eq!(scope_of(&r), "ruby");
+}
+
+#[test]
+fn a_deletion_counts() {
+    let r = repo("delete");
+    git(&r, &["rm", "-q", "bindings/python/src/a.py"]);
+    git(&r, &["commit", "-qm", "test: delete"]);
+    assert_eq!(scope_of(&r), "python");
+}
+
+#[test]
+fn uncommitted_and_untracked_changes_count() {
+    let r = repo("dirty");
+    write(&r, "bindings/node/ts/a.ts", "unstaged\n");
+    assert_eq!(scope_of(&r), "node");
+    git(&r, &["checkout", "--", "."]);
+    write(&r, "bindings/ruby/lib/new.rb", "untracked\n");
+    assert_eq!(scope_of(&r), "ruby");
+    write(&r, "bindings/python/src/a.py", "staged\n");
+    git(&r, &["add", "bindings/python/src/a.py"]);
+    assert_eq!(scope_of(&r), "python ruby");
+}
+
+#[test]
+fn changes_on_the_base_after_the_merge_base_do_not_count() {
+    let r = repo("moved");
+    write(&r, "docs/a.md", "topic's doc\n");
+    git(&r, &["commit", "-qam", "test: docs"]);
+    git(&r, &["switch", "-q", "base"]);
+    write(&r, "crates/core/src/lib.rs", "base moved\n");
+    git(&r, &["commit", "-qam", "test: core"]);
+    git(&r, &["switch", "-q", "topic"]);
+    assert_eq!(scope_of(&r), "");
+}
+
+#[test]
+fn a_missing_base_fails_and_says_so() {
+    let r = repo("no-base");
+    let o = run(&r, &["--base", "origin/nowhere"]);
+    assert_eq!(o.status.code(), Some(1), "{o:?}");
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("origin/nowhere"), "{err}");
+}

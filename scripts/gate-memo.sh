@@ -1,9 +1,10 @@
 # shellcheck shell=bash
-# The gate memo: `check`, `py-gate` and `rb-gate` skip a tree they already
-# passed on. A recipe runs, first,
-#   source scripts/gate-memo.sh <recipe>
-# and, as its last line, `gate_memo_record`. The memo is
-# <git common dir>/nmax-gate-green, one "<recipe> <tree hash>" line per pass,
+# The gate memo: `just gate` skips a set of suites already passed on a tree.
+# A recipe runs, first,
+#   source scripts/gate-memo.sh <key>
+# (the gate's key names its suites: "gate always ruby") and, as its last
+# line, `gate_memo_record`. The memo is
+# <git common dir>/nmax-gate-green, one "<key> <tree hash>" line per pass,
 # shared by every worktree of the repo. It keys on the tracked content only
 # (HEAD's tree on a clean worktree): ignored inputs (node_modules, .venv, the
 # machine's toolchains) aren't in the key. A dirty tree (`git status

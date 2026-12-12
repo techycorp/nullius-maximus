@@ -15,21 +15,116 @@ release:
 test: py-venv
     cargo test --workspace
 
-# The whole gate: format check, the workflow lint (scripts/actionlint), clippy
-# (with its feature sets) and tests over every crate in the workspace,
-# deps-check, version-check, crate-files, the
-# THIRD-PARTY-NOTICES check (scripts/notices), the Rust assumption ratchet, the
-# macros' negative cases, the Linux targets, then ts-check, py-check,
-# py-integration and rb-check. A tree it already passed on is skipped
-# (scripts/gate-memo.sh; NMAX_GATE_FORCE=1 runs it anyway).
-[doc("run every check (the gate)")]
+# The gate for this change: the suites scripts/gate-scope says it needs,
+# judged from the merge base with origin/master to the working tree
+# (untracked files included); docs only runs just the always-run checks.
+# AGENTS.md, "CI and the gate's suites". NMAX_GATE_SCOPE replaces
+# scripts/gate-scope (tests/gate_suites.rs).
+[doc("run the gate for the suites this change needs")]
 check:
     #!/usr/bin/env bash
     set -euo pipefail
-    source "{{justfile_directory()}}/scripts/gate-memo.sh" check
-    just py-venv
+    suites=$("${NMAX_GATE_SCOPE:-{{justfile_directory()}}/scripts/gate-scope}")
+    just gate $suites
+
+# The whole gate: every suite.
+[doc("run the whole gate")]
+check-all:
+    just gate rust node python ruby
+
+# The always-run checks, then each suite named (rust, node, python, ruby), in
+# the whole gate's order. Without the rust suite, the root crate's tests and
+# the node and python crates' clippy and tests run on their own; with it, its
+# workspace-wide clippy and tests cover them. A suite set already passed on
+# this tree is skipped (scripts/gate-memo.sh, keyed by the suites;
+# NMAX_GATE_FORCE=1 runs it anyway). NMAX_GATE_DRY_RUN=1 prints the plan and
+# runs nothing.
+[doc("run the always-run checks and the named suites")]
+gate *suites:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    rust= node= python= ruby=
+    for s in {{suites}}; do
+        case $s in
+        rust | node | python | ruby) printf -v "$s" 1 ;;
+        *)
+            echo "gate: unknown suite $s (rust, node, python, ruby)" >&2
+            exit 2
+            ;;
+        esac
+    done
+    names=
+    plan=(gate-always)
+    if [[ -n $rust ]]; then
+        names="$names rust"
+        plan+=(gate-rust)
+    else
+        plan+=(gate-repo-tests)
+        [[ -z $node ]] || plan+=(gate-node-rust)
+        [[ -z $python ]] || plan+=(gate-python-rust)
+    fi
+    [[ -z $node ]] || { names="$names node"; plan+=(ts-check); }
+    [[ -z $python ]] || { names="$names python"; plan+=(py-check py-integration); }
+    [[ -z $ruby ]] || { names="$names ruby"; plan+=(rb-check); }
+    names=${names# }
+    echo "gate: suites: ${names:-none}" >&2
+    if [[ ${NMAX_GATE_DRY_RUN:-} == 1 ]]; then
+        printf 'gate: just %s\n' "${plan[@]}" >&2
+        exit 0
+    fi
+    source "{{justfile_directory()}}/scripts/gate-memo.sh" "gate always${names:+ $names}"
+    for r in "${plan[@]}"; do
+        echo "gate: just $r" >&2
+        just "$r"
+    done
+    gate_memo_record
+
+# Run by every gate: the format check (the root workspace's crates, the node
+# and python bindings' included), the workflow lint (scripts/actionlint) and
+# every stated version agreeing (scripts/version-check).
+[doc("run the always-run checks")]
+gate-always:
+    #!/usr/bin/env bash
+    set -euo pipefail
     cargo fmt --all -- --check
     scripts/actionlint
+    # The first `version = ` line of Cargo.toml is [workspace.package]'s.
+    mise exec -- scripts/version-check "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
+
+# The root crate's tests (tests/*.rs: the scripts', the repo-wide metadata's
+# and the gate's own), for a gate without the rust suite.
+[doc("run the root crate's tests")]
+gate-repo-tests:
+    cargo test -p nullius-maximus
+
+# The node binding's crate (nmax-node), for a gate without the rust suite.
+[doc("run clippy and the tests of the node binding's crate")]
+gate-node-rust:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo clippy -p nmax-node --all-targets -- -D warnings
+    cargo clippy -p nmax-node --features local-network --all-targets -- -D warnings
+    cargo test -p nmax-node
+
+# The python binding's crate (nmax-py), for a gate without the rust suite.
+[doc("run clippy and the tests of the python binding's crate")]
+gate-python-rust:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just py-venv
+    cargo clippy -p nmax-py --all-targets -- -D warnings
+    cargo clippy -p nmax-py --features local-network --all-targets -- -D warnings
+    cargo test -p nmax-py
+
+# The rust suite: clippy (with its feature sets) and tests over every crate
+# in the workspace, deps-check, crate-files, the THIRD-PARTY-NOTICES check
+# (scripts/notices), the Rust assumption ratchet, the macros' negative cases
+# and the Linux targets.
+[doc("run the rust suite")]
+gate-rust:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just py-venv
     cargo clippy --workspace --all-targets -- -D warnings
     cargo clippy -p nmax --all-targets -- -D warnings
     cargo clippy -p nmax --features source --all-targets -- -D warnings
@@ -42,8 +137,6 @@ check:
     cargo test -p nmax --features source
     cargo test -p nmax --features real --test claims --test git --test async_bodies --test readme_example
     scripts/deps-check
-    # The first `version = ` line of Cargo.toml is [workspace.package]'s.
-    mise exec -- scripts/version-check "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
     just crate-files
     # notices-check reads every target's crates offline; a cold cache holds the host's only.
     cargo fetch --locked
@@ -52,11 +145,6 @@ check:
     cargo run -q --bin nmax -- ratchet --features nmax/source,nmax/real
     just negative
     just linux-targets
-    just ts-check
-    just py-check
-    just py-integration
-    just rb-check
-    gate_memo_record
 
 # The TypeScript side: install from the lockfile, the release addon, types,
 # the committed bindings/node/ts/dist and binding.d.ts fresh, the vitest suite
@@ -174,34 +262,6 @@ py-check:
     mise exec -- uv run --no-sync python scripts/py-red-check.py
     mise exec -- uv run --no-sync nmax-ratchet --file nmax-assumptions
 
-# For a change that touches only bindings/python and docs: the workspace-wide
-# Rust steps `check` runs that cover nmax-py, then py-check and
-# py-integration. Memoized as `check` is.
-[doc("run the checks for a Python-only change")]
-py-gate:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    source "{{justfile_directory()}}/scripts/gate-memo.sh" py-gate
-    just py-venv
-    cargo fmt --all -- --check
-    cargo clippy -p nmax-py --all-targets -- -D warnings
-    cargo clippy -p nmax-py --features local-network --all-targets -- -D warnings
-    cargo test -p nmax-py
-    just py-check
-    just py-integration
-    gate_memo_record
-
-# For a change that touches only bindings/ruby/ and docs: bindings/ruby/ is
-# its own Cargo workspace, so rb-check already runs its fmt and clippy.
-# Memoized as `check` is.
-[doc("run the checks for a Ruby-only change")]
-rb-gate:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    source "{{justfile_directory()}}/scripts/gate-memo.sh" rb-gate
-    just rb-check
-    gate_memo_record
-
 # The Python side's whole fast suite, the `child` modules (child pytests,
 # Pythons and builds) included, with branch coverage: the one run that sees
 # every test, so pyproject's `fail_under` gates on all of them. It rebuilds
@@ -262,8 +322,8 @@ ts-build:
 # nmax-real-guard, which fails unless every listed nmax_real ran. Fails if a
 # test binary would run no real-tier test: each listing uses the run's own
 # arguments and filter, captured, never piped. The TS run builds nothing: it
-# uses the committed bindings/node/ts/dist and the addon `just check` last
-# built.
+# uses the committed bindings/node/ts/dist and the addon the gate's ts-check
+# last built.
 [doc("run nmax's own real-tier claims")]
 real:
     #!/usr/bin/env bash
@@ -332,9 +392,9 @@ notices:
 fmt:
     cargo fmt --all
 
-# Runs the gate first, then copies target/release/nmax to ~/.local/bin.
+# Runs the whole gate first, then copies target/release/nmax to ~/.local/bin.
 [doc("build and install the nmax binary")]
-install: check release
+install: check-all release
     mkdir -p ~/.local/bin
     cp target/release/nmax ~/.local/bin/
     @echo "Installed ~/.local/bin/nmax"

@@ -7,7 +7,8 @@
 //! and an npm .tgz in ustar), Info-ZIP's zip (a deflated .whl) and RubyGems'
 //! own Gem::Package (a .gem holding data.tar.gz). Their native libraries are
 //! Mach-O dylibs from cc (macOS 11.0) and ELF files from
-//! bindings/ruby/spec/support/elf_fixture.rb, each holding the commit. The
+//! bindings/ruby/spec/support/elf_fixture.rb, each holding the commit and a
+//! remapped source path (REMAPPED), as scripts/remap-rustflags leaves them. The
 //! good set passing is the control for every refusal: each refusal test
 //! changes one artifact of it.
 //!
@@ -33,6 +34,9 @@ const AARCH64: u16 = 183;
 const LIBS: &[&str] = &["libc.so.6", "libm.so.6", "libgcc_s.so.1"];
 const GLIBC_2_17: &[&str] = &["GLIBC_2.2.5", "GLIBC_2.17"];
 const GLIBC_2_28: &[&str] = &["GLIBC_2.17", "GLIBC_2.28"];
+// A source path as the native builds remap it; path-check --expect-remapped
+// needs one in each native library.
+const REMAPPED: &str = "/nmax/crates/nmax-core/src/lib.rs";
 const PLATFORM_KEYS: [&str; 3] = ["darwin-arm64", "linux-arm64-gnu", "linux-x64-gnu"];
 // A crate's sources may hold a fixture's home and cargo paths (as
 // crates/nmax-core/src/quote/own.rs does): text members are scanned for the
@@ -146,8 +150,15 @@ fn memo(key: String, make: impl FnOnce() -> Vec<u8>) -> Vec<u8> {
 }
 
 /// An ELF library for `machine` linking `needed`, needing `glibc` from
-/// libc.so.6, followed by `holds` as the commit compiled in.
+/// libc.so.6, followed by `holds` as the commit compiled in and REMAPPED.
 fn elf(machine: u16, needed: &[&str], glibc: &[&str], holds: &str) -> Vec<u8> {
+    let mut bytes = elf_unremapped(machine, needed, glibc, holds);
+    bytes.extend_from_slice(format!("{REMAPPED}\0").as_bytes());
+    bytes
+}
+
+/// `elf` without REMAPPED.
+fn elf_unremapped(machine: u16, needed: &[&str], glibc: &[&str], holds: &str) -> Vec<u8> {
     memo(
         format!("elf {machine} {needed:?} {glibc:?} {holds}"),
         || {
@@ -172,14 +183,18 @@ File.binwrite(ARGV[1], ElfFixture.bytes(needed: ARGV[2].split(","),
     )
 }
 
-/// A Mach-O dylib for macOS `minos` and on, holding `holds` as the commit.
+/// A Mach-O dylib for macOS `minos` and on, holding `holds` as the commit,
+/// and REMAPPED.
 fn macho(minos: &str, holds: &str) -> Vec<u8> {
     memo(format!("macho {minos} {holds}"), || {
         let dir = scratch();
         let src = dir.join("x.c");
         std::fs::write(
             &src,
-            format!("__attribute__((used)) const char nmax_commit[] = \"{holds}\";\n"),
+            format!(
+                "__attribute__((used)) const char nmax_commit[] = \"{holds}\";\n\
+                 __attribute__((used)) const char nmax_source[] = \"{REMAPPED}\";\n"
+            ),
         )
         .unwrap();
         run(Command::new("cc")
@@ -538,12 +553,17 @@ fn manifest_path(dir: &Path) -> PathBuf {
 }
 
 fn check(dir: &Path) -> Output {
+    check_with(dir, &[])
+}
+
+fn check_with(dir: &Path, extra: &[&str]) -> Output {
     Command::new(root().join("scripts/release/artifact-check"))
         .arg(dir)
         .arg(VERSION)
         .arg(COMMIT)
         .args(["--gem-glibc-floor", "2.17", "--manifest"])
         .arg(manifest_path(dir))
+        .args(extra)
         .output()
         .unwrap()
 }
@@ -709,6 +729,60 @@ fn artifact_check_must_name_a_build_path_in_an_npm_tarballs_addon() {
             &format!("{file}/nmax.linux-x64-gnu.node"),
             "/Users/x/leak.rs",
         ],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_an_addon_holding_no_remapped_path() {
+    let dir = artifacts("unremapped");
+    let file = npm_file("linux-x64-gnu");
+    rebuild(&dir, &file, |s| {
+        s.insert(
+            "nmax.linux-x64-gnu.node".into(),
+            elf_unremapped(X86_64, LIBS, GLIBC_2_17, COMMIT),
+        );
+    });
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[
+            &format!("{file}/nmax.linux-x64-gnu.node"),
+            "holds no remapped path",
+        ],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_an_empty_extension() {
+    let dir = artifacts("empty-native");
+    let file = wheel_file("manylinux_2_28_aarch64");
+    rebuild(&dir, &file, |s| {
+        s.insert("nmax/_core.abi3.so".into(), Vec::new());
+    });
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[
+            &format!("{file}/nmax/_core.abi3.so"),
+            "holds no remapped path",
+        ],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_path_under_the_sysroot_it_is_given() {
+    let dir = artifacts("sysroot");
+    let file = gem_file("aarch64-linux");
+    let leak = "/opt/fake-sysroot/lib/rustlib/src/rust/library/core/src/lib.rs";
+    rebuild(&dir, &file, |s| {
+        s.get_mut("lib/nmax/3.2/nmax.so")
+            .unwrap()
+            .extend_from_slice(format!("{leak}\0").as_bytes());
+    });
+    assert_refused(
+        &dir,
+        &check_with(&dir, &["--sysroot", "/opt/fake-sysroot"]),
+        &[&format!("{file}/lib/nmax/3.2/nmax.so"), leak],
     );
 }
 

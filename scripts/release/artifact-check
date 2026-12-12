@@ -2,7 +2,7 @@
 // Usage: scripts/release/artifact-check <dir> <version> <commit>
 //          --gem-glibc-floor <x.y> --manifest <out.json>
 //          [--node-glibc-floor 2.17] [--wheel-glibc-floor 2.28] [--macos-minos 11.0]
-//          [--expected release/expected.txt] [--build-root <dir>]...
+//          [--expected release/expected.txt] [--build-root <dir>] [--sysroot <dir>]
 //
 // Checks the release's built artifacts before anything is published (P2's
 // plan, 2.8). <dir> must hold exactly the files release/expected.txt lists
@@ -18,9 +18,13 @@
 //    pinning each platform package at exactly <version>), a wheel's METADATA,
 //    WHEEL tag (cp310-abi3-<platform>) and the commit compiled into its
 //    extension, a gem's gemspec (version, platform) and build.json;
-//  - holds no build-machine path (scripts/path-check: native libraries, the
-//    .node, .so and .bundle members, get its full scan; every other member is
-//    scanned for the build roots only, as sources hold path-like fixtures);
+//  - holds no build-machine path (scripts/path-check, with --build-root as
+//    its root, the repo by default): native libraries, the .node, .so and
+//    .bundle members, get its full scan with --expect-remapped (each must
+//    hold a remapped path, so an empty or truncated library can't pass) and
+//    --sysroot when given (else path-check asks rustc); every other member is
+//    scanned for the root only (--root-only), as sources hold path-like
+//    fixtures;
 //  - has native libraries that pass bindings/ruby/scripts/native_check.rb:
 //    ELF for the platform's machine, linking only system libraries, needing
 //    glibc at most the floor (npm addons --node-glibc-floor, wheels
@@ -53,7 +57,7 @@ import {
 
 const USAGE =
   "artifact-check: usage: artifact-check <dir> <version> <commit> --gem-glibc-floor <x.y> --manifest <out.json> " +
-  "[--node-glibc-floor <x.y>] [--wheel-glibc-floor <x.y>] [--macos-minos <x.y>] [--expected <file>] [--build-root <dir>]...";
+  "[--node-glibc-floor <x.y>] [--wheel-glibc-floor <x.y>] [--macos-minos <x.y>] [--expected <file>] [--build-root <dir>] [--sysroot <dir>]";
 
 type Options = {
   readonly dir: string;
@@ -62,8 +66,11 @@ type Options = {
   readonly manifest: string;
   readonly expected: string;
   readonly floors: Floors;
-  readonly roots: readonly string[];
+  readonly scan: Scan;
 };
+
+/** scripts/path-check's root, and the sysroot when given. */
+type Scan = { readonly root: string; readonly sysroot: string | undefined };
 
 const usage = (why: string): never => {
   console.error(`artifact-check: ${why}`);
@@ -72,7 +79,16 @@ const usage = (why: string): never => {
 };
 
 const FLOOR = /^\d+\.\d+$/;
-const SINGLE = ["--gem-glibc-floor", "--manifest", "--node-glibc-floor", "--wheel-glibc-floor", "--macos-minos", "--expected"];
+const OPTIONS = [
+  "--gem-glibc-floor",
+  "--manifest",
+  "--node-glibc-floor",
+  "--wheel-glibc-floor",
+  "--macos-minos",
+  "--expected",
+  "--build-root",
+  "--sysroot",
+];
 
 const parse = (args: readonly string[]): Options => {
   const positional = args.filter((a, i) => !a.startsWith("--") && !(args[i - 1] ?? "").startsWith("--"));
@@ -80,7 +96,7 @@ const parse = (args: readonly string[]): Options => {
     const at = args.indexOf(name);
     return at === -1 ? undefined : (args[at + 1] ?? usage(`${name} needs a value`));
   };
-  const unknown = args.find((a) => a.startsWith("--") && !SINGLE.includes(a) && a !== "--build-root");
+  const unknown = args.find((a) => a.startsWith("--") && !OPTIONS.includes(a));
   if (unknown) usage(`unknown option ${unknown}`);
   const [dir, version, commit, ...rest] = positional;
   if (!dir || !version || !commit || rest.length > 0) usage("needs <dir> <version> <commit>");
@@ -93,7 +109,6 @@ const parse = (args: readonly string[]): Options => {
   };
   const bad = Object.entries(floors).find(([, v]) => !FLOOR.test(v));
   if (bad) usage(`${bad[1]} is not a version like 2.17`);
-  const roots = args.flatMap((a, i) => (a === "--build-root" ? [resolve(args[i + 1] ?? usage("--build-root needs a value"))] : []));
   return {
     dir: resolve(dir as string),
     version: version as string,
@@ -101,7 +116,7 @@ const parse = (args: readonly string[]): Options => {
     manifest: resolve(flag("--manifest") ?? usage("--manifest is required")),
     expected: resolve(flag("--expected") ?? join(ROOT, "release/expected.txt")),
     floors,
-    roots: roots.length > 0 ? roots : [ROOT],
+    scan: { root: resolve(flag("--build-root") ?? ROOT), sysroot: flag("--sysroot") },
   };
 };
 
@@ -166,17 +181,16 @@ const complaints = (tool: string, result: Run, scratch: string): readonly string
 
 const NATIVE_LIBRARY = /\.(node|so|bundle)$/;
 
-// The one call to scripts/path-check: native libraries get its full scan,
-// every other member the build roots only.
-const pathProblems = (paths: readonly string[], roots: readonly string[], scratch: string): readonly string[] => {
+// The calls to scripts/path-check: native libraries get its full scan and
+// must each hold a remapped path; every other member is scanned for the root.
+const pathProblems = (paths: readonly string[], scan: Scan, scratch: string): readonly string[] => {
   const check = join(ROOT, "scripts/path-check");
-  const rootArgs = roots.flatMap((r) => ["--root", r]);
+  const sysroot = scan.sysroot === undefined ? [] : ["--sysroot", scan.sysroot];
   const natives = paths.filter((p) => NATIVE_LIBRARY.test(p));
   const texts = paths.filter((p) => !NATIVE_LIBRARY.test(p));
-  return [
-    ...(natives.length > 0 ? complaints("path-check", run([check, ...rootArgs, ...natives]), scratch) : []),
-    ...(texts.length > 0 ? complaints("path-check", run([check, "--root-only", ...rootArgs, ...texts]), scratch) : []),
-  ];
+  const pathCheck = (mode: readonly string[], files: readonly string[]): readonly string[] =>
+    files.length > 0 ? complaints("path-check", run([check, "--root", scan.root, ...mode, ...files]), scratch) : [];
+  return [...pathCheck([...sysroot, "--expect-remapped"], natives), ...pathCheck(["--root-only"], texts)];
 };
 
 const nativeProblems = (checked: readonly Checked[], scratch: string): readonly string[] => {
@@ -185,10 +199,10 @@ const nativeProblems = (checked: readonly Checked[], scratch: string): readonly 
   return complaints("native-check", run(["ruby", join(ROOT, "bindings/ruby/scripts/native_check.rb"), ...specs]), scratch);
 };
 
-const toolProblems = (checked: readonly Checked[], roots: readonly string[]): readonly string[] => {
+const toolProblems = (checked: readonly Checked[], scan: Scan): readonly string[] => {
   const scratch = mkdtempSync(join(tmpdir(), "artifact-check-"));
   try {
-    return [...pathProblems(writeMembers(scratch, checked), roots, scratch), ...nativeProblems(checked, scratch)];
+    return [...pathProblems(writeMembers(scratch, checked), scan, scratch), ...nativeProblems(checked, scratch)];
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -230,7 +244,7 @@ const main = (options: Options): number => {
     ...setProblems(expected.value, files),
     ...results.flatMap((r) => (r.ok ? [] : [r.error])),
     ...checked.flatMap((c) => c.problems),
-    ...toolProblems(checked, options.roots),
+    ...toolProblems(checked, options.scan),
   ];
   if (problems.length > 0) return report(problems);
   writeFileSync(options.manifest, manifestOf(options, checked));

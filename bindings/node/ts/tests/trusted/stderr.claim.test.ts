@@ -4,7 +4,9 @@
 //           arrangement `nmax-real-guard` runs); its `minimal` reporter,
 //           the one vitest picks by default when it detects an AI agent
 //           (std-env's `isAgent`, e.g. `CLAUDECODE` set), doesn't.
-// Scope:    vitest 5.1.0, Node 26.13.0, darwin-arm64, no `silent` option; a
+// Scope:    vitest 5.1.0, Node 26.13.0, darwin-arm64 (macOS 15), and
+//           linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39) on a green
+//           CI run, reds seen on darwin-arm64 (Q110 a), no `silent` option; a
 //           child vitest run on a plain JS fixture with the reporters named
 //           on the command line, its output piped (that a TTY shows the
 //           same is an assumption). The custom reporter is nmax's own guard

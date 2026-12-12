@@ -2,8 +2,10 @@
 #           `BindingError` is made by pyo3's `create_exception!` on `PyException`, raises in
 #           Python an exception of class `nmax._core.BindingError`, a subclass of `Exception`
 #           and not of `AssertionError`, whose `str` and only argument are exactly m.
-# Scope:    real use: the gate's build, CPython 3.13.11, pyo3 0.28.2, darwin-arm64; the
-#           binding's run-table refusal (`verdict_table` given a row twice).
+# Scope:    real use: the gate's build, CPython 3.13.11, pyo3 0.28.2, darwin-arm64 (macOS 15),
+#           and linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39) on a green CI run, reds seen
+#           on darwin-arm64 (Q110 a); the binding's run-table refusal (`verdict_table` given a
+#           row twice).
 # Relied on by: every binding call that refuses its input (bindings/python/src/lib.rs's
 #           `refused`): the Python side sees a raised exception, never a value it might take
 #           for a result; and, since it isn't an `AssertionError`, a refusal raised inside a

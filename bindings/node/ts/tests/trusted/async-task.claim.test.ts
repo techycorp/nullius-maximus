@@ -1,7 +1,9 @@
 // Claim:    a `#[napi]` function returning an napi-rs `AsyncTask` returns, in
 //           JS, a Promise that resolves with the value the task's `resolve`
 //           returns, under Node and under Bun.
-// Scope:    Node 26.13.0 and Bun 1.4.4 (`bun --bun vitest`), darwin-arm64,
+// Scope:    Node 26.13.0 and Bun 1.4.4 (`bun --bun vitest`), darwin-arm64
+//           (macOS 15), and linux-x64 and linux-arm64 (ubuntu-24.04, glibc
+//           2.39) on a green CI run, reds seen on darwin-arm64 (Q110 a),
 //           vitest 5.1.0's `forks` pool, napi 3.17.0 / napi-derive 3.8.0;
 //           the test addon's `sourceRealLocal` (support/test-addon.ts), the
 //           shipped `sourceReal`'s task with the local network, against a

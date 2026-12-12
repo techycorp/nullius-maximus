@@ -4,12 +4,13 @@
 //           the test's name; the `default` reporter doesn't show the note,
 //           but shows what the test wrote.
 // Scope:    vitest 5.1.0, Node 26.13.0, and Bun 1.4.4 in the Bun suite (its
-//           child vitest on Bun), darwin-arm64, no `silent` option; a
-//           child vitest run on a plain JS fixture with the reporter named
-//           on the command line (the `minimal` reporter, vitest's pick under
-//           an AI agent, shows neither: seen 2026-12-08, not asserted). The
-//           markers are joined at run time, so the fixture's source never
-//           holds them.
+//           child vitest on Bun), darwin-arm64 (macOS 15), and linux-x64 and
+//           linux-arm64 (ubuntu-24.04, glibc 2.39) on a green CI run, reds
+//           seen on darwin-arm64 (Q110 a), no `silent` option; a child vitest
+//           run on a plain JS fixture with the reporter named on the command
+//           line (the `minimal` reporter, vitest's pick under an AI agent,
+//           shows neither: seen 2026-12-08, not asserted). The markers are
+//           joined at run time, so the fixture's source never holds them.
 // Relied on by: the generated `nmax_assumption` test (ts/src/index.ts): it
 //           calls `ctx.skip(report)` so it shows skipped (Q61 a), and,
 //           since the default reporter hides the note, writes the report

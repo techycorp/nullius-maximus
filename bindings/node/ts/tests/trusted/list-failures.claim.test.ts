@@ -2,7 +2,9 @@
 //           error on stderr, when a test file's collection throws; and exits
 //           1 with nothing on stdout or stderr when a project sets
 //           `allowOnly: false` and a file holds a `.only`.
-// Scope:    vitest 5.1.0, Node 26.13.0, darwin-arm64; plain JS fixtures
+// Scope:    vitest 5.1.0, Node 26.13.0, darwin-arm64 (macOS 15), and
+//           linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39) on a green
+//           CI run, reds seen on darwin-arm64 (Q110 a); plain JS fixtures
 //           under the system temp dir; `<path>` in a fresh temp directory.
 //           Whether the listing file is written in these cases isn't
 //           claimed: the bins don't read it after a non-zero exit.

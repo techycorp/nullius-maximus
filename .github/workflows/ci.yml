@@ -68,6 +68,7 @@ jobs:
             . -> target
             bindings/ruby -> target
 
+      # The runner image's versions, for the claims' scopes.
       - name: Runner
         run: |
           uname -a
@@ -75,13 +76,6 @@ jobs:
           cc --version | head -1
           if command -v ldd >/dev/null; then ldd --version | head -1; fi
           rustup --version
-          d=$(dirname "$(command -v rustup)")
-          ls -li "$d/rustup" "$d/rustc" "$d/cargo"
-          readlink -f "$d/rustup" "$d/rustc" || true
-          echo "$PATH" | tr ':' '\n' | head -8
-          mise settings ls 2>/dev/null | grep -i ruby || true
-          (cd bindings/ruby && ruby -e 'puts RUBY_VERSION, RbConfig::CONFIG["prefix"], Gem.path; p Gem::Specification.find_all_by_name("minitest").map(&:full_name)')
-          ls "$(cd bindings/ruby && ruby -e 'print Gem.default_dir')/gems" | head -40
 
       - name: Gate
         run: just check

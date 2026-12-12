@@ -5,9 +5,11 @@
 //           is "Error".
 // Scope:    vitest 5.1.0 (its `expect`, chai 6.3.0 underneath), Node 26.13.0,
 //           and Bun 1.4.4 (its own `node:assert`) in the Bun suite,
-//           darwin-arm64, `forks`; the snapshot and `expect.extend` cases in
-//           a child vitest run on a plain JS fixture (a caught snapshot
-//           mismatch still counts as a failed snapshot in its run).
+//           darwin-arm64 (macOS 15), and linux-x64 and linux-arm64
+//           (ubuntu-24.04, glibc 2.39) on a green CI run, reds seen on
+//           darwin-arm64 (Q110 a), `forks`; the snapshot and `expect.extend`
+//           cases in a child vitest run on a plain JS fixture (a caught
+//           snapshot mismatch still counts as a failed snapshot in its run).
 // Relied on by: the runner's classification under Q79 b
 //           (ts/src/thrown.ts `isAssertionError`): a throw inside
 //           `t.clause` or `t.asserting` is an assertion failure exactly when

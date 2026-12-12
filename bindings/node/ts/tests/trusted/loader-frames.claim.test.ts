@@ -40,18 +40,22 @@
 //           default `forks` pool), with the module runner and without it
 //           (`experimental.viteModuleRunner: false`), each also with
 //           `isolate: false` in one worker; Node 26.13.0, and Bun 1.4.4 in
-//           the Bun suite; darwin-arm64 (a case-insensitive file system);
-//           one fixture project per config under the system temp dir, each
-//           shape in its own directory, only the `a.test.*` files collected.
-//           The sites are captured in the other file by the fixture itself
-//           (`Error.prepareStackTrace`, `Error.stackTraceLimit` Infinity, as
-//           ts/src/site.ts's `stackFrames` does), so the declaring frames
-//           start at that capture, not under nmax's own frames; the
-//           functions keep their frame (`const c = …; return [c];`). The
-//           loader file names are vitest's and Node's internals at these
-//           versions. Other shapes are not covered: the Q86 reviews found
-//           `queueMicrotask(f)` and `Promise.resolve().then(f)` from the
-//           collected file (registration.test.ts asserts what nmax does).
+//           the Bun suite; darwin-arm64 (macOS 15), and linux-x64 and
+//           linux-arm64 (ubuntu-24.04, glibc 2.39) on a green CI run, reds
+//           seen on darwin-arm64 (Q110 a); the caseVariant shape on
+//           darwin-arm64 only (needs a case-insensitive file system:
+//           ts/tests/support/one-os.ts); one fixture project per config under
+//           the system temp dir, each shape in its own directory, only the
+//           `a.test.*` files collected. The sites are captured in the other
+//           file by the fixture itself (`Error.prepareStackTrace`,
+//           `Error.stackTraceLimit` Infinity, as ts/src/site.ts's
+//           `stackFrames` does), so the declaring frames start at that
+//           capture, not under nmax's own frames; the functions keep their
+//           frame (`const c = …; return [c];`). The loader file names are
+//           vitest's and Node's internals at these versions. Other shapes are
+//           not covered: the Q86 reviews found `queueMicrotask(f)` and
+//           `Promise.resolve().then(f)` from the collected file
+//           (registration.test.ts asserts what nmax does).
 // Relied on by: ts/src/site.ts (`stackFrames`, `belowCaller`, `placement`): a
 //           declaration in another test file defers (registers when that file
 //           is collected) when the module loader or nothing follows its

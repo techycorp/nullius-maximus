@@ -8,11 +8,13 @@
 //           at the source's line (JSC's column is the constructor name's).
 // Scope:    vitest 5.1.0 (default config, and `experimental.viteModuleRunner:
 //           false`), Node 26.13.0, and Bun 1.4.4 in the Bun suite,
-//           darwin-arm64; a child vitest run on a
-//           `.ts` fixture. Without the module runner Node strips the types
-//           in place, so the running code's positions are the source's and
-//           nothing here can tell a mapped position from a raw one: seen to
-//           be the source's (2026-12-08), not claimed.
+//           darwin-arm64 (macOS 15), and linux-x64 and linux-arm64
+//           (ubuntu-24.04, glibc 2.39) on a green CI run, reds seen on
+//           darwin-arm64 (Q110 a); a child vitest run on a `.ts` fixture.
+//           Without the module runner Node strips the types in place, so the
+//           running code's positions are the source's and nothing here can
+//           tell a mapped position from a raw one: seen to be the source's
+//           (2026-12-08), not claimed.
 // Relied on by: a run's place and an assertion's site (ts/src/thrown.ts):
 //           both are read from the first frame outside nmax in a `.stack`
 //           text, with `file://`, `?…` and `#…` stripped, so a red report

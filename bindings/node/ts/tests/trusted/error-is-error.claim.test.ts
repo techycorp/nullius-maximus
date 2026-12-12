@@ -1,7 +1,9 @@
 // Claim:    `Error.isError` is a function that is true for an Error made in
 //           this realm or in another (a `node:vm` context), and false for a
 //           plain object carrying an Error's `name`, `message` and `stack`.
-// Scope:    Node 26.13.0, darwin-arm64, under vitest 5.1.0's `forks` pool.
+// Scope:    Node 26.13.0, darwin-arm64 (macOS 15), and linux-x64 and
+//           linux-arm64 (ubuntu-24.04, glibc 2.39) on a green CI run, reds
+//           seen on darwin-arm64 (Q110 a), under vitest 5.1.0's `forks` pool.
 // Relied on by: `causeOf` (ts/src/thrown.ts), the "Texts made in JS": a
 //           thrown Error's cause is `<name>: <message>`, anything else's
 //           `String(value)`, without `instanceof Error` (errors from another

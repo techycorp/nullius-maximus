@@ -6,8 +6,9 @@ require_relative "../support/native"
 #           where c is the class the extension's init defines with magnus's `define_error("Error", <StandardError>)`
 #           under the module `Nmax`, raises in Ruby an exception whose class is exactly `Nmax::Error`, a subclass of
 #           `StandardError`, and whose message is exactly m.
-# Scope:    real use: the gate's build (lib/nmax/nmax.bundle), Ruby 3.3.5, rb-sys 0.9.126, darwin-arm64; the
-#           binding's run-table refusal (`verdict_table` given a row twice).
+# Scope:    real use: the gate's build (lib/nmax/nmax.bundle; nmax.so on Linux), Ruby 3.3.5, rb-sys 0.9.126,
+#           darwin-arm64 (macOS 15), and linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39) on a green CI run, reds
+#           seen on darwin-arm64 (Q110 a); the binding's run-table refusal (`verdict_table` given a row twice).
 # Relied on by: every binding call that refuses its input (bindings/ruby/ext/nmax/src/lib.rs's `refused`, and every
 #           refusal of read.rs): the Ruby side sees a raised exception, never a value it might take for a result;
 #           and, since it is a StandardError and not an assertion failure, a refusal raised inside a clause errors

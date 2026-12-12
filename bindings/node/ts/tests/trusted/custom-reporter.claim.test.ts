@@ -9,7 +9,9 @@
 //           (the listing's `projectName`; "" where the listing has none) and
 //           `result().state`: "passed", "failed", or "skipped" for a test a
 //           `beforeEach` skips.
-// Scope:    vitest 5.1.0, Node 26.13.0, darwin-arm64; plain JS fixtures
+// Scope:    vitest 5.1.0, Node 26.13.0, darwin-arm64 (macOS 15), and
+//           linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39) on a green
+//           CI run, reds seen on darwin-arm64 (Q110 a); plain JS fixtures
 //           under the system temp dir, one with two projects (the second
 //           setting `outputFile: "custom.json"`, as a consumer's may: its
 //           records arrive too, but no world where an `outputFile` diverts

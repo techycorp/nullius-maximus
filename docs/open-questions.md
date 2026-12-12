@@ -75,6 +75,8 @@ releases without that gem: it's dropped from `release/expected.txt` for 0.6.0, n
 follow-up adds it; ARM Linux Ruby users get the fallback gem's message until then. If it builds, all 18 artifacts
 ship.
 
+Recorded in [ADR 0001](decisions/0001-release-platforms-and-glibc-floors.md).
+
 ### Q5: the npm Linux addons' glibc floor
 
 Problem: a plain build on GitHub's Ubuntu runner links a much newer glibc than the 2.17 planned for npm.
@@ -90,6 +92,8 @@ falling back to d; a keeps older distributions (RHEL 7, Ubuntu 18.04) in reach.
 
 Answer (director, 2026-12-12): a, napi's cross build with a glibc floor of 2.17, as outpunch does; falling back to
 d (manylinux_2_28, floor 2.28) if the first dry run can't build ring or fails the floor check.
+
+Recorded in [ADR 0001](decisions/0001-release-platforms-and-glibc-floors.md).
 
 ### Q6: the `release` environment's tag rule and the pending publishers
 

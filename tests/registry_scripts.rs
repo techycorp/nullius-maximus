@@ -1034,15 +1034,21 @@ fn serving(missing: &'static str) -> Stub {
             return (404, "{}".to_owned());
         }
         match target {
-            "/api/v1/crates/nmax-core/0.6.0" => (200, r#"{"version":{"num":"0.6.0","checksum":"c1"}}"#.to_owned()),
+            "/api/v1/crates/nmax-core/0.6.0" => (
+                200,
+                r#"{"version":{"num":"0.6.0","checksum":"c1"}}"#.to_owned(),
+            ),
             "/@techycorp%2fnmax/0.6.0" => (200, r#"{"dist":{"integrity":"sha512-n"}}"#.to_owned()),
             "/pypi/nmax/0.6.0/json" => (
                 200,
-                format!(r#"{{"urls":[{{"filename":"{WHL}","url":"{base}/files/{WHL}","digests":{{"sha256":"w"}}}}]}}"#),
+                format!(
+                    r#"{{"urls":[{{"filename":"{WHL}","url":"{base}/files/{WHL}","digests":{{"sha256":"w"}}}}]}}"#
+                ),
             ),
-            "/api/v1/versions/techycorp-nmax.json" => {
-                (200, r#"[{"number":"0.6.0","platform":"ruby","sha":"g"}]"#.to_owned())
-            }
+            "/api/v1/versions/techycorp-nmax.json" => (
+                200,
+                r#"[{"number":"0.6.0","platform":"ruby","sha":"g"}]"#.to_owned(),
+            ),
             t if t == "/api/v1/crates/nmax-core/0.6.0/download"
                 || t == "/@techycorp/nmax/-/nmax-0.6.0.tgz"
                 || t == format!("/files/{WHL}")
@@ -1063,17 +1069,43 @@ fn fetch_served_writes_each_served_file_and_registry_document() {
     let dir = tempfile::tempdir().unwrap();
     let served = dir.path().join("served");
     let manifest = served_manifest(dir.path());
-    let o = against(&stub, "fetch-served", &[manifest.to_str().unwrap(), served.to_str().unwrap()]);
+    let o = against(
+        &stub,
+        "fetch-served",
+        &[manifest.to_str().unwrap(), served.to_str().unwrap()],
+    );
     assert!(o.status.success(), "{}", text(&o));
-    let read = |p: &str| std::fs::read_to_string(served.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
-    assert_eq!(read("files/nmax-core-0.6.0.crate"), "bytes of /api/v1/crates/nmax-core/0.6.0/download");
-    assert_eq!(read("files/techycorp-nmax-0.6.0.tgz"), "bytes of /@techycorp/nmax/-/nmax-0.6.0.tgz");
-    assert_eq!(read(&format!("files/{WHL}")), format!("bytes of /files/{WHL}"));
-    assert_eq!(read("files/techycorp-nmax-0.6.0.gem"), "bytes of /downloads/techycorp-nmax-0.6.0.gem");
-    assert_eq!(read("crates/nmax-core.json"), r#"{"version":{"num":"0.6.0","checksum":"c1"}}"#);
-    assert_eq!(read("npm/techycorp-nmax-0.6.0.json"), r#"{"dist":{"integrity":"sha512-n"}}"#);
+    let read =
+        |p: &str| std::fs::read_to_string(served.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
+    assert_eq!(
+        read("files/nmax-core-0.6.0.crate"),
+        "bytes of /api/v1/crates/nmax-core/0.6.0/download"
+    );
+    assert_eq!(
+        read("files/techycorp-nmax-0.6.0.tgz"),
+        "bytes of /@techycorp/nmax/-/nmax-0.6.0.tgz"
+    );
+    assert_eq!(
+        read(&format!("files/{WHL}")),
+        format!("bytes of /files/{WHL}")
+    );
+    assert_eq!(
+        read("files/techycorp-nmax-0.6.0.gem"),
+        "bytes of /downloads/techycorp-nmax-0.6.0.gem"
+    );
+    assert_eq!(
+        read("crates/nmax-core.json"),
+        r#"{"version":{"num":"0.6.0","checksum":"c1"}}"#
+    );
+    assert_eq!(
+        read("npm/techycorp-nmax-0.6.0.json"),
+        r#"{"dist":{"integrity":"sha512-n"}}"#
+    );
     assert!(read("pypi.json").contains(WHL));
-    assert_eq!(read("rubygems.json"), r#"[{"number":"0.6.0","platform":"ruby","sha":"g"}]"#);
+    assert_eq!(
+        read("rubygems.json"),
+        r#"[{"number":"0.6.0","platform":"ruby","sha":"g"}]"#
+    );
     assert_user_agent(&stub);
 }
 
@@ -1083,9 +1115,16 @@ fn fetch_served_fails_naming_a_file_the_registry_doesnt_serve() {
     let dir = tempfile::tempdir().unwrap();
     let manifest = served_manifest(dir.path());
     let served = dir.path().join("served");
-    let o = against(&stub, "fetch-served", &[manifest.to_str().unwrap(), served.to_str().unwrap()]);
+    let o = against(
+        &stub,
+        "fetch-served",
+        &[manifest.to_str().unwrap(), served.to_str().unwrap()],
+    );
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
-    let wanted = format!("{}/downloads/techycorp-nmax-0.6.0.gem answered 404", stub.base);
+    let wanted = format!(
+        "{}/downloads/techycorp-nmax-0.6.0.gem answered 404",
+        stub.base
+    );
     assert!(text(&o).contains(&wanted), "{}", text(&o));
 }
 
@@ -1094,10 +1133,16 @@ fn fetch_served_fails_on_a_wheel_pypi_doesnt_list() {
     let stub = serving("");
     let dir = tempfile::tempdir().unwrap();
     let manifest = served_manifest(dir.path());
-    let text_of = std::fs::read_to_string(&manifest).unwrap().replace(WHL, "nmax-0.6.0-cp310-abi3-other.whl");
+    let text_of = std::fs::read_to_string(&manifest)
+        .unwrap()
+        .replace(WHL, "nmax-0.6.0-cp310-abi3-other.whl");
     std::fs::write(&manifest, text_of).unwrap();
     let served = dir.path().join("served");
-    let o = against(&stub, "fetch-served", &[manifest.to_str().unwrap(), served.to_str().unwrap()]);
+    let o = against(
+        &stub,
+        "fetch-served",
+        &[manifest.to_str().unwrap(), served.to_str().unwrap()],
+    );
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
     assert!(
         text(&o).contains("PyPI lists no nmax-0.6.0-cp310-abi3-other.whl for nmax 0.6.0"),
@@ -1123,7 +1168,10 @@ fn pre_state_prints_each_of_a_registrys_files_as_published_or_missing() {
     assert_eq!(lines.len(), 7, "{lines:?}");
     assert_eq!(lines[0], "nmax-core-0.6.0.crate published");
     assert_eq!(lines[6], "nullius-maximus-0.6.0.crate missing");
-    assert!(lines[1..].iter().all(|l| l.ends_with(".crate missing")), "{lines:?}");
+    assert!(
+        lines[1..].iter().all(|l| l.ends_with(".crate missing")),
+        "{lines:?}"
+    );
 }
 
 #[test]

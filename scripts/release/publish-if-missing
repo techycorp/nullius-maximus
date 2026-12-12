@@ -4,7 +4,8 @@
 // Runs <command> only when the artifact isn't published yet (P2's plan, 2.8),
 // so a re-run of the release skips what an earlier attempt published. Already
 // published: a ::warning:: and exit 0, the command not run. Missing: runs the
-// command and exits with its code. Any other answer fails without running it.
+// command and exits with its code, naming only the program: its arguments
+// may hold what mustn't be logged. Any other answer fails without running it.
 // Registries and the override: scripts/release/registry.ts.
 
 import { artifact, refuse, status, type Artifact } from "./registry.ts";
@@ -27,7 +28,7 @@ if (parsed.ok) {
     console.log(`::warning::${describe(a)} is already on ${a.registry}; not publishing it again`);
   }
   if (outcome.ok && outcome.value === "missing") {
-    console.log(`${SCRIPT}: ${describe(a)} is not on ${a.registry}; running ${command.join(" ")}`);
+    console.log(`${SCRIPT}: ${describe(a)} is not on ${a.registry}; running ${command[0]}`);
     const child = Bun.spawn(command, { stdio: ["inherit", "inherit", "inherit"] });
     process.exit(await child.exited);
   }

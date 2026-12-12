@@ -8,9 +8,14 @@
 // every registry's origin, for tests against a local stub, and is honoured
 // only when GITHUB_ACTIONS is unset: with GITHUB_ACTIONS set, to anything,
 // empty included, the override is refused, so a stray variable can't
-// redirect the release workflow.
+// redirect the release workflow. Set and empty, it is refused everywhere.
+//
+// Names, versions and keys go into URLs as they are, so each is held to a
+// small character set, and `..` is refused: see `checked`.
 
 export const USER_AGENT = "nmax-release (+https://github.com/techycorp/nullius-maximus)";
+/** How long one request may take, answer and body, by default. */
+export const TIMEOUT_MS = 30_000;
 export const OVERRIDE = "NMAX_RELEASE_TEST_BASE";
 
 export const DEFAULT_BASES = {
@@ -46,6 +51,22 @@ const NEEDS: Readonly<Partial<Record<Registry, string>>> = { pypi: "a file", rub
 
 const isRegistry = (name: string): name is Registry => Object.hasOwn(DEFAULT_BASES, name);
 
+const PLAIN = /^[A-Za-z0-9._-]+$/;
+const ALLOWED = {
+  name: { pattern: PLAIN, says: "letters, digits and . _ -" },
+  "npm name": { pattern: /^(@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+$/, says: "letters, digits, . _ - and one @scope/" },
+  version: { pattern: /^[A-Za-z0-9.+_-]+$/, says: "letters, digits and . + _ -" },
+  "platform or file": { pattern: PLAIN, says: "letters, digits and . _ -" },
+} as const;
+
+/** `value` if it is within `what`'s character set and holds no `..`. */
+const checked = (what: keyof typeof ALLOWED, value: string): Outcome<string> => {
+  const allowed = ALLOWED[what];
+  return allowed.pattern.test(value) && !value.includes("..")
+    ? ok(value)
+    : fail(`the ${what} ${value} is refused: only ${allowed.says}, and no ..`);
+};
+
 /** `args` (registry, name, version, then the platform or file where the
  * registry needs one) as an artifact. */
 export const artifact = (args: readonly string[]): Outcome<Artifact> => {
@@ -55,7 +76,10 @@ export const artifact = (args: readonly string[]): Outcome<Artifact> => {
   const needs = NEEDS[registry];
   if (needs && !key) return fail(`${registry} needs ${needs}`);
   if ((!needs && key) || rest.length > 0) return fail(`${registry} takes nothing after the version`);
-  return ok({ registry, name, version, key });
+  const refused = [checked(registry === "npm" ? "npm name" : "name", name), checked("version", version), ...(key ? [checked("platform or file", key)] : [])].find(
+    (c) => !c.ok,
+  );
+  return refused ?? ok({ registry, name, version, key });
 };
 
 /** The base URL for `registry`: the override outside GitHub Actions, else the
@@ -65,7 +89,9 @@ export const base = (registry: Registry, environment: Environment): Outcome<stri
   if (Object.hasOwn(environment, "GITHUB_ACTIONS")) {
     return fail(`${OVERRIDE} is honoured only outside GitHub Actions, and GITHUB_ACTIONS is set`);
   }
-  return ok((environment[OVERRIDE] ?? "").replace(/\/+$/, ""));
+  const override = environment[OVERRIDE] ?? "";
+  if (override === "") return fail(`${OVERRIDE} is set and empty`);
+  return ok(override.replace(/\/+$/, ""));
 };
 
 const path = (a: Artifact): string => {
@@ -93,12 +119,21 @@ export const url = (a: Artifact, environment: Environment): Outcome<string> => {
 
 export type Answer = { readonly status: number; readonly body: string };
 
-/** One GET of `target` with `userAgent`, no redirect followed. */
-export const get = async (target: string, userAgent: string = USER_AGENT): Promise<Outcome<Answer>> => {
+export type Request = { readonly userAgent?: string; readonly timeoutMs?: number };
+
+/** One GET of `target` with the release's User-Agent, no redirect followed,
+ * answer and body within the timeout. */
+export const get = async (target: string, request: Request = {}): Promise<Outcome<Answer>> => {
+  const timeoutMs = request.timeoutMs ?? TIMEOUT_MS;
   try {
-    const response = await fetch(target, { headers: { "User-Agent": userAgent }, redirect: "manual" });
+    const response = await fetch(target, {
+      headers: { "User-Agent": request.userAgent ?? USER_AGENT },
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
     return ok({ status: response.status, body: await response.text() });
   } catch (e) {
+    if (e instanceof Error && e.name === "TimeoutError") return fail(`${target} gave no answer within ${timeoutMs} ms`);
     return fail(`${target} failed: ${e instanceof Error ? e.message : String(e)}`);
   }
 };
@@ -126,10 +161,10 @@ export const read = (a: Artifact, target: string, answer: Answer): Outcome<Statu
 };
 
 /** Whether `a` is published, asked once. */
-export const status = async (a: Artifact, environment: Environment): Promise<Outcome<Status>> => {
+export const status = async (a: Artifact, environment: Environment, timeoutMs?: number): Promise<Outcome<Status>> => {
   const target = url(a, environment);
   if (!target.ok) return target;
-  const answer = await get(target.value);
+  const answer = await get(target.value, { timeoutMs });
   return answer.ok ? read(a, target.value, answer.value) : answer;
 };
 

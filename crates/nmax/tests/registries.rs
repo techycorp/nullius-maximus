@@ -72,6 +72,9 @@ const NOKOGIRI_GNU: Ask = ask("rubygems", "nokogiri", "1.18.8", Some("x86_64-lin
 const NOKOGIRI_BARE: Ask = ask("rubygems", "nokogiri", "1.18.8", Some("x86_64-linux"));
 const NOKOGIRI_RUBY: Ask = ask("rubygems", "nokogiri", "1.18.8", Some("ruby"));
 const NOKOGIRI_NONE: Ask = ask("rubygems", "nokogiri", "999.0.0", Some("ruby"));
+// Pushed for aarch64-linux, java, universal-darwin and x86_64-linux only, with
+// no platform-independent gem (RubyGems' versions list, 2026-12-12).
+const SORBET_RUBY: Ask = ask("rubygems", "sorbet-static", "0.6.13757", Some("ruby"));
 const NAPI_CLI: Ask = ask("npm", "@napi-rs/cli", "3.12.0", None);
 const NAPI_CLI_NONE: Ask = ask("npm", "@napi-rs/cli", "999.0.0", None);
 // The file is any name; PyPI answers per version and the scripts look for it
@@ -126,6 +129,20 @@ fn real_ask(a: Ask) -> Result<Answer, String> {
         files: lines.map(str::to_owned).collect(),
     })
 }
+
+nmax::assumption!(
+    bun_fetch_honours_the_proxy_variables,
+    about = "bun",
+    statement = "Bun's fetch sends its requests through the proxy HTTPS_PROXY or HTTP_PROXY names, when one is set",
+    context = "the real tier reached the registries from a sandbox whose only way out is that proxy (Bun 1.4.4, macOS, 2026-12-12); not tested, and the release workflow's runner sets no proxy"
+);
+
+nmax::assumption!(
+    rubygems_without_a_platform_answers_a_platform_gem,
+    about = "registries",
+    statement = "RubyGems' v2 version endpoint asked with no ?platform= answers 200 with one of the version's platform gems, not its platform-independent one",
+    context = "seen once with nokogiri 1.18.8, which answered with its x86_64-linux-musl gem (2026-12-12); why scripts/release/registry.ts always sends ?platform="
+);
 
 fn refused(_: Ask) -> Result<Answer, String> {
     Err("connection refused".to_owned())
@@ -220,6 +237,17 @@ fn rubygems_know_no_ruby_platform(a: Ask) -> Result<Answer, String> {
     }
 }
 
+/// ?platform=ruby falls back to some platform gem when the version has no
+/// platform-independent one, so a fallback gem never pushed would read as
+/// published.
+fn rubygems_take_ruby_for_any_platform(a: Ask) -> Result<Answer, String> {
+    if is(a, SORBET_RUBY) {
+        status(200)
+    } else {
+        observed(a)
+    }
+}
+
 fn rubygems_200_for_any_version(a: Ask) -> Result<Answer, String> {
     if is(a, NOKOGIRI_NONE) {
         status(200)
@@ -281,6 +309,7 @@ world! {
     rubygems_answer_404_for_the_pushed_platform => rubygems_404_for_the_pushed_platform,
     rubygems_answer_for_any_platform => rubygems_ignore_the_platform,
     rubygems_answer_404_for_ruby => rubygems_know_no_ruby_platform,
+    rubygems_answer_ruby_with_a_platform_gem => rubygems_take_ruby_for_any_platform,
     rubygems_answer_200_for_any_version => rubygems_200_for_any_version,
     npm_answers_404_for_an_encoded_slash => npm_404_for_an_encoded_slash,
     npm_answers_200_for_any_version => npm_200_for_any_version,
@@ -328,9 +357,10 @@ fn crates_io_refuses_an_empty_user_agent(r: &Registries) {
         PUSHED = "RubyGems' v2 version endpoint answers 200 for ?platform= naming a platform the version was pushed for (nokogiri 1.18.8, x86_64-linux-gnu)",
         EXACT = "it answers 404 for a platform the version wasn't pushed for, even one a pushed platform's name extends (x86_64-linux)",
         RUBY = "it answers 200 for ?platform=ruby when the version has a platform-independent gem",
+        NO_RUBY = "it answers 404 for ?platform=ruby on a version pushed only as platform gems (sorbet-static 0.6.13757)",
         UNPUBLISHED = "it answers 404 for a version never published (nokogiri 999.0.0, platform ruby)",
     ],
-    scope = "one long-published package per registry and version 999.0.0 of it, asked on the live registry with the release scripts' URL and GET (scripts/release/registry.ts under Bun 1.4.4, with its User-Agent); nmax's own packages, not yet published, are taken to answer alike",
+    scope = "two long-published gems (nokogiri, and sorbet-static for a version with only platform gems) and version 999.0.0 of nokogiri, asked on the live registry with the release scripts' URL and GET (scripts/release/registry.ts under Bun 1.4.4, with its User-Agent); nmax's own packages, not yet published, are taken to answer alike",
     version = any,
     control = none,
     faithful = [registries_as_observed],
@@ -338,16 +368,19 @@ fn crates_io_refuses_an_empty_user_agent(r: &Registries) {
         PUSHED: [rubygems_answer_404_for_the_pushed_platform],
         EXACT: [rubygems_answer_for_any_platform],
         RUBY: [rubygems_answer_404_for_ruby],
+        NO_RUBY: [rubygems_answer_ruby_with_a_platform_gem],
         UNPUBLISHED: [rubygems_answer_200_for_any_version],
     ])]
 fn rubygems_matches_the_platform_exactly(r: &Registries) {
     let pushed = answer(r, NOKOGIRI_GNU);
     let bare = answer(r, NOKOGIRI_BARE);
     let ruby = answer(r, NOKOGIRI_RUBY);
+    let platforms_only = answer(r, SORBET_RUBY);
     let unpublished = answer(r, NOKOGIRI_NONE);
     clause(PUSHED, || assert_eq!(pushed.status, 200));
     clause(EXACT, || assert_eq!(bare.status, 404));
     clause(RUBY, || assert_eq!(ruby.status, 200));
+    clause(NO_RUBY, || assert_eq!(platforms_only.status, 404));
     clause(UNPUBLISHED, || assert_eq!(unpublished.status, 404));
 }
 

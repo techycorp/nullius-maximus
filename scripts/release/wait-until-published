@@ -7,7 +7,8 @@
 // asks once for every entry not yet seen published, PyPI per file; attempts
 // are M ms apart. Passes once all are published; after N attempts fails,
 // naming each entry still missing. An answer other than 200 or 404 counts as
-// not yet published, and its reason is named if the entry never appears.
+// not yet published, and its reason is named if the entry never appears. A
+// list with no entry is refused: waiting on nothing would pass.
 // Registries and the override: scripts/release/registry.ts.
 
 import { readFileSync } from "node:fs";
@@ -81,5 +82,6 @@ if (!allowed.ok) refuse(SCRIPT, allowed.error);
 if (parsed.ok) {
   const list = entries(readFileSync(parsed.value.list, "utf8"), parsed.value.version);
   if (!list.ok) refuse(SCRIPT, list.error);
+  if (list.ok && list.value.length === 0) refuse(SCRIPT, `${parsed.value.list} lists no artifact`);
   if (list.ok) await wait(parsed.value, list.value);
 }

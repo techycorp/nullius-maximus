@@ -15,7 +15,7 @@ const args = process.argv.slice(2);
 const emptyUserAgent = args.includes("--empty-user-agent");
 const parsed = artifact(args.filter((a) => a !== "--empty-user-agent"));
 const target = parsed.ok ? url(parsed.value, {}) : parsed;
-const answer = target.ok ? await get(target.value, emptyUserAgent ? "" : USER_AGENT) : target;
+const answer = target.ok ? await get(target.value, { userAgent: emptyUserAgent ? "" : USER_AGENT }) : target;
 if (!answer.ok) {
   console.error(`ask: ${answer.error}`);
   process.exit(1);

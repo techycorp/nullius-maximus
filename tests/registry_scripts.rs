@@ -2,9 +2,10 @@
 //! registry-status`, `publish-if-missing` and `wait-until-published`, run
 //! against a local stub registry through `NMAX_RELEASE_TEST_BASE`. Every
 //! test that sets the override removes `GITHUB_ACTIONS` from the child's
-//! environment, so it runs alike locally and in CI; only the refusal tests
-//! set it. What the real registries answer is claimed in
-//! crates/nmax/tests/registries.rs (`just real`).
+//! environment, so it runs alike locally and in CI. Only two kinds of test
+//! set `GITHUB_ACTIONS`: the refusal tests, with the override, and the
+//! `--print-url` control, without it. What the real registries answer is
+//! claimed in crates/nmax/tests/registries.rs (`just real`).
 
 mod common;
 
@@ -13,7 +14,7 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::{bounded_output, text};
 
@@ -22,16 +23,18 @@ const USER_AGENT: &str = "nmax-release (+https://github.com/techycorp/nullius-ma
 const REFUSAL: &str =
     "NMAX_RELEASE_TEST_BASE is honoured only outside GitHub Actions, and GITHUB_ACTIONS is set";
 
-/// One request the stub received: its target (path and query) and its
-/// User-Agent header.
+/// One request the stub received: its target (path and query), its
+/// User-Agent header, and when it arrived.
 #[derive(Clone, Debug)]
 struct Seen {
     target: String,
     user_agent: Option<String>,
+    at: Instant,
 }
 
 /// A local registry: answers each request with `answer(target, n)`, n the
-/// request's 0-based index, and records it.
+/// request's 0-based index, and records it. A 3xx answer carries
+/// `Location: /elsewhere`.
 struct Stub {
     base: String,
     seen: Arc<Mutex<Vec<Seen>>>,
@@ -69,19 +72,41 @@ impl Stub {
                     log.push(Seen {
                         target: target.clone(),
                         user_agent,
+                        at: Instant::now(),
                     });
                     log.len() - 1
                 };
                 let (status, body) = answer(&target, n);
+                let location = if (300..400).contains(&status) {
+                    "Location: /elsewhere\r\n"
+                } else {
+                    ""
+                };
                 let _ = write!(
                     stream,
-                    "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    "HTTP/1.1 {status} X\r\n{location}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
                 );
                 let _ = stream.flush();
             }
         });
         Self { base, seen }
+    }
+
+    /// A registry that accepts each connection and never answers.
+    fn silent() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let mut held = Vec::new();
+            for stream in listener.incoming().flatten() {
+                held.push(stream);
+            }
+        });
+        Self {
+            base,
+            seen: Arc::default(),
+        }
     }
 
     fn seen(&self) -> Vec<Seen> {
@@ -168,13 +193,87 @@ fn a_500_fails_naming_the_url_and_the_status() {
     assert_ne!(stdout(&o), "missing");
 }
 
+/// The redirect leads to a page that answers 200: followed, it would read as
+/// published.
 #[test]
 fn a_redirect_is_not_followed_and_fails() {
-    let stub = answer_all(302);
+    let stub = Stub::new(|target, _| {
+        if target == "/elsewhere" {
+            (200, "{}".to_owned())
+        } else {
+            (302, String::new())
+        }
+    });
     let o = against(&stub, "registry-status", &["crates", "nmax-core", "0.6.0"]);
     assert!(!o.status.success(), "{}", text(&o));
-    assert!(text(&o).contains("answered 302"), "{}", text(&o));
-    assert_eq!(stub.seen().len(), 1);
+    assert!(
+        text(&o).contains(&format!(
+            "registry-status: {}/api/v1/crates/nmax-core/0.6.0 answered 302",
+            stub.base
+        )),
+        "{}",
+        text(&o)
+    );
+    assert_eq!(stub.targets(), ["/api/v1/crates/nmax-core/0.6.0"]);
+}
+
+#[test]
+fn a_registry_that_never_answers_fails_after_the_timeout() {
+    let stub = Stub::silent();
+    let o = against(
+        &stub,
+        "registry-status",
+        &["--timeout-ms", "300", "crates", "nmax-core", "0.6.0"],
+    );
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(
+        text(&o).contains(&format!(
+            "registry-status: {}/api/v1/crates/nmax-core/0.6.0 gave no answer within 300 ms",
+            stub.base
+        )),
+        "{}",
+        text(&o)
+    );
+}
+
+#[test]
+fn a_name_version_or_key_outside_the_allowed_characters_is_refused() {
+    let stub = answer_all(200);
+    for (args, what) in [
+        (vec!["crates", "nmax%2fcore", "0.6.0"], "name nmax%2fcore"),
+        (vec!["crates", "nmax#core", "0.6.0"], "name nmax#core"),
+        (vec!["crates", "..", "0.6.0"], "name .."),
+        (
+            vec!["npm", "@techycorp/../x", "0.6.0"],
+            "npm name @techycorp/../x",
+        ),
+        (vec!["crates", "a/b", "0.6.0"], "name a/b"),
+        (
+            vec!["crates", "nmax-core", "0.6.0/../1"],
+            "version 0.6.0/../1",
+        ),
+        (
+            vec!["crates", "nmax-core", "0.6.0?x=1"],
+            "version 0.6.0?x=1",
+        ),
+        (
+            vec!["rubygems", "techycorp-nmax", "0.6.0", "ruby&platform=x"],
+            "platform or file ruby&platform=x",
+        ),
+        (
+            vec!["pypi", "nmax", "0.6.0", "a..whl"],
+            "platform or file a..whl",
+        ),
+    ] {
+        let o = against(&stub, "registry-status", &args);
+        assert!(!o.status.success(), "{args:?}: {}", text(&o));
+        assert!(
+            text(&o).contains(&format!("registry-status: the {what} is refused: ")),
+            "{args:?}: {}",
+            text(&o)
+        );
+    }
+    assert!(stub.seen().is_empty(), "{:?}", stub.targets());
 }
 
 #[test]
@@ -319,6 +418,21 @@ fn the_override_is_refused_under_github_actions_set_to_anything() {
     assert!(stub.seen().is_empty(), "{:?}", stub.seen());
 }
 
+#[test]
+fn an_empty_override_is_refused() {
+    let mut cmd = Command::new(script("registry-status"));
+    cmd.args(["crates", "nmax-core", "0.6.0"])
+        .env(OVERRIDE, "")
+        .env_remove("GITHUB_ACTIONS");
+    let o = run(cmd);
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(
+        text(&o).contains("registry-status: NMAX_RELEASE_TEST_BASE is set and empty"),
+        "{}",
+        text(&o)
+    );
+}
+
 /// The control for the refusal: under GitHub Actions without the override,
 /// the script uses its default registry, and outside it the override is the
 /// base. So the refusal above is of the override, not of GitHub Actions.
@@ -427,6 +541,13 @@ fn publish_if_missing_runs_the_command_on_404_and_returns_its_code() {
     assert_eq!(o.status.code(), Some(3), "{}", text(&o));
     assert_eq!(std::fs::read_to_string(&m).unwrap().trim(), "ran");
     assert_user_agent(&stub);
+    // Only the program is named: its arguments may hold what mustn't be logged.
+    assert!(
+        stdout(&o).ends_with("is not on crates; running sh"),
+        "{}",
+        text(&o)
+    );
+    assert!(!text(&o).contains(&cmd[2]), "{}", text(&o));
 }
 
 #[test]
@@ -526,6 +647,60 @@ fn wait_until_published_fails_after_exactly_n_attempts_naming_each_missing_entry
     assert!(out.contains("crates nmax-core 0.6.0"), "{out}");
     assert!(out.contains(&format!("pypi nmax 0.6.0 {WHEEL}")), "{out}");
     assert_eq!(stub.seen().len(), 8, "{:?}", stub.targets());
+}
+
+fn wait(stub: &Stub, list: &Path, attempts: &str, interval_ms: &str) -> Output {
+    against(
+        stub,
+        "wait-until-published",
+        &[
+            list.to_str().unwrap(),
+            "0.6.0",
+            "--attempts",
+            attempts,
+            "--interval-ms",
+            interval_ms,
+        ],
+    )
+}
+
+#[test]
+fn wait_until_published_stops_asking_once_published() {
+    let stub = Stub::new(|_, n| (if n < 2 { 404 } else { 200 }, "{}".to_owned()));
+    let list = expected("early", "crates nmax-core {version}\n");
+    let o = wait(&stub, &list, "5", "0");
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(stub.seen().len(), 3, "{:?}", stub.targets());
+}
+
+/// A lower bound only: the attempts are at least --interval-ms apart.
+#[test]
+fn wait_until_published_waits_the_interval_between_attempts() {
+    let stub = answer_all(404);
+    let list = expected("interval", "crates nmax-core {version}\n");
+    let o = wait(&stub, &list, "3", "200");
+    assert!(!o.status.success(), "{}", text(&o));
+    let seen = stub.seen();
+    assert_eq!(seen.len(), 3, "{:?}", stub.targets());
+    let spread = seen[2].at.duration_since(seen[0].at);
+    assert!(spread >= Duration::from_millis(400), "{spread:?}");
+}
+
+#[test]
+fn wait_until_published_refuses_a_list_with_no_entry() {
+    let stub = answer_all(200);
+    let list = expected("empty", "# nothing here\n\n   \n");
+    let o = wait(&stub, &list, "1", "0");
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(
+        text(&o).contains(&format!(
+            "wait-until-published: {} lists no artifact",
+            list.display()
+        )),
+        "{}",
+        text(&o)
+    );
+    assert!(stub.seen().is_empty());
 }
 
 #[test]
@@ -635,7 +810,14 @@ fn expected_lists_the_main_npm_package_and_each_platform_package() {
         })
         .collect();
     assert_eq!(want.len(), 3, "{want:?}");
-    want.push("@techycorp/nmax".to_owned());
+    let main: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("bindings/node/package.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    want.push(main["name"].as_str().unwrap().to_owned());
     want.sort();
     let mut listed: Vec<String> = of("npm").into_iter().map(|(n, _)| n).collect();
     listed.sort();
@@ -672,10 +854,29 @@ fn expected_lists_the_gem_for_each_platform_and_the_fallback() {
         })
         .collect();
     platforms.sort();
-    assert_eq!(
-        platforms,
-        ["aarch64-linux", "arm64-darwin", "ruby", "x86_64-linux"]
-    );
+    let mut want = ruby_platform_keys();
+    assert_eq!(want.len(), 3, "{want:?}");
+    want.push("ruby".to_owned());
+    want.sort();
+    assert_eq!(platforms, want);
+}
+
+/// The gem's platform keys, `<cpu>-<os>`, from each row of
+/// bindings/ruby/lib/nmax/platform.rb's ROWS.
+fn ruby_platform_keys() -> Vec<String> {
+    let source = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("bindings/ruby/lib/nmax/platform.rb"),
+    )
+    .unwrap();
+    let start = source.find("ROWS = [").expect("platform.rb's ROWS") + "ROWS = [".len();
+    let rows = &source[start..start + source[start..].find("].freeze").expect("ROWS' end")];
+    rows.split("%w[")
+        .skip(1)
+        .map(|row| {
+            let words: Vec<&str> = row.split(']').next().unwrap().split_whitespace().collect();
+            format!("{}-{}", words[0], words[1])
+        })
+        .collect()
 }
 
 /// The committed list as wait-until-published reads it: all 18 entries

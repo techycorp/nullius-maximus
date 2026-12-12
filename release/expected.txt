@@ -3,8 +3,10 @@
 # version. The key after the version is what scripts/release/registry-status
 # asks for: a PyPI file name, or an exact RubyGems platform (`ruby` for the
 # platform-independent gem). Read by scripts/release/wait-until-published;
-# tests/registry_scripts.rs checks it against the crates, the npm packages,
-# the wheels and the gems the repo builds.
+# tests/registry_scripts.rs checks it against the workspace's publishing
+# crates, bindings/node's package.json files and the gem platforms in
+# bindings/ruby/lib/nmax/platform.rb; the three wheel names are hard-coded in
+# that test.
 
 crates nmax-core {version}
 crates nmax-html {version}

@@ -10,8 +10,8 @@
 nmax::source!(
     dispatch_after_a_first_run,
     about = "github:actions",
-    statement = "the Run workflow button shows only when the workflow file is on the default branch; once a workflow has run at least once, it can be dispatched against any branch or tag through the API or the CLI",
-    scope = "GitHub's documentation at one commit of github/docs, not GitHub's behaviour; the other page (dispatch_in_the_default_branch) contradicts its second half",
+    statement = "the Run workflow button shows if the workflow file is on the default branch; once a workflow has run at least once, it can be dispatched against any branch or tag",
+    scope = "GitHub's documentation at one commit of github/docs, not GitHub's behaviour; the second quote stops at \"via the\", so by what means (the page goes on to the API and the CLI) is not claimed; the other page (dispatch_in_the_default_branch) contradicts its second half",
     version = exact("9fb65586695730468eb620cc391d312f00094793"),
     sources = [
         (

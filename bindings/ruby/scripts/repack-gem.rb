@@ -39,26 +39,38 @@ module RepackGem
     package = Gem::Package.new(gem)
     names = package.contents.grep(%r{\Alib/nmax/(\d+\.\d+)/nmax\.so\z})
     package.extract_files(dir, "lib/nmax/*/nmax.so")
-    names.to_h { |name| [name[%r{/(\d+\.\d+)/}, 1], File.join(dir, name)] }.sort.to_h
+    names.to_h { |name| [name[%r{/(\d+\.\d+)/}, 1], File.join(dir, name)] }
+         .sort_by { |minor, _| Gem::Version.new(minor) }.to_h
   end
 
   # Why the bundles can't ship, each named by its path in the gem.
-  def problems(found, commit, glibc_floor, dir)
+  def problems(found, platform, commit, glibc_floor, dir)
     found.flat_map do |_minor, path|
       named = path.delete_prefix("#{dir}/")
       elf = Elf.problems(path, glibc_floor: glibc_floor).map { |p| p.sub(path, named) }
-      elf + (File.binread(path).include?(commit.b) ? [] : ["#{named} doesn't hold the commit #{commit}"])
+      elf + bundle_problems(File.binread(path), named, platform, commit)
     end
   end
 
+  # The bundle's machine is the platform's, and it holds the commit exactly
+  # (not followed by another hex digit or a `-dirty`).
+  def bundle_problems(bytes, named, platform, commit)
+    wanted = platform.split("-").first
+    built = Elf.elf64le?(bytes) ? Elf.machine(bytes) : wanted
+    wrong = built == wanted ? [] : ["#{named} is built for #{built}, not #{platform}"]
+    holds = bytes.match?(/#{commit}(?![0-9a-f-])/n)
+    holds ? wrong : wrong + ["#{named} doesn't hold the commit #{commit}"]
+  end
+
   def repack(gem:, platform:, commit:, glibc_floor:, out:)
+    fail!("--commit #{commit} isn't a full 40-hex commit") unless commit.match?(/\A[0-9a-f]{40}\z/)
     Dir.mktmpdir("nmax-repack-") do |work|
       found = bundles(gem, File.join(work, "rake"))
       unless found.keys == wanted_minors
         fail!("the rake-built gem has bundles for Ruby #{found.keys.join(', ')}; ruby-abis.txt lists " \
               "#{wanted_minors.join(', ')}")
       end
-      wrong = problems(found, commit, glibc_floor, File.join(work, "rake"))
+      wrong = problems(found, platform, commit, glibc_floor, File.join(work, "rake"))
       fail!(wrong.join("; ")) unless wrong.empty?
       gem = build(found, platform, commit, work)
       FileUtils.mkdir_p(out)

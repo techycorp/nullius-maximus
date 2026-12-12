@@ -95,8 +95,8 @@ ts-check:
 # alone in a child rspec), nmax's own claims and assumptions (spec/claims, in
 # their own rspec) and the assumption ratchet over them, rubocop, then
 # `ruby -wc` under Ruby 3.1.7 and the :pure specs under 3.1.7 and 4.0.9, and
-# the gem built for 3.3.5 into a temp dir with its file list and platform
-# checked.
+# the fallback gem and, on macOS, the arm64-darwin gem built for 3.3.5 into a
+# temp dir, each with its file list and platform checked.
 [doc("run the Ruby checks")]
 rb-check:
     #!/usr/bin/env bash

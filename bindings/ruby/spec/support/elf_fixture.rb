@@ -17,14 +17,14 @@ module ElfFixture
 
   # The bytes of an ELF linking `needed` (sonames), with `versions` (soname =>
   # version names, e.g. "libc.so.6" => ["GLIBC_2.17"]) in .gnu.version_r.
-  def bytes(needed:, versions: {})
+  def bytes(needed:, versions: {}, machine: 62)
     strings = StringTable.new
     dynamic = needed.map { |name| [DT_NEEDED, strings.add(name)].pack("q<Q<") }.join + [0, 0].pack("q<Q<")
     verneed = verneed_bytes(versions, strings)
     sections = [["", 0, "", 0, 0], [".dynstr", SHT_STRTAB, strings.bytes, 0, 0],
                 [".dynamic", SHT_DYNAMIC, dynamic, 1, 0],
                 [".gnu.version_r", SHT_GNU_VERNEED, verneed, 1, versions.size]]
-    layout(sections)
+    layout(sections, machine)
   end
 
   def verneed_bytes(versions, strings)
@@ -39,7 +39,7 @@ module ElfFixture
   end
 
   # The file: header, then each section's data, then .shstrtab, then the section headers.
-  def layout(sections)
+  def layout(sections, machine)
     names = StringTable.new
     body = +""
     placed = sections.map do |name, type, data, link, info|
@@ -51,12 +51,13 @@ module ElfFixture
     placed << [shstrtab_name, SHT_STRTAB, HEADER + body.bytesize, names.bytes.bytesize, 0, 0]
     body << names.bytes
     shoff = HEADER + body.bytesize
-    header(shoff, placed.size, placed.size - 1) + body + placed.map { |s| section_header(s) }.join
+    header(shoff, placed.size, placed.size - 1, machine) + body + placed.map { |s| section_header(s) }.join
   end
 
-  def header(shoff, shnum, shstrndx)
+  # e_machine `machine`: 62 x86_64, 183 aarch64.
+  def header(shoff, shnum, shstrndx, machine)
     ident = "\x7FELF".b + [2, 1, 1, 0].pack("C4") + ("\0" * 8)
-    ident + [3, 62, 1, 0, 0, shoff, 0, HEADER, 0, 0, SECTION, shnum, shstrndx].pack("S<S<L<Q<Q<Q<L<S<S<S<S<S<S<")
+    ident + [3, machine, 1, 0, 0, shoff, 0, HEADER, 0, 0, SECTION, shnum, shstrndx].pack("S<S<L<Q<Q<Q<L<S<S<S<S<S<S<")
   end
 
   # One section header from [name offset, type, file offset, size, link, info].

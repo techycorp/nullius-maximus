@@ -23,8 +23,8 @@ RSpec.describe Elf, :pure do
     path
   end
 
-  system_libs = %w[libc.so.6 libm.so.6 libpthread.so.0 libdl.so.2 libgcc_s.so.1 ld-linux-x86-64.so.2
-                   ld-linux-aarch64.so.1]
+  system_libs = %w[libc.so.6 libm.so.6 libpthread.so.0 libdl.so.2 librt.so.1 libutil.so.1 libgcc_s.so.1
+                   ld-linux-x86-64.so.2 ld-linux-aarch64.so.1]
 
   it "reads each NEEDED library and each glibc version needed" do
     path = fixture("a.so", needed: %w[libgcc_s.so.1 libc.so.6],
@@ -38,10 +38,16 @@ RSpec.describe Elf, :pure do
     expect(described_class.problems(path, glibc_floor: "2.17")).to eq([])
   end
 
+  it "reads the machine: x86_64 or aarch64" do
+    expect(described_class.machine(File.binread(fixture("x.so", needed: [], machine: 62)))).to eq("x86_64")
+    expect(described_class.machine(File.binread(fixture("a.so", needed: [], machine: 183)))).to eq("aarch64")
+    expect(described_class.machine(File.binread(fixture("o.so", needed: [], machine: 3)))).to eq("machine 3")
+  end
+
   it "names a library outside the system's, libssl among them" do
     path = fixture("ssl.so", needed: %w[libc.so.6 libssl.so.3])
     expect(described_class.problems(path, glibc_floor: "2.17")).to eq(
-      ["#{path} links libssl.so.3, outside libc, libm, libpthread, libdl, libgcc_s and ld-linux"]
+      ["#{path} links libssl.so.3, outside libc, libm, libpthread, libdl, librt, libutil, libgcc_s and ld-linux"]
     )
   end
 

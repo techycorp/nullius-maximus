@@ -2,14 +2,16 @@
 
 # The Linux bundle's checks (P2's plan, 2.5), read from the ELF file itself
 # (no readelf): the libraries it links (DT_NEEDED in .dynamic) are only
-# glibc's own and libgcc_s, and the symbol versions it needs from them
+# glibc's own (Rust's linux-gnu std links librt and libutil too) and
+# libgcc_s, and the symbol versions it needs from them
 # (.gnu.version_r) are at or below the glibc floor of the image it was built
 # in. Reads 64-bit little-endian ELF only (x86_64 and aarch64), through the
 # section headers.
 module Elf
-  SYSTEM = /\A(libc\.so\.6|libm\.so\.6|libpthread\.so\.0|libdl\.so\.2|libgcc_s\.so\.1|
-              ld-linux-(x86-64|aarch64)\.so\.[12])\z/x
-  SYSTEM_NAMES = "libc, libm, libpthread, libdl, libgcc_s and ld-linux"
+  SYSTEM = /\A(libc\.so\.6|libm\.so\.6|libpthread\.so\.0|libdl\.so\.2|librt\.so\.1|libutil\.so\.1|
+              libgcc_s\.so\.1|ld-linux-(x86-64|aarch64)\.so\.[12])\z/x
+  SYSTEM_NAMES = "libc, libm, libpthread, libdl, librt, libutil, libgcc_s and ld-linux"
+  MACHINES = { 62 => "x86_64", 183 => "aarch64" }.freeze
   SHT_DYNAMIC = 6
   SHT_GNU_VERNEED = 0x6ffffffe
   DT_NEEDED = 1
@@ -18,6 +20,12 @@ module Elf
 
   def elf64le?(bytes)
     bytes.bytesize >= 64 && bytes.byteslice(0, 4) == "\x7FELF".b && bytes.getbyte(4) == 2 && bytes.getbyte(5) == 1
+  end
+
+  # e_machine by name: x86_64 (62) or aarch64 (183), else "machine <n>".
+  def machine(bytes)
+    number = bytes.unpack1("@18S<")
+    MACHINES.fetch(number, "machine #{number}")
   end
 
   # Each section header as { type:, offset:, size:, link:, info: }.

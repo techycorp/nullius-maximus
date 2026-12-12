@@ -15,9 +15,9 @@ require_relative "../lib/nmax/version"
 # lib/nmax/<minor>/<bundle> per ABI (the bundle's name by Nmax::Platform) and
 # lib/nmax/build.json, for Ruby 3.1 to 4.0. And the fallback gem, platform
 # ruby, for any Ruby from 3.1: the gemspec's files and a build.json whose
-# platform is null, no bundle; RubyGems installs it where no platform gem
-# fits, and `require "nmax"` raises the loader's message saying why. No gem has
-# extensions: nothing compiles on install.
+# platform is null, no bundle, for Bundler to fall back on (docs/ruby.md,
+# "Install"); `require "nmax"` raises the loader's message saying why. No gem
+# has extensions: nothing compiles on install.
 module GemBuild
   SYSTEM_LIBRARIES = %r{\A(/usr/lib/|/System/)}
 

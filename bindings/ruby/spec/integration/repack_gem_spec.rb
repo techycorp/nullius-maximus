@@ -34,12 +34,12 @@ RSpec.describe "scripts/repack-gem.rb" do
 
   # A stand-in for rb-sys-dock's gem: a bundle per minor in `minors`, each a
   # fixture ELF linking `needed` and holding `holds` (the commit compiled in).
-  def rake_gem(minors, needed: %w[libc.so.6 libgcc_s.so.1], holds: nil)
+  def rake_gem(minors, needed: %w[libc.so.6 libgcc_s.so.1], holds: nil, machine: 62)
     stage = File.join(@dir, "rake")
     files = minors.map do |minor|
       path = "lib/nmax/#{minor}/nmax.so"
       FileUtils.mkdir_p(File.join(stage, File.dirname(path)))
-      File.binwrite(File.join(stage, path), ElfFixture.bytes(needed: needed) + holds.to_s.b)
+      File.binwrite(File.join(stage, path), ElfFixture.bytes(needed: needed, machine: machine) + holds.to_s.b)
       path
     end
     spec = Gem::Specification.new do |s|
@@ -54,7 +54,7 @@ RSpec.describe "scripts/repack-gem.rb" do
     File.join(stage, file)
   end
 
-  def repack(gem, platform: "x86_64-linux")
+  def repack(gem, platform: "x86_64-linux", commit: self.commit)
     Open3.capture2e(GemChecks.unbundled_env, RbConfig.ruby, File.join(rb, "scripts", "repack-gem.rb"),
                     "--gem", gem, "--platform", platform, "--commit", commit, "--glibc-floor", "2.17",
                     "--out", File.join(@dir, "out"))
@@ -82,7 +82,7 @@ RSpec.describe "scripts/repack-gem.rb" do
     log, status = repack(rake_gem(minors, needed: %w[libc.so.6 libssl.so.3], holds: commit))
     expect(status.success?).to be(false)
     expect(log).to include("repack-gem: lib/nmax/3.1/nmax.so links libssl.so.3, outside libc, libm, libpthread, " \
-                           "libdl, libgcc_s and ld-linux")
+                           "libdl, librt, libutil, libgcc_s and ld-linux")
     expect(out_files).to eq([])
   end
 
@@ -98,6 +98,27 @@ RSpec.describe "scripts/repack-gem.rb" do
     log, status = repack(rake_gem(minors, holds: "f" * 40))
     expect(status.success?).to be(false)
     expect(log).to include("repack-gem: lib/nmax/3.1/nmax.so doesn't hold the commit #{commit}")
+    expect(out_files).to eq([])
+  end
+
+  it "refuses aarch64 bundles for the x86_64-linux gem, naming the machine, and writes no gem" do
+    log, status = repack(rake_gem(minors, holds: commit, machine: 183), platform: "x86_64-linux")
+    expect(status.success?).to be(false)
+    expect(log).to include("repack-gem: lib/nmax/3.1/nmax.so is built for aarch64, not x86_64-linux")
+    expect(out_files).to eq([])
+  end
+
+  it "refuses a bundle holding the commit marked -dirty, and writes no gem" do
+    log, status = repack(rake_gem(minors, holds: "#{commit}-dirty"))
+    expect(status.success?).to be(false)
+    expect(log).to include("repack-gem: lib/nmax/3.1/nmax.so doesn't hold the commit #{commit}")
+    expect(out_files).to eq([])
+  end
+
+  it "refuses a --commit that isn't a full 40-hex SHA, and writes no gem" do
+    log, status = repack(rake_gem(minors, holds: commit), commit: commit[0, 12])
+    expect(status.success?).to be(false)
+    expect(log).to include("repack-gem: --commit #{commit[0, 12]} isn't a full 40-hex commit")
     expect(out_files).to eq([])
   end
 end

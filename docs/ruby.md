@@ -11,10 +11,15 @@ file.
 
 `techycorp-nmax` isn't on a public registry yet; `just gem-build` builds the arm64-darwin gem from this repository. It
 ships one gem per platform, `arm64-darwin`, `x86_64-linux` and `aarch64-linux` (glibc), each carrying native
-extensions for Ruby 3.1, 3.2, 3.3, 3.4 and 4.0, and a platform-independent fallback gem with none. RubyGems installs the
-fallback where no platform gem fits (Windows, another Ruby, or a `Gemfile.lock` without the platform), and
-`require "nmax"` then raises a message saying why; for a missing lockfile platform it names
-`bundle lock --add-platform <platform>`. On musl, RubyGems installs the Linux gem, and `require "nmax"` refuses it. It needs rspec-core `>= 3.13, < 4`.
+extensions for Ruby 3.1, 3.2, 3.3, 3.4 and 4.0, and a platform-independent fallback gem with none. It needs rspec-core
+`>= 3.13, < 4`.
+
+When Bundler installs the fallback gem, `require "nmax"` raises a message saying why: the platforms and Rubies nmax
+ships for and this one's, and, where this platform and Ruby are supported (a `Gemfile.lock` without the platform),
+`bundle lock --add-platform <platform>`. Bundler has been seen to pick the fallback for a Ruby the platform gem doesn't
+support (`bundle install --local`, Bundler 2.6.9, RubyGems 3.5.16, 2026-12-12); Windows, a lockfile without the
+platform and `gem install` haven't been checked. `gem install --local` of a platform gem for another Ruby fails
+instead. On musl, RubyGems takes the Linux gem, and `require "nmax"` refuses it.
 
 The Linux gems are built in rb-sys-dock's containers by the release workflow; nothing has run on Linux from a gem yet.
 

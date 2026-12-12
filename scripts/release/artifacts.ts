@@ -88,8 +88,9 @@ export const sha256 = (bytes: Uint8Array): string => createHash("sha256").update
 export const integrity = (bytes: Uint8Array): string => `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => Buffer.from(a).equals(Buffer.from(b));
 
-/** An artifact's members, paths from the package's root, and a gem's gemspec. */
-export type Unpacked = { readonly members: readonly Member[]; readonly gemspec: unknown };
+/** An artifact's members, paths from the package's root, a gem's gemspec, and
+ * what else is scanned for build paths (a gem's metadata.gz, decompressed). */
+export type Unpacked = { readonly members: readonly Member[]; readonly gemspec: unknown; readonly scanned: readonly Member[] };
 
 const member = (members: readonly Member[], path: string): Member | undefined => members.find((m) => m.path === path);
 
@@ -103,22 +104,34 @@ const underPrefix = (members: readonly Member[], prefix: string): readonly Membe
   return members.map((m) => ({ path: m.path.slice(prefix.length), bytes: m.bytes }));
 };
 
+const GEM_OUTER = ["metadata.gz", "data.tar.gz", "checksums.yaml.gz"];
+
+const outerMember = (outer: readonly Member[], path: string): Member => {
+  const found = member(outer, path);
+  if (!found) throw new Error(`not a gem: it holds no ${path}`);
+  return found;
+};
+
 const unpackGem = (bytes: Uint8Array): Unpacked => {
   const outer = untar(bytes);
-  const data = member(outer, "data.tar.gz");
-  const metadata = member(outer, "metadata.gz");
-  if (!data || !metadata) throw new Error("not a gem: no data.tar.gz or metadata.gz");
-  return { members: untar(gunzip(data.bytes)), gemspec: Bun.YAML.parse(text(gunzip(metadata.bytes))) };
+  const odd = outer.find((m) => !GEM_OUTER.includes(m.path));
+  if (odd) throw new Error(`the gem holds ${odd.path}, besides metadata.gz, data.tar.gz and checksums.yaml.gz`);
+  const metadata = gunzip(outerMember(outer, "metadata.gz").bytes);
+  return {
+    members: untar(gunzip(outerMember(outer, "data.tar.gz").bytes)),
+    gemspec: Bun.YAML.parse(text(metadata)),
+    scanned: [{ path: "metadata.gz", bytes: metadata }],
+  };
 };
 
 const unpackEntry = (entry: Entry, bytes: Uint8Array): Unpacked => {
   switch (entry.registry) {
     case "crates":
-      return { members: underPrefix(untar(gunzip(bytes)), `${entry.name}-${entry.version}/`), gemspec: null };
+      return { members: underPrefix(untar(gunzip(bytes)), `${entry.name}-${entry.version}/`), gemspec: null, scanned: [] };
     case "npm":
-      return { members: underPrefix(untar(gunzip(bytes)), "package/"), gemspec: null };
+      return { members: underPrefix(untar(gunzip(bytes)), "package/"), gemspec: null, scanned: [] };
     case "pypi":
-      return { members: unzip(bytes), gemspec: null };
+      return { members: unzip(bytes), gemspec: null, scanned: [] };
     case "rubygems":
       return unpackGem(bytes);
     default: {
@@ -163,8 +176,9 @@ const LICENSES = ["LICENSE", "THIRD-PARTY-NOTICES"] as const;
 const copiesFrom = (memberDir: string, committedDir: string): Reference["copies"] =>
   LICENSES.map((f) => [`${memberDir}${f}`, `${committedDir}${f}`] as const);
 
+// Every macOS artifact is for darwin-arm64.
 const nativeSpec = (machine: string | undefined, floor: string, minos: string): string =>
-  machine === undefined ? `macho:${minos}` : `elf:${machine}:${floor}`;
+  machine === undefined ? `macho:arm64:${minos}` : `elf:${machine}:${floor}`;
 
 const platformKey = (entry: Entry): string | undefined => entry.name.match(/^@techycorp\/nmax-(.+)$/)?.[1];
 
@@ -250,7 +264,8 @@ const listProblems = (entry: Entry, members: readonly Member[], list: readonly s
 const copyProblems = (entry: Entry, members: readonly Member[], copies: Reference["copies"]): readonly string[] =>
   copies.flatMap(([path, committed]) => {
     const found = member(members, path);
-    return found && !sameBytes(found.bytes, repoBytes(committed)) ? [`${entry.file}: ${path} differs from ${committed}`] : [];
+    if (!found) return [`${entry.file}: ships no ${path}, the copy of ${committed}`];
+    return sameBytes(found.bytes, repoBytes(committed)) ? [] : [`${entry.file}: ${path} differs from ${committed}`];
   });
 
 type Json = Readonly<Record<string, unknown>>;
@@ -273,9 +288,12 @@ const header = (members: readonly Member[], path: string, name: string): string 
   return found ? text(found.bytes).match(new RegExp(`^${name}: (.*)$`, "m"))?.[1]?.trim() : undefined;
 };
 
-const cargoVersion = (members: readonly Member[]): string | undefined => {
+type CargoToml = { readonly package?: { readonly version?: unknown } };
+
+const cargoVersion = (members: readonly Member[]): unknown => {
   const manifest = member(members, "Cargo.toml");
-  return manifest ? text(manifest.bytes).match(/^\[package\][^[]*?^version = "([^"]*)"/m)?.[1] : undefined;
+  const parsed = manifest ? attempt(() => Bun.TOML.parse(text(manifest.bytes)) as CargoToml, "Cargo.toml") : fail<CargoToml>("absent");
+  return parsed.ok ? parsed.value.package?.version : undefined;
 };
 
 const pinProblems = (entry: Entry, pins: Json, version: string): readonly string[] => [

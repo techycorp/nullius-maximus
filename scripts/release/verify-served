@@ -18,7 +18,8 @@
 // Names each problem and exits 1:
 //  - the manifest's files differ from expected.txt's for its version;
 //  - PyPI serves other files for the version, or RubyGems other platforms;
-//  - a served file's digest isn't the one its registry lists;
+//  - a registry lists an artifact without its digest field (fails closed),
+//    or a served file's digest isn't the one its registry lists;
 //  - an artifact missing before this release is served with a digest other
 //    than the built one's;
 //  - an artifact already published was built from another commit (a gem's or
@@ -83,9 +84,10 @@ const readJson = (path: string): Outcome<unknown> => attempt((): unknown => JSON
 
 const asManifest = (value: unknown): Outcome<Manifest> => {
   const m = value as Partial<Manifest>;
-  return typeof m.version === "string" && typeof m.commit === "string" && Array.isArray(m.artifacts)
-    ? ok(m as Manifest)
-    : fail("the manifest has no version, commit or artifacts");
+  if (typeof m.version !== "string" || typeof m.commit !== "string" || !Array.isArray(m.artifacts)) {
+    return fail("the manifest has no version, commit or artifacts");
+  }
+  return /^[0-9a-f]{40}$/.test(m.commit) ? ok(m as Manifest) : fail(`the manifest's commit ${m.commit} isn't a full commit hash`);
 };
 
 type State = "published" | "missing";
@@ -154,27 +156,34 @@ const docs = (served: string): Outcome<Docs> => {
 /** The digest the registry lists for `entry`, and which kind it is. */
 type Listed = { readonly kind: "sha256" | "integrity"; readonly digest: string } | { readonly kind: "none"; readonly why: string };
 
+// Fails closed: a record without its digest field is named, never skipped.
+const digest = (kind: "sha256" | "integrity", value: unknown, missing: string): Listed =>
+  typeof value === "string" && value !== "" ? { kind, digest: value } : { kind: "none", why: missing };
+
 const listed = (entry: Entry, d: Docs): Listed => {
+  const f = entry.file;
   switch (entry.registry) {
     case "pypi": {
-      const url = (d.pypi.urls ?? []).find((u) => u.filename === entry.file);
-      return url?.digests?.sha256 ? { kind: "sha256", digest: url.digests.sha256 } : { kind: "none", why: `PyPI serves no ${entry.file}` };
+      const url = (d.pypi.urls ?? []).find((u) => u.filename === f);
+      return url ? digest("sha256", url.digests?.sha256, `${f}: PyPI lists no digests.sha256`) : { kind: "none", why: `${f}: PyPI lists no such file` };
     }
     case "rubygems": {
       const v = d.rubygems.find((g) => g.number === entry.version && g.platform === entry.key);
-      return v?.sha ? { kind: "sha256", digest: v.sha } : { kind: "none", why: "" };
+      return v
+        ? digest("sha256", v.sha, `${f}: RubyGems lists no sha`)
+        : { kind: "none", why: `${f}: RubyGems lists no ${entry.version} gem for ${entry.key}` };
     }
     case "npm": {
-      const doc = d.npm(entry.file);
-      return doc?.version === entry.version && doc.dist?.integrity
-        ? { kind: "integrity", digest: doc.dist.integrity }
-        : { kind: "none", why: `npm serves no ${entry.name}@${entry.version}` };
+      const doc = d.npm(f);
+      return doc?.version === entry.version
+        ? digest("integrity", doc.dist?.integrity, `${f}: npm lists no dist.integrity`)
+        : { kind: "none", why: `${f}: npm serves no ${entry.name}@${entry.version}` };
     }
     case "crates": {
       const doc = d.crates(entry.name);
-      return doc?.version?.num === entry.version && doc.version.checksum
-        ? { kind: "sha256", digest: doc.version.checksum }
-        : { kind: "none", why: `crates.io serves no ${entry.name} ${entry.version}` };
+      return doc?.version?.num === entry.version
+        ? digest("sha256", doc.version.checksum, `${f}: crates.io lists no version.checksum`)
+        : { kind: "none", why: `${f}: crates.io serves no ${entry.name} ${entry.version}` };
     }
     default: {
       const exhaustive: never = entry.registry;
@@ -274,7 +283,7 @@ const entryProblems = (ctx: Context, entry: Entry, state: State | undefined): re
   const served = readIf(join(ctx.options.served, "files", entry.file));
   const builtBytes = readIf(join(ctx.options.artifacts, entry.file));
   const missing = [
-    ...(list.kind === "none" && list.why !== "" ? [list.why] : []),
+    ...(list.kind === "none" ? [list.why] : []),
     ...(served ? [] : [`the served directory lacks files/${entry.file}`]),
     ...(builtBytes ? [] : [`the artifacts directory lacks ${entry.file}`]),
     ...(state ? [] : [`${entry.file}: the ${entry.registry} pre-state doesn't list it`]),

@@ -4,13 +4,15 @@
 # 2.8), with the gem build's own readers: an ELF file through scripts/elf.rb
 # (the libraries it links, its glibc floor and its machine), a Mach-O file
 # through GemBuild.bundle_problems (otool: system libraries only, and its
-# minos). Each argument names one file:
+# minos) and lipo (its architectures, exactly <arch>). Each argument names
+# one file:
 #   elf:<machine>:<glibc floor>:<path>   (machine x86_64 or aarch64)
-#   macho:<minos>:<path>
+#   macho:<arch>:<minos>:<path>          (arch arm64 or x86_64)
 # Prints each problem on stderr; exit 1 if there is any, 2 on a bad argument.
 #
 # Usage: ruby bindings/ruby/scripts/native_check.rb SPEC...
 
+require "open3"
 require_relative "elf"
 require_relative "gem_build"
 
@@ -31,16 +33,23 @@ module NativeCheck
     built == machine ? problems : problems + ["#{path} is built for #{built}, not #{machine}"]
   end
 
+  def arch_problems(arch, path)
+    archs, status = Open3.capture2e("lipo", "-archs", path)
+    return ["#{path}: lipo can't read its architectures: #{archs.strip}"] unless status.success?
+
+    archs.strip == arch ? [] : ["#{path} is built for #{archs.strip}, not #{arch}"]
+  end
+
   ELF = /\Aelf:(?<machine>x86_64|aarch64):(?<floor>\d+\.\d+):(?<path>.+)\z/
-  MACHO = /\Amacho:(?<minos>\d+\.\d+):(?<path>.+)\z/
+  MACHO = /\Amacho:(?<arch>arm64|x86_64):(?<minos>\d+\.\d+):(?<path>.+)\z/
 
   def problems(spec)
     if (elf = ELF.match(spec))
       elf_problems(elf[:machine], elf[:floor], elf[:path])
     elsif (macho = MACHO.match(spec))
-      GemBuild.bundle_problems(macho[:path], macho[:minos])
+      GemBuild.bundle_problems(macho[:path], macho[:minos]) + arch_problems(macho[:arch], macho[:path])
     else
-      usage!("#{spec}: not elf:<machine>:<floor>:<path> or macho:<minos>:<path>")
+      usage!("#{spec}: not elf:<machine>:<floor>:<path> or macho:<arch>:<minos>:<path>")
     end
   end
 end

@@ -12,9 +12,9 @@
 //! good set passing is the control for every refusal: each refusal test
 //! changes one artifact of it.
 //!
-//! macOS only: artifact-check reads Mach-O with otool, as the release runs it
-//! on macos-latest. Each artifact's real bytes are checked by the release
-//! workflow's dry run.
+//! macOS only: artifact-check reads Mach-O with otool and lipo, as the
+//! release runs it on macos-latest. The real artifacts' bytes are not checked
+//! here; the release workflow's dry run (P2 part 7c) is to check them.
 
 #![cfg(target_os = "macos")]
 
@@ -183,10 +183,15 @@ File.binwrite(ARGV[1], ElfFixture.bytes(needed: ARGV[2].split(","),
     )
 }
 
-/// A Mach-O dylib for macOS `minos` and on, holding `holds` as the commit,
-/// and REMAPPED.
+/// An arm64 Mach-O dylib for macOS `minos` and on, holding `holds` as the
+/// commit, and REMAPPED.
 fn macho(minos: &str, holds: &str) -> Vec<u8> {
-    memo(format!("macho {minos} {holds}"), || {
+    macho_for("arm64", minos, holds)
+}
+
+/// `macho` for the architecture `arch`.
+fn macho_for(arch: &str, minos: &str, holds: &str) -> Vec<u8> {
+    memo(format!("macho {arch} {minos} {holds}"), || {
         let dir = scratch();
         let src = dir.join("x.c");
         std::fs::write(
@@ -199,6 +204,7 @@ fn macho(minos: &str, holds: &str) -> Vec<u8> {
         .unwrap();
         run(Command::new("cc")
             .arg("-dynamiclib")
+            .args(["-arch", arch])
             .arg(format!("-mmacosx-version-min={minos}"))
             .arg("-Wl,-install_name,@rpath/nmax.dylib")
             .arg("-o")
@@ -463,6 +469,11 @@ fn tar(dir: &Path, top: &str, format: &str, out: &Path) {
 
 /// A .gem of `stage`'s files for `platform`, built by RubyGems itself.
 fn gem(stage: &Stage, platform: &str, out: &Path) {
+    gem_spec(stage, platform, VERSION, "", out);
+}
+
+/// `gem` with the gemspec's version and description (none when empty).
+fn gem_spec(stage: &Stage, platform: &str, version: &str, description: &str, out: &Path) {
     let work = scratch();
     write_stage(&work, stage);
     run(Command::new("ruby")
@@ -470,7 +481,7 @@ fn gem(stage: &Stage, platform: &str, out: &Path) {
         .arg(
             r#"require "rubygems/package"
 require "fileutils"
-dir, platform, version, out = ARGV
+dir, platform, version, out, description = ARGV
 Dir.chdir(dir) do
   spec = Gem::Specification.new do |s|
     s.name = "techycorp-nmax"
@@ -479,14 +490,16 @@ Dir.chdir(dir) do
     s.authors = ["fixture"]
     s.files = Dir.glob("**/*", File::FNM_DOTMATCH).select { |f| File.file?(f) }.sort
     s.platform = platform
+    s.description = description unless description.empty?
   end
   FileUtils.mv(Gem::Package.build(spec), out)
 end"#,
         )
         .arg(&work)
         .arg(platform)
-        .arg(VERSION)
-        .arg(out));
+        .arg(version)
+        .arg(out)
+        .arg(description));
 }
 
 fn pack(e: &Entry, stage: &Stage, out: &Path) {
@@ -706,6 +719,12 @@ fn artifact_check_must_name_a_build_path_in_a_wheels_deflated_extension() {
             .unwrap()
             .extend_from_slice(b"\0/Users/x/leak.rs\0");
     });
+    let wheel = std::fs::read(dir.join(&file)).unwrap();
+    assert_eq!(
+        u16_at(&wheel, zip_entry(&wheel, "nmax/_core.abi3.so") + 10),
+        8,
+        "not deflated"
+    );
     assert_refused(
         &dir,
         &check(&dir),
@@ -1683,5 +1702,813 @@ fn verify_served_must_read_the_first_attempts_pre_state() {
             &file,
             &format!("RubyGems serves sha256 {served_sha}, not the built"),
         ],
+    );
+}
+
+// Malformed archives, built by hand: a tar from tar_of (ustar headers), a
+// zip from Python's zipfile (zip_of), a gem's outer tar from its members.
+
+/// A ustar archive of `entries` (path, type flag, body), with its two
+/// end-of-archive blocks.
+fn tar_of(entries: &[(&str, u8, &[u8])]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (path, flag, body) in entries {
+        let mut h = [0u8; 512];
+        h[..path.len()].copy_from_slice(path.as_bytes());
+        h[100..108].copy_from_slice(b"0000644\0");
+        h[108..116].copy_from_slice(b"0000000\0");
+        h[116..124].copy_from_slice(b"0000000\0");
+        h[124..136].copy_from_slice(format!("{:011o}\0", body.len()).as_bytes());
+        h[136..148].copy_from_slice(b"00000000000\0");
+        h[148..156].copy_from_slice(b"        ");
+        h[156] = *flag;
+        h[257..263].copy_from_slice(b"ustar\0");
+        h[263..265].copy_from_slice(b"00");
+        let sum: u32 = h.iter().map(|&b| u32::from(b)).sum();
+        h[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+        out.extend_from_slice(&h);
+        out.extend_from_slice(body);
+        out.resize(out.len().div_ceil(512) * 512, 0);
+    }
+    out.extend_from_slice(&[0u8; 1024]);
+    out
+}
+
+fn gzip(bytes: &[u8]) -> Vec<u8> {
+    let mut child = Command::new("gzip")
+        .args(["-c", "-n"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::io::Write::write_all(&mut child.stdin.take().unwrap(), bytes).unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    out.stdout
+}
+
+/// The npm main package's files as tar entries under `package/`.
+fn npm_main_entries() -> Vec<(String, u8, Vec<u8>)> {
+    npm_main_stage()
+        .into_iter()
+        .map(|(path, bytes)| (format!("package/{path}"), b'0', bytes))
+        .collect()
+}
+
+/// Writes the npm main package to `dir` as a gzipped tar of `entries`.
+fn write_npm_main(dir: &Path, entries: &[(String, u8, Vec<u8>)]) {
+    std::fs::write(dir.join(npm_main_file()), gzip(&tar_entries(entries))).unwrap();
+}
+
+fn tar_entries(entries: &[(String, u8, Vec<u8>)]) -> Vec<u8> {
+    let refs: Vec<(&str, u8, &[u8])> = entries
+        .iter()
+        .map(|(p, f, b)| (p.as_str(), *f, b.as_slice()))
+        .collect();
+    tar_of(&refs)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A zip of `entries` (path, bytes, method: stored, deflated or bzip2),
+/// written by Python's zipfile, which keeps any name and any duplicate.
+fn zip_of(out: &Path, entries: &[(String, Vec<u8>, &str)]) {
+    let spec: Vec<Value> = entries
+        .iter()
+        .map(|(p, b, m)| json!([p, hex(b), m]))
+        .collect();
+    let spec_file = scratch().join("spec.json");
+    std::fs::write(&spec_file, Value::Array(spec).to_string()).unwrap();
+    run(Command::new("python")
+        .arg("-I")
+        .arg("-c")
+        .arg(
+            r#"import json, sys, warnings, zipfile
+warnings.simplefilter("ignore")
+methods = {"stored": zipfile.ZIP_STORED, "deflated": zipfile.ZIP_DEFLATED, "bzip2": zipfile.ZIP_BZIP2}
+with zipfile.ZipFile(sys.argv[2], "w") as z:
+    for name, data, method in json.load(open(sys.argv[1])):
+        info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+        info.compress_type = methods[method]
+        z.writestr(info, bytes.fromhex(data))"#,
+        )
+        .arg(&spec_file)
+        .arg(out));
+}
+
+/// A wheel's files as zip entries, deflated, with `change` applied.
+fn wheel_entries(
+    file: &str,
+    change: impl FnOnce(&mut Stage),
+) -> Vec<(String, Vec<u8>, &'static str)> {
+    let mut s = stage(&entry(file));
+    change(&mut s);
+    s.into_iter().map(|(p, b)| (p, b, "deflated")).collect()
+}
+
+fn u16_at(b: &[u8], at: usize) -> usize {
+    usize::from(b[at]) | usize::from(b[at + 1]) << 8
+}
+
+fn u32_at(b: &[u8], at: usize) -> usize {
+    u16_at(b, at) | u16_at(b, at + 2) << 16
+}
+
+/// The offset of each central directory entry of a zip, with its name.
+fn zip_directory(bytes: &[u8]) -> Vec<(usize, String)> {
+    let end = (0..=bytes.len() - 22)
+        .rev()
+        .find(|&i| bytes[i..i + 4] == [0x50, 0x4b, 0x05, 0x06])
+        .unwrap();
+    let mut at = u32_at(bytes, end + 16);
+    let mut found = Vec::new();
+    for _ in 0..u16_at(bytes, end + 10) {
+        let name_len = u16_at(bytes, at + 28);
+        found.push((
+            at,
+            String::from_utf8_lossy(&bytes[at + 46..at + 46 + name_len]).into_owned(),
+        ));
+        at += 46 + name_len + u16_at(bytes, at + 30) + u16_at(bytes, at + 32);
+    }
+    found
+}
+
+fn zip_entry(bytes: &[u8], name: &str) -> usize {
+    zip_directory(bytes)
+        .into_iter()
+        .find(|(_, n)| n == name)
+        .unwrap_or_else(|| panic!("no {name} in the zip"))
+        .0
+}
+
+/// A good gem's outer members: metadata.gz, data.tar.gz, checksums.yaml.gz.
+fn gem_outer(file: &str) -> BTreeMap<String, Vec<u8>> {
+    let dir = scratch();
+    run(Command::new("tar")
+        .arg("-xf")
+        .arg(good().join(file))
+        .arg("-C")
+        .arg(&dir));
+    let members: BTreeMap<String, Vec<u8>> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|f| {
+            let f = f.unwrap();
+            (
+                f.file_name().into_string().unwrap(),
+                std::fs::read(f.path()).unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        members.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["checksums.yaml.gz", "data.tar.gz", "metadata.gz"]
+    );
+    members
+}
+
+fn write_gem_outer(dir: &Path, file: &str, members: &BTreeMap<String, Vec<u8>>) {
+    let entries: Vec<(String, u8, Vec<u8>)> = members
+        .iter()
+        .map(|(p, b)| (p.clone(), b'0', b.clone()))
+        .collect();
+    std::fs::write(dir.join(file), tar_entries(&entries)).unwrap();
+}
+
+#[test]
+fn artifact_check_must_name_a_truncated_tar() {
+    let dir = artifacts("tar-truncated");
+    let entries = npm_main_entries();
+    let first = entries[0].0.clone();
+    assert!(entries[0].2.len() > 10);
+    let mut bytes = tar_entries(&entries);
+    bytes.truncate(512 + 10);
+    std::fs::write(dir.join(npm_main_file()), gzip(&bytes)).unwrap();
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[&npm_main_file(), &format!("tar: {first} is truncated")],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_tar_without_its_end_blocks() {
+    let dir = artifacts("tar-no-end");
+    let mut bytes = tar_entries(&npm_main_entries());
+    bytes.truncate(bytes.len() - 1024);
+    std::fs::write(dir.join(npm_main_file()), gzip(&bytes)).unwrap();
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[&npm_main_file(), "tar: no end-of-archive blocks"],
+    );
+}
+
+/// Refuses the npm main package holding one more tar entry of type `flag`.
+fn assert_tar_type_refused(name: &str, flag: u8) {
+    let dir = artifacts(name);
+    let mut entries = npm_main_entries();
+    entries.push((
+        "package/odd".into(),
+        flag,
+        b"30 path=package/long\n".to_vec(),
+    ));
+    write_npm_main(&dir, &entries);
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[
+            &npm_main_file(),
+            &format!(
+                "tar: package/odd has type '{}', not a file or directory",
+                flag as char
+            ),
+        ],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_tar_symlink() {
+    assert_tar_type_refused("tar-symlink", b'2');
+}
+
+#[test]
+fn artifact_check_must_name_a_tar_hardlink() {
+    assert_tar_type_refused("tar-hardlink", b'1');
+}
+
+#[test]
+fn artifact_check_must_name_a_tar_pax_header() {
+    assert_tar_type_refused("tar-pax", b'x');
+}
+
+#[test]
+fn artifact_check_must_name_a_tar_gnu_long_name() {
+    assert_tar_type_refused("tar-gnu-long", b'L');
+}
+
+#[test]
+fn artifact_check_must_name_a_path_twice_in_a_tar() {
+    let dir = artifacts("tar-duplicate");
+    let mut entries = npm_main_entries();
+    let again = entries[0].clone();
+    entries.push(again);
+    write_npm_main(&dir, &entries);
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[
+            &npm_main_file(),
+            &format!("tar: {} appears twice", entries[0].0),
+        ],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_member_outside_package() {
+    let dir = artifacts("outside-package");
+    let mut entries = npm_main_entries();
+    entries.push(("other/index.js".into(), b'0', b"x".to_vec()));
+    write_npm_main(&dir, &entries);
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[&npm_main_file(), "other/index.js is outside package/"],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_member_outside_the_crate_prefix() {
+    let dir = artifacts("outside-crate");
+    let file = crate_file("nmax-core");
+    let prefix = format!("nmax-core-{VERSION}/");
+    let mut entries: Vec<(String, u8, Vec<u8>)> = crate_stage("nmax-core")
+        .into_iter()
+        .map(|(p, b)| (format!("{prefix}{p}"), b'0', b))
+        .collect();
+    entries.push(("nmax-core-0.5.0/src/lib.rs".into(), b'0', b"x".to_vec()));
+    std::fs::write(dir.join(&file), gzip(&tar_entries(&entries))).unwrap();
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[
+            &file,
+            &format!("nmax-core-0.5.0/src/lib.rs is outside {prefix}"),
+        ],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_zip_member_compressed_otherwise() {
+    let dir = artifacts("zip-bzip2");
+    let file = wheel_file("manylinux_2_28_x86_64");
+    let mut entries = wheel_entries(&file, |_| {});
+    entries
+        .iter_mut()
+        .find(|e| e.0 == "nmax/__init__.py")
+        .unwrap()
+        .2 = "bzip2";
+    zip_of(&dir.join(&file), &entries);
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[&file, "zip: nmax/__init__.py uses compression method 12"],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_path_twice_in_a_zip() {
+    let dir = artifacts("zip-duplicate");
+    let file = wheel_file("manylinux_2_28_x86_64");
+    let mut entries = wheel_entries(&file, |_| {});
+    entries.push(("nmax/__init__.py".into(), b"# again\n".to_vec(), "deflated"));
+    zip_of(&dir.join(&file), &entries);
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[&file, "zip: nmax/__init__.py appears twice"],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_zip_member_inflating_to_another_size() {
+    let dir = artifacts("zip-size");
+    let file = wheel_file("manylinux_2_28_x86_64");
+    zip_of(&dir.join(&file), &wheel_entries(&file, |_| {}));
+    let mut bytes = std::fs::read(dir.join(&file)).unwrap();
+    let at = zip_entry(&bytes, "nmax/_core.abi3.so");
+    let size = u32_at(&bytes, at + 24);
+    bytes[at + 24..at + 28].copy_from_slice(&u32::try_from(size + 1).unwrap().to_le_bytes());
+    std::fs::write(dir.join(&file), bytes).unwrap();
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[
+            &file,
+            &format!(
+                "zip: nmax/_core.abi3.so inflates to {size} bytes, not the {} its directory records",
+                size + 1
+            ),
+        ],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_member_climbing_out_of_the_archive() {
+    let dir = artifacts("zip-dotdot");
+    let file = wheel_file("manylinux_2_28_x86_64");
+    let mut entries = wheel_entries(&file, |_| {});
+    entries.push(("nmax/../../evil.py".into(), b"x".to_vec(), "deflated"));
+    zip_of(&dir.join(&file), &entries);
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[&file, "member nmax/../../evil.py leaves the archive"],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_an_absolute_member() {
+    let dir = artifacts("zip-absolute");
+    let file = wheel_file("manylinux_2_28_x86_64");
+    let mut entries = wheel_entries(&file, |_| {});
+    entries.push(("/etc/evil.py".into(), b"x".to_vec(), "deflated"));
+    zip_of(&dir.join(&file), &entries);
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[&file, "member /etc/evil.py leaves the archive"],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_gem_without_data_tar_gz() {
+    let dir = artifacts("gem-no-data");
+    let file = gem_file("x86_64-linux");
+    let mut members = gem_outer(&file);
+    members.remove("data.tar.gz").unwrap();
+    write_gem_outer(&dir, &file, &members);
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[&file, "not a gem: it holds no data.tar.gz"],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_an_unexpected_outer_gem_member() {
+    let dir = artifacts("gem-outer-extra");
+    let file = gem_file("x86_64-linux");
+    let mut members = gem_outer(&file);
+    members.insert("extra.txt".into(), b"x".to_vec());
+    write_gem_outer(&dir, &file, &members);
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[
+            &file,
+            "the gem holds extra.txt, besides metadata.gz, data.tar.gz and checksums.yaml.gz",
+        ],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_the_build_root_in_a_gems_metadata() {
+    let dir = artifacts("gem-metadata-root");
+    let file = gem_file("aarch64-linux");
+    let built_in = format!("{}/bindings/ruby", root().display());
+    gem_spec(
+        &stage(&entry(&file)),
+        "aarch64-linux",
+        VERSION,
+        &built_in,
+        &dir.join(&file),
+    );
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[&format!("{file}/metadata.gz"), &built_in],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_an_addons_build_json_from_another_commit() {
+    let dir = artifacts("node-commit");
+    let file = npm_file("linux-x64-gnu");
+    rebuild(&dir, &file, |s| {
+        s.insert("build.json".into(), node_build_json("linux-x64", OTHER));
+    });
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[
+            &file,
+            &format!("build.json records commit {OTHER}, not {COMMIT}"),
+        ],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_an_addons_build_json_at_another_version() {
+    let dir = artifacts("node-version");
+    let file = npm_file("linux-x64-gnu");
+    rebuild(&dir, &file, |s| {
+        s.insert(
+            "build.json".into(),
+            serde_json::to_vec(
+                &json!({ "version": "0.5.0", "commit": COMMIT, "platform": "linux-x64" }),
+            )
+            .unwrap(),
+        );
+    });
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[&file, "build.json records version 0.5.0, not 0.6.0"],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_gemspec_at_another_version() {
+    let dir = artifacts("gemspec-version");
+    let file = gem_file("x86_64-linux");
+    gem_spec(
+        &stage(&entry(&file)),
+        "x86_64-linux",
+        "0.5.0",
+        "",
+        &dir.join(&file),
+    );
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[&file, "the gemspec records version 0.5.0, not 0.6.0"],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_gems_build_json_at_another_version() {
+    let dir = artifacts("gem-build-version");
+    let file = gem_file("x86_64-linux");
+    rebuild(&dir, &file, |s| {
+        s.insert(
+            "lib/nmax/build.json".into(),
+            serde_json::to_vec(
+                &json!({ "version": "0.5.0", "commit": COMMIT, "abis": minors(), "platform": "x86_64-linux" }),
+            )
+            .unwrap(),
+        );
+    });
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[
+            &file,
+            "lib/nmax/build.json records version 0.5.0, not 0.6.0",
+        ],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_gems_build_json_for_another_platform() {
+    let dir = artifacts("gem-build-platform");
+    let file = gem_file("x86_64-linux");
+    rebuild(&dir, &file, |s| {
+        s.insert(
+            "lib/nmax/build.json".into(),
+            gem_build_json("aarch64-linux", COMMIT),
+        );
+    });
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[
+            &file,
+            "lib/nmax/build.json records platform aarch64-linux, not x86_64-linux",
+        ],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_fallback_gems_build_json_naming_a_platform() {
+    let dir = artifacts("fallback-platform");
+    let file = format!("techycorp-nmax-{VERSION}.gem");
+    rebuild(&dir, &file, |s| {
+        s.insert(
+            "lib/nmax/build.json".into(),
+            serde_json::to_vec(&json!({ "version": VERSION, "platform": "x86_64-linux" })).unwrap(),
+        );
+    });
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[
+            &file,
+            "lib/nmax/build.json records platform x86_64-linux, not null",
+        ],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_an_optional_dependency_on_no_platform_package() {
+    let dir = artifacts("pins-extra");
+    let file = npm_main_file();
+    rebuild(&dir, &file, |s| {
+        let mut extra = pins(VERSION);
+        extra["@techycorp/nmax-win32-x64-msvc"] = json!(VERSION);
+        s.insert("package.json".into(), main_package_json(extra));
+    });
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[
+            &file,
+            "optionalDependencies pins @techycorp/nmax-win32-x64-msvc, which is no platform package",
+        ],
+    );
+}
+
+const RUNNER_ROOT: &str = "/home/runner/work/nullius-maximus/nullius-maximus";
+
+#[test]
+fn artifact_check_must_name_a_second_build_root_in_a_text_member() {
+    let dir = artifacts("second-root-text");
+    let file = npm_main_file();
+    let script = npm_main_stage()
+        .into_keys()
+        .find(|p| p.ends_with(".js"))
+        .unwrap();
+    let leak = format!("// {RUNNER_ROOT}/bindings/node/ts/src/index.ts\n");
+    rebuild(&dir, &file, |s| {
+        s.insert(script.clone(), leak.clone().into_bytes());
+    });
+    let repo = root().display().to_string();
+    assert_refused(
+        &dir,
+        &check_with(&dir, &["--build-root", &repo, "--build-root", RUNNER_ROOT]),
+        &[&format!("{file}/{script}"), RUNNER_ROOT],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_second_build_root_in_a_native_library() {
+    let dir = artifacts("second-root-native");
+    let file = gem_file("x86_64-linux");
+    let leak = "/opt/builder/nmax/crates/nmax-core/src/lib.rs";
+    rebuild(&dir, &file, |s| {
+        s.get_mut("lib/nmax/3.1/nmax.so")
+            .unwrap()
+            .extend_from_slice(format!("{leak}\0").as_bytes());
+    });
+    let repo = root().display().to_string();
+    assert_refused(
+        &dir,
+        &check_with(
+            &dir,
+            &["--build-root", &repo, "--build-root", "/opt/builder/nmax"],
+        ),
+        &[&format!("{file}/lib/nmax/3.1/nmax.so"), leak],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_mach_o_addon_built_for_x86_64() {
+    let dir = artifacts("macho-arch");
+    let file = npm_file("darwin-arm64");
+    rebuild(&dir, &file, |s| {
+        s.insert(
+            "nmax.darwin-arm64.node".into(),
+            macho_for("x86_64", "11.0", COMMIT),
+        );
+    });
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[
+            &format!("{file}/nmax.darwin-arm64.node"),
+            "is built for x86_64, not arm64",
+        ],
+    );
+}
+
+#[test]
+fn artifact_check_must_read_a_crate_version_after_an_array() {
+    let dir = artifacts("cargo-toml-array");
+    let file = crate_file("nmax-html");
+    rebuild(&dir, &file, |s| {
+        s.insert(
+            "Cargo.toml".into(),
+            format!("[package]\nname = \"nmax-html\"\nauthors = [\"Joe <x@example.com>\"]\nversion = \"{VERSION}\"\n")
+                .into_bytes(),
+        );
+    });
+    let out = check(&dir);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stdout(&out), "artifact-check: ok (18 artifacts)\n");
+}
+
+#[test]
+fn artifact_check_must_name_a_tool_refusing_without_a_message() {
+    let dir = artifacts("silent-tool");
+    let bin = scratch();
+    let ruby = bin.join("ruby");
+    std::fs::write(&ruby, "#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(&ruby, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let out = Command::new(root().join("scripts/release/artifact-check"))
+        .arg(&dir)
+        .arg(VERSION)
+        .arg(COMMIT)
+        .args(["--gem-glibc-floor", "2.17", "--manifest"])
+        .arg(manifest_path(&dir))
+        .env("PATH", path)
+        .output()
+        .unwrap();
+    assert_refused(
+        &dir,
+        &out,
+        &["native-check refused (exit 1) without a message"],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_missing_license() {
+    let dir = artifacts("license-missing");
+    let file = wheel_file("manylinux_2_28_x86_64");
+    let member = info("licenses/LICENSE");
+    rebuild(&dir, &file, |s| {
+        s.remove(&member).unwrap();
+    });
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[
+            &file,
+            &format!("ships no {member}, the copy of bindings/python/LICENSE"),
+        ],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_subdirectory_as_extra() {
+    let dir = artifacts("subdirectory");
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &["the directory holds sub/, which expected.txt doesn't list"],
+    );
+}
+
+/// A served directory whose registry document for `file` lacks its digest.
+fn served_without_digest(name: &str, file: &str) -> (PathBuf, PathBuf, PathBuf) {
+    let (base, artifacts) = setup(name);
+    let served = write_served(&base, &served(), &artifacts);
+    let e = entry(file);
+    match e.registry.as_str() {
+        "pypi" => {
+            let mut doc = read_json(&served.join("pypi.json"));
+            for url in doc["urls"].as_array_mut().unwrap() {
+                if url["filename"] == file {
+                    url["digests"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("sha256")
+                        .unwrap();
+                }
+            }
+            write_json(&served.join("pypi.json"), &doc);
+        }
+        "rubygems" => {
+            let mut doc = read_json(&served.join("rubygems.json"));
+            for v in doc.as_array_mut().unwrap() {
+                if v["number"] == VERSION && v["platform"] == e.key.as_deref().unwrap() {
+                    v.as_object_mut().unwrap().remove("sha").unwrap();
+                }
+            }
+            write_json(&served.join("rubygems.json"), &doc);
+        }
+        "npm" => {
+            let path = served
+                .join("npm")
+                .join(format!("{}.json", file.trim_end_matches(".tgz")));
+            let mut doc = read_json(&path);
+            doc["dist"]
+                .as_object_mut()
+                .unwrap()
+                .remove("integrity")
+                .unwrap();
+            write_json(&path, &doc);
+        }
+        "crates" => {
+            let path = served.join("crates").join(format!("{}.json", e.name));
+            let mut doc = read_json(&path);
+            doc["version"]
+                .as_object_mut()
+                .unwrap()
+                .remove("checksum")
+                .unwrap();
+            write_json(&path, &doc);
+        }
+        other => panic!("{other}"),
+    }
+    (base, artifacts, served)
+}
+
+#[test]
+fn verify_served_must_name_a_gem_rubygems_lists_without_a_sha() {
+    let file = gem_file("x86_64-linux");
+    let (base, artifacts, served) = served_without_digest("served-no-sha", &file);
+    let gem = served.join("files").join(&file);
+    let mut bytes = std::fs::read(&gem).unwrap();
+    bytes.extend_from_slice(b"appended");
+    std::fs::write(&gem, bytes).unwrap();
+    assert_named(
+        &verify(&base, &artifacts, &served),
+        &[&file, "RubyGems lists no sha"],
+    );
+}
+
+#[test]
+fn verify_served_must_name_a_wheel_pypi_lists_without_a_sha256() {
+    let file = wheel_file("macosx_11_0_arm64");
+    let (base, artifacts, served) = served_without_digest("served-no-sha256", &file);
+    assert_named(
+        &verify(&base, &artifacts, &served),
+        &[&file, "PyPI lists no digests.sha256"],
+    );
+}
+
+#[test]
+fn verify_served_must_name_a_package_npm_lists_without_an_integrity() {
+    let file = npm_file("darwin-arm64");
+    let (base, artifacts, served) = served_without_digest("served-no-integrity", &file);
+    assert_named(
+        &verify(&base, &artifacts, &served),
+        &[&file, "npm lists no dist.integrity"],
+    );
+}
+
+#[test]
+fn verify_served_must_name_a_crate_crates_io_lists_without_a_checksum() {
+    let file = crate_file("nmax-fetch");
+    let (base, artifacts, served) = served_without_digest("served-no-checksum", &file);
+    assert_named(
+        &verify(&base, &artifacts, &served),
+        &[&file, "crates.io lists no version.checksum"],
+    );
+}
+
+#[test]
+fn verify_served_must_name_a_manifest_commit_that_is_no_commit_hash() {
+    let (base, artifacts) = setup("served-bad-commit");
+    let mut manifest = good_manifest().clone();
+    manifest["commit"] = json!("abc");
+    std::fs::write(base.join("manifest.json"), manifest.to_string()).unwrap();
+    let served = write_served(&base, &served(), &artifacts);
+    assert_named(
+        &verify(&base, &artifacts, &served),
+        &["the manifest's commit abc isn't a full commit hash"],
     );
 }

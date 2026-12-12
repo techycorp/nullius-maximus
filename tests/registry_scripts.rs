@@ -109,6 +109,37 @@ impl Stub {
         }
     }
 
+    /// A registry that answers 200 with its headers and the start of a
+    /// 100-byte body, then sends nothing more and closes the connection 20 s
+    /// later: a request timed only to its headers then fails on the closed
+    /// body, not on the timeout.
+    fn stalling() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                while reader.read_line(&mut line).unwrap_or(0) > 0 && line != "\r\n" {
+                    line.clear();
+                }
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 X\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{{\"urls\":"
+                );
+                let _ = stream.flush();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(20));
+                    drop(stream);
+                });
+            }
+        });
+        Self {
+            base,
+            seen: Arc::default(),
+        }
+    }
+
     fn seen(&self) -> Vec<Seen> {
         self.seen.lock().unwrap().clone()
     }
@@ -234,6 +265,52 @@ fn a_registry_that_never_answers_fails_after_the_timeout() {
         "{}",
         text(&o)
     );
+}
+
+/// The timeout covers the body too: the headers come at once, the body
+/// never ends.
+#[test]
+fn a_body_that_stalls_fails_after_the_timeout() {
+    let stub = Stub::stalling();
+    let o = against(
+        &stub,
+        "registry-status",
+        &["--timeout-ms", "300", "pypi", "nmax", "0.6.0", WHEEL],
+    );
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(
+        text(&o).contains(&format!(
+            "registry-status: {}/pypi/nmax/0.6.0/json gave no answer within 300 ms",
+            stub.base
+        )),
+        "{}",
+        text(&o)
+    );
+}
+
+/// `.` and `..` would name a URL path's own segment or its parent.
+#[test]
+fn a_name_version_or_key_of_dots_only_is_refused() {
+    for (args, what) in [
+        (vec!["pypi", ".", "0.6.0", WHEEL], "name ."),
+        (vec!["pypi", "nmax", ".", WHEEL], "version ."),
+        (vec!["pypi", "nmax", "0.6.0", "."], "platform or file ."),
+        (vec!["crates", "...", "0.6.0"], "name ..."),
+        (
+            vec!["npm", "@techycorp/.", "0.6.0"],
+            "npm name @techycorp/.",
+        ),
+    ] {
+        let mut cmd = Command::new(script("registry-status"));
+        cmd.arg("--print-url").args(&args).env_remove(OVERRIDE);
+        let o = run(cmd);
+        assert!(!o.status.success(), "{args:?}: {}", text(&o));
+        assert!(
+            text(&o).contains(&format!("registry-status: the {what} is refused: ")),
+            "{args:?}: {}",
+            text(&o)
+        );
+    }
 }
 
 #[test]

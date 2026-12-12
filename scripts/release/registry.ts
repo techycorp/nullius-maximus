@@ -11,7 +11,8 @@
 // redirect the release workflow. Set and empty, it is refused everywhere.
 //
 // Names, versions and keys go into URLs as they are, so each is held to a
-// small character set, and `..` is refused: see `checked`.
+// small character set, and `..` and a value of dots only (`.`, a path's own
+// segment) are refused: see `checked`.
 
 export const USER_AGENT = "nmax-release (+https://github.com/techycorp/nullius-maximus)";
 /** How long one request may take, answer and body, by default. */
@@ -59,12 +60,14 @@ const ALLOWED = {
   "platform or file": { pattern: PLAIN, says: "letters, digits and . _ -" },
 } as const;
 
-/** `value` if it is within `what`'s character set and holds no `..`. */
+/** `value` if it is within `what`'s character set, holds no `..` and isn't
+ * dots only (an npm name's scope and name each). */
 const checked = (what: keyof typeof ALLOWED, value: string): Outcome<string> => {
   const allowed = ALLOWED[what];
-  return allowed.pattern.test(value) && !value.includes("..")
+  const dotsOnly = value.split("/").some((part) => /^\.+$/.test(part));
+  return allowed.pattern.test(value) && !value.includes("..") && !dotsOnly
     ? ok(value)
-    : fail(`the ${what} ${value} is refused: only ${allowed.says}, and no ..`);
+    : fail(`the ${what} ${value} is refused: only ${allowed.says}, no .., and not dots only`);
 };
 
 /** `args` (registry, name, version, then the platform or file where the

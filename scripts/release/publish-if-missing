@@ -1,0 +1,35 @@
+#!/usr/bin/env bun
+// Usage: scripts/release/publish-if-missing <registry> <name> <version> [platform|file] -- <command> [args...]
+//
+// Runs <command> only when the artifact isn't published yet (P2's plan, 2.8),
+// so a re-run of the release skips what an earlier attempt published. Already
+// published: a ::warning:: and exit 0, the command not run. Missing: runs the
+// command and exits with its code, naming only the program: its arguments
+// may hold what mustn't be logged. Any other answer fails without running it.
+// Registries and the override: scripts/release/registry.ts.
+
+import { artifact, refuse, status, type Artifact } from "./registry.ts";
+
+const SCRIPT = "publish-if-missing";
+const args = process.argv.slice(2);
+const split = args.indexOf("--");
+const command = split === -1 ? [] : args.slice(split + 1);
+if (command.length === 0) refuse(SCRIPT, "usage: <registry> <name> <version> [platform|file] -- <command> [args...]");
+
+const describe = (a: Artifact): string => `${a.name} ${a.version}${a.key ? ` (${a.key})` : ""}`;
+
+const parsed = artifact(args.slice(0, split));
+if (!parsed.ok) refuse(SCRIPT, parsed.error);
+if (parsed.ok) {
+  const a = parsed.value;
+  const outcome = await status(a, process.env);
+  if (!outcome.ok) refuse(SCRIPT, outcome.error);
+  if (outcome.ok && outcome.value === "published") {
+    console.log(`::warning::${describe(a)} is already on ${a.registry}; not publishing it again`);
+  }
+  if (outcome.ok && outcome.value === "missing") {
+    console.log(`${SCRIPT}: ${describe(a)} is not on ${a.registry}; running ${command[0]}`);
+    const child = Bun.spawn(command, { stdio: ["inherit", "inherit", "inherit"] });
+    process.exit(await child.exited);
+  }
+}

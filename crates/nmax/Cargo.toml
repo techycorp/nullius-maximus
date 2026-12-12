@@ -38,5 +38,9 @@ name = "cargo"
 required-features = ["source"]
 
 [[test]]
+name = "github_actions"
+required-features = ["source"]
+
+[[test]]
 name = "custom_harness"
 harness = false

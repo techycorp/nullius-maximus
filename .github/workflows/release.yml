@@ -1,0 +1,38 @@
+# The release workflow, inert (P2's plan, part 7): it lands on master first
+# so that later dry runs can be dispatched against a branch (GitHub's docs:
+# crates/nmax/tests/github_actions.rs). For now it only checks that every
+# place stating nmax's version agrees. It publishes nothing: manual dispatch
+# only, a read-only token, no environment, no id-token, no secrets.
+# tests/release_workflow_inert.rs holds it to that.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Bun alone, for scripts/version-check; no cache in the release workflow.
+      # v5.3.0 (2026-11-21): ci.yml's pin.
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: bun
+          cache: false
+
+      - name: Version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          scripts/version-check "$version"

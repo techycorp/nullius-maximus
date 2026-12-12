@@ -1,0 +1,31 @@
+# Every artifact a release publishes (P2's plan, 4): one per line,
+# `<registry> <name> <version> [platform|file]`, `{version}` the release's
+# version. The key after the version is what scripts/release/registry-status
+# asks for: a PyPI file name, or an exact RubyGems platform (`ruby` for the
+# platform-independent gem). Read by scripts/release/wait-until-published;
+# tests/registry_scripts.rs checks it against the workspace's publishing
+# crates, bindings/node's package.json files and the gem platforms in
+# bindings/ruby/lib/nmax/platform.rb; the three wheel names are hard-coded in
+# that test.
+
+crates nmax-core {version}
+crates nmax-html {version}
+crates nmax-fetch {version}
+crates nmax-source {version}
+crates nmax-macros {version}
+crates nmax {version}
+crates nullius-maximus {version}
+
+npm @techycorp/nmax-darwin-arm64 {version}
+npm @techycorp/nmax-linux-arm64-gnu {version}
+npm @techycorp/nmax-linux-x64-gnu {version}
+npm @techycorp/nmax {version}
+
+pypi nmax {version} nmax-{version}-cp310-abi3-macosx_11_0_arm64.whl
+pypi nmax {version} nmax-{version}-cp310-abi3-manylinux_2_28_x86_64.whl
+pypi nmax {version} nmax-{version}-cp310-abi3-manylinux_2_28_aarch64.whl
+
+rubygems techycorp-nmax {version} arm64-darwin
+rubygems techycorp-nmax {version} x86_64-linux
+rubygems techycorp-nmax {version} aarch64-linux
+rubygems techycorp-nmax {version} ruby

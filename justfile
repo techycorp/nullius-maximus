@@ -15,8 +15,9 @@ release:
 test: py-venv
     cargo test --workspace
 
-# The whole gate: format check, clippy (with its feature sets) and tests over
-# every crate in the workspace, deps-check, version-check, crate-files, the
+# The whole gate: format check, the workflow lint (scripts/actionlint), clippy
+# (with its feature sets) and tests over every crate in the workspace,
+# deps-check, version-check, crate-files, the
 # THIRD-PARTY-NOTICES check (scripts/notices), the Rust assumption ratchet, the
 # macros' negative cases, the Linux targets, then ts-check, py-check,
 # py-integration and rb-check. A tree it already passed on is skipped
@@ -28,6 +29,7 @@ check:
     source "{{justfile_directory()}}/scripts/gate-memo.sh" check
     just py-venv
     cargo fmt --all -- --check
+    scripts/actionlint
     cargo clippy --workspace --all-targets -- -D warnings
     cargo clippy -p nmax --all-targets -- -D warnings
     cargo clippy -p nmax --features source --all-targets -- -D warnings

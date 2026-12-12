@@ -7,6 +7,7 @@ exclude = ["bindings/ruby"]
 version = "0.6.0"
 license = "MIT"
 authors = ["TechyCorp"]
+repository = "https://github.com/techycorp/nullius-maximus"
 
 [package]
 name = "nullius-maximus"
@@ -14,6 +15,10 @@ version.workspace = true
 edition = "2024"
 license.workspace = true
 authors.workspace = true
+description = "The nmax command-line tool: checks the claims your tests make about outside systems."
+repository.workspace = true
+readme = "README.md"
+include = ["src/**", "Cargo.toml", "README.md", "LICENSE", "THIRD-PARTY-NOTICES"]
 
 [[bin]]
 name = "nmax"

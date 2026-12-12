@@ -2,9 +2,12 @@
 name = "nmax-fetch"
 version.workspace = true
 edition = "2024"
-publish = false
 license.workspace = true
 authors.workspace = true
+description = "HTTP fetching for nmax's source-claim quote checks."
+repository.workspace = true
+readme = "README.md"
+exclude = ["tests/", "package-files.txt"]
 
 [dependencies]
 nmax-core = { version = "=0.6.0", path = "../nmax-core" }

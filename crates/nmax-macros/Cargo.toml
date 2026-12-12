@@ -2,9 +2,12 @@
 name = "nmax-macros"
 version.workspace = true
 edition = "2024"
-publish = false
 license.workspace = true
 authors.workspace = true
+description = "nmax's macros: #[nmax::claim], #[nmax::stand_in], #[nmax::perturbation] and more."
+repository.workspace = true
+readme = "README.md"
+exclude = ["tests/", "package-files.txt"]
 
 [lib]
 proc-macro = true

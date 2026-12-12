@@ -1,0 +1,10 @@
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+README.md
+THIRD-PARTY-NOTICES
+src/git.rs
+src/lib.rs
+src/real.rs

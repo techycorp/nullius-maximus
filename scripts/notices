@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Every package nmax ships carries a THIRD-PARTY-NOTICES naming its graph's
+# crates and their licenses (P2's plan, 2.7): the seven published crates
+# (all features, since a consumer may enable any) and the three bindings'
+# native code (default features, as their artifacts are built).
+# With no argument, scripts/notices-check checks each file against its graph;
+# with --write, cargo-about (mise.toml) regenerates each from about.toml and
+# about.hbs. Usage: scripts/notices [--write]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# <Cargo.toml> <package> <notices> [feature flags]
+ENTRIES=(
+    "crates/nmax-core/Cargo.toml nmax-core crates/nmax-core/THIRD-PARTY-NOTICES --all-features"
+    "crates/nmax-html/Cargo.toml nmax-html crates/nmax-html/THIRD-PARTY-NOTICES --all-features"
+    "crates/nmax-fetch/Cargo.toml nmax-fetch crates/nmax-fetch/THIRD-PARTY-NOTICES --all-features"
+    "crates/nmax-source/Cargo.toml nmax-source crates/nmax-source/THIRD-PARTY-NOTICES --all-features"
+    "crates/nmax-macros/Cargo.toml nmax-macros crates/nmax-macros/THIRD-PARTY-NOTICES --all-features"
+    "crates/nmax/Cargo.toml nmax crates/nmax/THIRD-PARTY-NOTICES --all-features"
+    "Cargo.toml nullius-maximus THIRD-PARTY-NOTICES --all-features"
+    "bindings/node/Cargo.toml nmax-node bindings/node/THIRD-PARTY-NOTICES"
+    "bindings/python/Cargo.toml nmax-py bindings/python/THIRD-PARTY-NOTICES"
+    "bindings/ruby/ext/nmax/Cargo.toml nmax bindings/ruby/THIRD-PARTY-NOTICES"
+)
+
+for entry in "${ENTRIES[@]}"; do
+    read -r manifest package notices flags <<<"$entry"
+    if [ "${1:-}" = "--write" ]; then
+        # shellcheck disable=SC2086 # flags is empty or one word
+        cargo-about generate --manifest-path "$manifest" -c about.toml $flags about.hbs -o "$notices"
+    else
+        # shellcheck disable=SC2086
+        scripts/notices-check "$manifest" "$package" "$notices" $flags
+    fi
+done

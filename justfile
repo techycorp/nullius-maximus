@@ -16,7 +16,8 @@ test: py-venv
     cargo test --workspace
 
 # The whole gate: format check, clippy (with its feature sets) and tests over
-# every crate in the workspace, deps-check, version-check, the Rust assumption ratchet, the
+# every crate in the workspace, deps-check, version-check, crate-files, the
+# THIRD-PARTY-NOTICES check (scripts/notices), the Rust assumption ratchet, the
 # macros' negative cases, the Linux targets, then ts-check, py-check,
 # py-integration and rb-check. A tree it already passed on is skipped
 # (scripts/gate-memo.sh; NMAX_GATE_FORCE=1 runs it anyway).
@@ -41,6 +42,11 @@ check:
     scripts/deps-check
     # The first `version = ` line of Cargo.toml is [workspace.package]'s.
     mise exec -- scripts/version-check "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
+    just crate-files
+    # notices-check reads every target's crates offline; a cold cache holds the host's only.
+    cargo fetch --locked
+    (cd bindings/ruby && cargo fetch --locked)
+    mise exec -- scripts/notices
     cargo run -q --bin nmax -- ratchet --features nmax/source,nmax/real
     just negative
     just linux-targets
@@ -298,6 +304,23 @@ mutants:
 
 [doc("check the Lean model and its mutants")]
 spec-all: spec mutants
+
+# Each published crate's .crate holds exactly its committed package-files.txt
+# (the root crate's is ./package-files.txt).
+[doc("check each published crate's file list")]
+crate-files:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for c in nmax-core nmax-html nmax-fetch nmax-source nmax-macros nmax; do
+        scripts/crate-files-check "crates/$c/Cargo.toml" "crates/$c/package-files.txt"
+    done
+    scripts/crate-files-check Cargo.toml package-files.txt
+
+# Regenerates every THIRD-PARTY-NOTICES with cargo-about (mise.toml), after a
+# dependency changes; the gate's scripts/notices then checks them.
+[doc("regenerate the THIRD-PARTY-NOTICES files")]
+notices:
+    mise exec -- scripts/notices --write
 
 [doc("format the code")]
 fmt:

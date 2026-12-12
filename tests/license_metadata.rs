@@ -104,9 +104,18 @@ fn the_license_is_mit_held_by_techycorp_and_each_packages_copy_is_the_same_bytes
         MIT,
         "LICENSE isn't the MIT text held by TechyCorp"
     );
-    // The gem's and the npm package's copies: each package ships the LICENSE
-    // at its own root.
-    for copy in ["bindings/ruby/LICENSE", "bindings/node/LICENSE"] {
+    // The gem's, the npm package's and each published crate's copies: each
+    // package ships the LICENSE at its own root.
+    for copy in [
+        "bindings/ruby/LICENSE",
+        "bindings/node/LICENSE",
+        "crates/nmax-core/LICENSE",
+        "crates/nmax-html/LICENSE",
+        "crates/nmax-fetch/LICENSE",
+        "crates/nmax-source/LICENSE",
+        "crates/nmax-macros/LICENSE",
+        "crates/nmax/LICENSE",
+    ] {
         let at = root().join(copy);
         assert!(at.is_file(), "no {copy}");
         assert_eq!(

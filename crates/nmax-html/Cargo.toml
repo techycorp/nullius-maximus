@@ -2,9 +2,12 @@
 name = "nmax-html"
 version.workspace = true
 edition = "2024"
-publish = false
 license.workspace = true
 authors.workspace = true
+description = "An HTML page's visible text, for nmax's source-claim quote checks."
+repository.workspace = true
+readme = "README.md"
+exclude = ["tests/", "package-files.txt"]
 
 [dependencies]
 html5ever = "0.40.1"

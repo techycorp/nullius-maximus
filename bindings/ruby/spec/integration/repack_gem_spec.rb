@@ -32,14 +32,19 @@ RSpec.describe "scripts/repack-gem.rb" do
     end
   end
 
+  # A remapped source path, as a real bundle built with scripts/remap-rustflags holds.
+  remapped_path = "\0/nmax/crates/nmax-core/src/lib.rs\0".b.freeze
+  let(:remapped_path) { remapped_path }
+
   # A stand-in for rb-sys-dock's gem: a bundle per minor in `minors`, each a
   # fixture ELF linking `needed` and holding `holds` (the commit compiled in).
-  def rake_gem(minors, needed: %w[libc.so.6 libgcc_s.so.1], holds: nil, machine: 62)
+  def rake_gem(minors, needed: %w[libc.so.6 libgcc_s.so.1], holds: nil, machine: 62, remapped: true)
     stage = File.join(@dir, "rake")
     files = minors.map do |minor|
       path = "lib/nmax/#{minor}/nmax.so"
       FileUtils.mkdir_p(File.join(stage, File.dirname(path)))
-      File.binwrite(File.join(stage, path), ElfFixture.bytes(needed: needed, machine: machine) + holds.to_s.b)
+      bytes = ElfFixture.bytes(needed: needed, machine: machine) + (remapped ? remapped_path : "".b)
+      File.binwrite(File.join(stage, path), bytes + holds.to_s.b)
       path
     end
     spec = Gem::Specification.new do |s|
@@ -119,6 +124,20 @@ RSpec.describe "scripts/repack-gem.rb" do
     log, status = repack(rake_gem(minors, holds: commit), commit: commit[0, 12])
     expect(status.success?).to be(false)
     expect(log).to include("repack-gem: --commit #{commit[0, 12]} isn't a full 40-hex commit")
+    expect(out_files).to eq([])
+  end
+
+  it "refuses a bundle holding a build machine's path, naming the bundle and the path, and writes no gem" do
+    log, status = repack(rake_gem(minors, holds: "#{commit}\0/home/runner/work/nmax/src/lib.rs\0"))
+    expect(status.success?).to be(false)
+    expect(log).to match(%r{repack-gem: .*lib/nmax/3\.1/nmax\.so: \d+: /home/runner/work/nmax/src/lib\.rs})
+    expect(out_files).to eq([])
+  end
+
+  it "refuses a bundle holding no remapped path, naming the bundle, and writes no gem" do
+    log, status = repack(rake_gem(minors, holds: commit, remapped: false))
+    expect(status.success?).to be(false)
+    expect(log).to match(%r{repack-gem: .*lib/nmax/3\.1/nmax\.so: holds no remapped path})
     expect(out_files).to eq([])
   end
 end

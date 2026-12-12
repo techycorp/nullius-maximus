@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../scripts/elf"
+require_relative "../../scripts/path_check"
 
 # The ELF reader on the Linux gate's own build (rb-check's scripts/compile.rb,
 # lib/nmax/nmax.so), real linker output: it reads libc.so.6 among the NEEDED
@@ -15,6 +16,11 @@ RSpec.describe "the ELF checks on the local build" do
     bytes = File.binread(bundle)
     expect(Elf.needed(bytes)).to include("libc.so.6")
     expect(Elf.versions(bytes).grep(/\AGLIBC_2\.\d/)).not_to be_empty
+  end
+
+  it "finds no build machine's path in the local build" do
+    expect(File.file?(bundle)).to be(true), "no #{bundle}: rb-check compiles it first"
+    expect(PathCheck.problems([bundle])).to eq([])
   end
 
   it "links only the system libraries" do

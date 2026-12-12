@@ -57,6 +57,16 @@ def headers(text: str) -> Message:
     return Parser().parsestr(text)
 
 
+def test_the_wheel_must_ship_exactly_the_files_wheel_files_txt_lists(wheel: Path) -> None:
+    version = headers(dist_info(wheel, "METADATA"))["Version"]
+    assert version
+    listed = (CRATE / "wheel-files.txt").read_text().replace("{version}", version).split()
+    with zipfile.ZipFile(wheel) as archive:
+        shipped = [entry for entry in archive.namelist() if not entry.endswith("/")]
+    assert len(shipped) > 0
+    assert sorted(shipped) == sorted(listed)
+
+
 def test_the_wheel_must_be_tagged_cp310_abi3(wheel: Path) -> None:
     tags = headers(dist_info(wheel, "WHEEL")).get_all("Tag") or []
     assert len(tags) == 1, tags

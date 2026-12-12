@@ -27,6 +27,8 @@ python-packages = ["nmax"]
 python-source = "src"
 # Every install builds with the committed Cargo.lock (cargo --locked).
 locked = true
+# Bytecode a local import left in src/nmax never ships.
+exclude = ["**/__pycache__/**"]
 
 [build-system]
 requires = ["maturin==1.16.0"]

@@ -22,31 +22,43 @@
 // into the platform package's directory, bindings/node/npm/<key>, leaving
 // ts/native as it was. <key> must be this platform's: cargo builds for the
 // host, so each platform's addon is built on that platform.
+//
+// `--napi-cross`, with `--target <key>` for a Linux glibc key: the shipped
+// addon is built through napi's cross toolchain, glibc 2.17
+// (scripts/addon-build.mjs' napiCross), and copied from
+// target/remapped/<triple>/release.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { hereNow, targetFor } from "../bindings/node/ts/dist/platform.js";
-import { librarySource, remappedEnv, remappedTargetDir } from "./addon-build.mjs";
+import { librarySource, napiCross, remappedEnv, remappedTargetDir } from "./addon-build.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = join(root, "bindings", "node");
+
+const args = process.argv.slice(2);
+const flag = args.indexOf("--target");
+const wanted = flag === -1 ? undefined : args[flag + 1];
+const cross = args.includes("--napi-cross");
+const unknown = args.filter((arg, i) => !(i === flag || (flag !== -1 && i === flag + 1) || arg === "--napi-cross"));
+if (unknown.length > 0) {
+  console.error(`build-addon: unknown argument ${unknown[0]}; usage: build-addon.mjs [--target <key> [--napi-cross]]`);
+  process.exit(1);
+}
+if (cross && flag === -1) {
+  console.error("build-addon: --napi-cross needs --target <key>");
+  process.exit(1);
+}
+
 const picked = targetFor(hereNow());
 if (!picked.ok) {
   console.error(`build-addon: ${picked.message}`);
   process.exit(1);
 }
 const target = picked.value;
-
-const args = process.argv.slice(2);
-const flag = args.indexOf("--target");
-const wanted = flag === -1 ? undefined : args[flag + 1];
-const unknown = args.filter((arg, i) => !(i === flag || (flag !== -1 && i === flag + 1)));
-if (unknown.length > 0) {
-  console.error(`build-addon: unknown argument ${unknown[0]}; usage: build-addon.mjs [--target <key>]`);
-  process.exit(1);
-}
 if (flag !== -1 && wanted !== target.key) {
   console.error(`build-addon: --target ${wanted ?? "(no key)"} isn't this platform's key, ${target.key}; build each platform's addon on it`);
   process.exit(1);
@@ -92,8 +104,28 @@ const build = (features, name) => {
   console.error(`build-addon: ${shown}/${name} ${version} ${commit}`);
 };
 
+/** The shipped addon through napi's cross toolchain, copied to `out`/`name`. */
+const buildCross = (name) => {
+  const scratch = mkdtempSync(join(tmpdir(), "nmax-napi-"));
+  const plan = napiCross(root, target.key, scratch);
+  if (!plan.ok) {
+    rmSync(scratch, { recursive: true, force: true });
+    console.error(`build-addon: ${plan.message}`);
+    process.exit(1);
+  }
+  execFileSync(plan.command, plan.args, {
+    cwd: pkg,
+    stdio: "inherit",
+    env: { ...remapped.vars, NMAX_PACKAGE_VERSION: version, NMAX_COMMIT: commit },
+  });
+  rmSync(scratch, { recursive: true, force: true });
+  copyFileSync(librarySource(root, target.library, plan.triple), join(out, name));
+  console.error(`build-addon: ${shown}/${name} ${version} ${commit} (${plan.triple}, napi cross)`);
+};
+
 // No test addon outlives a build that fails before replacing it.
 if (wanted === undefined) rmSync(join(out, target.testAddon), { force: true });
-build([], target.addon);
+if (cross) buildCross(target.addon);
+else build([], target.addon);
 writeFileSync(join(out, "build.json"), `${JSON.stringify({ version, commit, platform: target.record }, null, 2)}\n`);
 if (wanted === undefined) build(["--features", "local-network"], target.testAddon);

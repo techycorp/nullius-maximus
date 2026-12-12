@@ -7,8 +7,9 @@
 # Scope:    pyo3 0.28.2, maturin 1.16.0's `develop --release` build with `local-network`;
 #           darwin-arm64 (macOS 15), where the file is `_core.cpython-313-darwin.so`, and
 #           linux-x64 and linux-arm64 (ubuntu-24.04, glibc 2.39), where maturin built
-#           cp313-linux_x86_64 and cp313-linux_aarch64 wheels and the file is named by the
-#           interpreter's EXT_SUFFIX (by CPython's convention `.cpython-313-<arch>-linux-gnu.so`;
+#           cp313-cp313-linux_x86_64 and cp313-cp313-linux_aarch64 wheels and the file is
+#           named by the interpreter's EXT_SUFFIX (by CPython's convention
+#           `.cpython-313-<arch>-linux-gnu.so`;
 #           the Linux file names weren't recorded); reds seen on each (Linux in CI run
 #           48912661476, 2026-12-12). The import runs in a child Python (`-c`), the package
 #           copied to a temp dir put first on `sys.path`, so the copy is the one loaded

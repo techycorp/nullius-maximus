@@ -77,8 +77,12 @@ Run from this repository's root:
 - Gate memo: a checkout of a tree that already passed the same suites skips the gate (`scripts/gate-memo.sh`, keyed by the suites). `NMAX_GATE_FORCE=1` runs a gate anyway. A worktree that needs the gate's products (the addon `just real` uses) runs it with `NMAX_GATE_FORCE=1`.
 - One target dir per worktree (tested by `tests/gate_targets.rs`): every gate builds in its own worktree's target dirs, because a target dir shared across worktrees once let one worktree link another's artifacts (cargo 1.99.1, apparently because cargo judges a path crate fresh by mtime; observed once, not tested).
 - Iterate on the tests being touched (single files, single crates); run `just check` at checkpoints.
-- Fewer PRs: group related work into one PR where it makes sense, with one review, one fix round and one CI cycle.
-- Commit early and often, in small parts, as many as needed: commits are cheap, so don't hold them back to keep the count low. Pushes, PRs and CI runs are the expensive part: they happen once per larger body of related work, when it's ready for review (one PR, one review, one CI cycle). Exception: push when a step can only make progress through CI (e.g. release dry runs).
+- Branches, commits and review:
+  - One feature is one branch and one PR. A separate PR only for work that is useful on its own, or that later work depends on.
+  - Commit early and often, in small parts.
+  - Each commit is reviewed as it is made, by one reviewer subagent given that commit's diff and sources; two reviewers for risky commits (publishing, tokens, the release workflow). Fixes are follow-up commits, reviewed the same way.
+  - At PR time, one integration pass over the whole branch checks only how the reviewed commits fit together.
+  - Push when CI evidence is needed (e.g. release dry runs) or when the feature is done. CI on the PR's merge ref is the merged-tree check (see "CI and the gate's suites").
 - Suggest mathlib, Batteries, TLA+ or similar as soon as they're valuable and needed; add them only with the maintainer's OK.
 
 - Keep filesystem access in `repo.rs` and validation in the pure checker.

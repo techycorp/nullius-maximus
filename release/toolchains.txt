@@ -1,0 +1,14 @@
+# napi's cross toolchains the release builds the Linux npm addons with
+# (P2's plan, 1a): `<package> <version> <sha512 integrity>`, one per line.
+# scripts/release/fetch-cross-toolchain fetches the tarball, refuses it unless
+# its sha512 is the one here, and unpacks it where `napi build
+# --use-napi-cross` reuses it instead of downloading its own. The version is
+# bindings/node/bun.lock's @napi-rs/cross-toolchain, which names the
+# directory napi looks in (tests/cross_toolchain.rs).
+#
+# Each value was read from two sources that agree (2026-12-12): the
+# registry's `npm view <package>@<version> dist.integrity`, and the sha512 of
+# the tarball downloaded from its dist.tarball URL (openssl dgst -sha512).
+
+@napi-rs/cross-toolchain-x64-target-x86_64 1.0.5 sha512-xG2wh8a81OW9m43jTqFbfmsBNwRmnb/wjyvaleP6JXv2cbTQ5Ro7Di8H8xu444IrPUf6469P7sZr99sVXieShw==
+@napi-rs/cross-toolchain-arm64-target-aarch64 1.0.5 sha512-+a+lHW+UQYga2828pfj3CpJ0YDzbrUbt/IzgXraKT9oXBAIyyXY1zcp9j195kgiBS+ni7BH4rQTPPwQeaXOhlg==

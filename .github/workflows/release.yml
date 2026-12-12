@@ -114,14 +114,13 @@ jobs:
         include:
           - key: darwin-arm64
             os: macos-latest
-            cross: ""
           # napi's cross toolchain links against glibc 2.17 (P2's plan, 1a).
           - key: linux-x64-gnu
             os: ubuntu-24.04
-            cross: --napi-cross
+            triple: x86_64-unknown-linux-gnu
           - key: linux-arm64-gnu
             os: ubuntu-24.04-arm
-            cross: --napi-cross
+            triple: aarch64-unknown-linux-gnu
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -139,9 +138,22 @@ jobs:
       - name: Install
         working-directory: bindings/node
         run: bun install --frozen-lockfile
-      - name: Build
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: node scripts/build-addon.mjs --target "${{ matrix.key }}"
+      # napi's cross toolchain, its tarball's sha512 checked against
+      # release/toolchains.txt and unpacked where napi reuses it; npm offline,
+      # so napi can't fetch another (A27).
+      - name: Toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: scripts/release/fetch-cross-toolchain "${{ matrix.triple }}"
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        env:
+          npm_config_offline: "true"
+        run: node scripts/build-addon.mjs --target "${{ matrix.key }}" --napi-cross
+      - name: Clean tree
         run: |
-          node scripts/build-addon.mjs --target "${{ matrix.key }}" ${{ matrix.cross }}
           dirty=$(git status --porcelain)
           if [ -n "$dirty" ]; then
             echo "::error::the build left the tree dirty:"

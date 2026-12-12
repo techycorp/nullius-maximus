@@ -560,3 +560,48 @@ fn gem_push_without_its_host_is_refused() {
         "publish-rubygems: gem push without --host https://rubygems.org",
     );
 }
+
+// 12. napi's cross build runs only on the toolchain fetch-cross-toolchain
+// verified, and can't download its own.
+
+const TOOLCHAIN_STEP: &str = "      - name: Toolchain\n        run: scripts/release/fetch-cross-toolchain x86_64-unknown-linux-gnu\n";
+const UNVERIFIED: &str = "build: --napi-cross runs before scripts/release/fetch-cross-toolchain has verified napi's toolchain";
+
+#[test]
+fn a_napi_cross_build_without_the_toolchain_check_is_refused() {
+    let out = check(&broken(TOOLCHAIN_STEP, ""));
+    assert_refused(&out, UNVERIFIED);
+}
+
+#[test]
+fn a_toolchain_check_after_the_napi_cross_build_is_refused() {
+    let without = broken(TOOLCHAIN_STEP, "");
+    let build = "      - name: Build\n";
+    assert_eq!(without.matches(build).count(), 1);
+    let out = check(&without.replacen(build, &format!("{TOOLCHAIN_STEP}{build}"), 1));
+    assert_refused(&out, UNVERIFIED);
+}
+
+#[test]
+fn a_napi_cross_build_that_may_download_is_refused() {
+    let out = check(&broken(
+        "        env:\n          npm_config_offline: \"true\"\n        run: node scripts/build-addon.mjs",
+        "        run: node scripts/build-addon.mjs",
+    ));
+    assert_refused(
+        &out,
+        "build: the --napi-cross step needs npm_config_offline: \"true\", so napi can't download its own toolchain",
+    );
+}
+
+#[test]
+fn napi_cross_passed_through_the_matrix_is_refused() {
+    let out = check(&broken(
+        "          - os: macos-latest\n",
+        "          - os: macos-latest\n            cross: --napi-cross\n",
+    ));
+    assert_refused(
+        &out,
+        "build: --napi-cross must be written in the step that runs it, not in the job's matrix",
+    );
+}

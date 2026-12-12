@@ -11,17 +11,20 @@ require "open3"
 module PathCheck
   ROOT = File.expand_path("../../..", __dir__)
   SCRIPT = File.join(ROOT, "scripts", "path-check")
+  TOTAL = /\Apath-check: \d+ build-machine paths? in \d+ files?\z/
 
   module_function
 
   # path-check's lines naming each leak in `files`, or a file with no remapped
-  # path; empty when they're clean. Raises on bad usage, an unreadable file or
-  # no rustc sysroot (path-check's exit 2).
+  # path, each naming its file (path-check's total left out); empty when
+  # they're clean. Raises on bad usage, an unreadable file or no rustc sysroot
+  # (path-check's exit 2), or when it was killed.
   def problems(files)
     out, status = Open3.capture2e(SCRIPT, "--root", ROOT, "--expect-remapped", *files)
+    raise "path-check was killed (#{status}):\n#{out}" if status.exitstatus.nil?
     return [] if status.exitstatus.zero?
     raise "path-check failed (exit #{status.exitstatus}):\n#{out}" unless status.exitstatus == 1
 
-    out.lines(chomp: true).reject(&:empty?)
+    out.lines(chomp: true).reject { |line| line.empty? || line.match?(TOTAL) }
   end
 end

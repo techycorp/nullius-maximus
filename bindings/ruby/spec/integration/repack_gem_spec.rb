@@ -137,8 +137,7 @@ RSpec.describe "scripts/repack-gem.rb" do
   it "refuses a bundle holding no remapped path, naming the bundle, and writes no gem" do
     log, status = repack(rake_gem(minors, holds: commit, remapped: false))
     expect(status.success?).to be(false)
-    expect(log).to match(%r{repack-gem: .*lib/nmax/3\.1/nmax\.so})
-    expect(log).to include("/nmax/")
+    expect(log).to match(%r{repack-gem: .*lib/nmax/3\.1/nmax\.so: holds no remapped path})
     expect(out_files).to eq([])
   end
 end

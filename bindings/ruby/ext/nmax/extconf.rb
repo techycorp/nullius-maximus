@@ -3,12 +3,11 @@
 require "mkmf"
 require "open3"
 require "rb_sys/mkmf"
+require_relative "../../scripts/remap_env"
 
-# Cargo reads CARGO_ENCODED_RUSTFLAGS in place of RUSTFLAGS, which would drop the remap below.
-if ENV.key?("CARGO_ENCODED_RUSTFLAGS")
-  abort "extconf: CARGO_ENCODED_RUSTFLAGS is set, and cargo would read it in place of RUSTFLAGS, dropping the " \
-        "path remap; unset it"
-end
+# The variables that would drop or beat the remap below (scripts/remap_env.rb).
+remap_problems = RemapEnv.problems(ENV.to_h)
+abort "extconf: #{remap_problems.join('; ')}" unless remap_problems.empty?
 
 # scripts/remap-rustflags' flags (P2's plan, 2.6), one per line: they map the repo root, cargo home and the
 # rustc sysroot to /nmax, /cargo and /rustup, keeping the build machine's paths out of the bundle.
@@ -29,7 +28,9 @@ create_rust_makefile(test_build ? "nmax_test/nmax_test" : "nmax/nmax") do |r|
     # The oldest macOS the bundle loads on, recorded as its minos (LC_BUILD_VERSION).
     "MACOSX_DEPLOYMENT_TARGET" => "11.0"
   }
-  # rb_sys exports these into RUSTFLAGS for cargo, so they reach a build in rb-sys-dock too.
+  # rb_sys's Makefile exports these into RUSTFLAGS for cargo, before any inherited RUSTFLAGS
+  # (scripts/remap_env.rb quotes it). That they reach a build in rb-sys-dock the same way is an
+  # assumption until part 7's dry run.
   r.extra_rustflags = remap.lines(chomp: true).reject(&:empty?)
   # Builds only from the committed bindings/ruby/Cargo.lock.
   r.extra_cargo_args << "--locked"

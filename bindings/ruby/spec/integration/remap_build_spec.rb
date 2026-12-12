@@ -42,6 +42,28 @@ RSpec.describe "the remapped Ruby build" do
     expect(File.exist?(File.join(@dir, "Makefile"))).to be(false)
   end
 
+  it "refuses RB_SYS_EXTRA_RUSTFLAGS, which would replace the remap, and writes no Makefile" do
+    log, status = extconf("RB_SYS_EXTRA_RUSTFLAGS" => "-g")
+    expect(status.success?).to be(false)
+    expect(log).to include("extconf: RB_SYS_EXTRA_RUSTFLAGS is set, and it would replace the path remap")
+    expect(File.exist?(File.join(@dir, "Makefile"))).to be(false)
+  end
+
+  it "refuses an inherited RUSTFLAGS holding --remap-path-prefix, and writes no Makefile" do
+    log, status = extconf("RUSTFLAGS" => "--remap-path-prefix=/a=/b")
+    expect(status.success?).to be(false)
+    expect(log).to include("extconf: RUSTFLAGS holds --remap-path-prefix")
+    expect(File.exist?(File.join(@dir, "Makefile"))).to be(false)
+  end
+
+  it "has scripts/compile.rb refuse RB_SYS_EXTRA_RUSTFLAGS before rake runs, so a configured build can't skip it" do
+    log, status = Open3.capture2e({ "RB_SYS_EXTRA_RUSTFLAGS" => "-g" }, RbConfig.ruby,
+                                  File.join(rb, "scripts", "compile.rb"), chdir: rb)
+    expect(status.success?).to be(false)
+    expect(log).to include("compile: RB_SYS_EXTRA_RUSTFLAGS is set, and it would replace the path remap")
+    expect(log).not_to include("cargo")
+  end
+
   it "has rake build into bindings/ruby/target/remapped when RB_SYS_CARGO_TARGET_DIR is unset" do
     code = 'require "rake"; load "Rakefile"; Rake::Task["rb_sys:env:default"].invoke; ' \
            'print ENV.fetch("RB_SYS_CARGO_TARGET_DIR")'

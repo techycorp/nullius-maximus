@@ -147,9 +147,10 @@ module GemBuild
   end
 
   # Why the bundle at `path` can't ship: a library outside the system's, a
-  # minos above `target`, or a build machine's path (PathCheck). Empty when it can. The check is otool's, so off
-  # arm64-darwin it refuses, naming the platform; Linux bundles go through
-  # Elf.problems (scripts/elf.rb), in scripts/repack-gem.rb.
+  # minos above `target`, or a build machine's path (PathCheck). Empty when
+  # it can. The library check is otool's, so off arm64-darwin it refuses,
+  # naming the platform; Linux bundles go through Elf.problems
+  # (scripts/elf.rb) and PathCheck in scripts/repack-gem.rb.
   def bundle_problems(path, target, platform: RUBY_PLATFORM)
     unless Nmax::Platform.named(platform) == "arm64-darwin"
       return ["#{path}: the library check reads Mach-O with otool, on arm64-darwin only; this is " \

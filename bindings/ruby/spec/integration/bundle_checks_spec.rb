@@ -64,7 +64,7 @@ RSpec.describe "the bundle checks" do
     out[/cmd LC_UUID\n.*?\n\s*uuid (\S+)/m, 1]
   end
 
-  it "builds the local bundle in bindings/ruby/target/remapped: its library there has the bundle's LC_UUID" do
+  it "finds a library with the local bundle's LC_UUID in bindings/ruby/target/remapped" do
     library = File.expand_path("../../target/remapped/release/libnmax.dylib", __dir__)
     expect(File.file?(library)).to be(true), "no #{library}: rb-check compiles it first"
     expect(uuid(bundle)).to match(/\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/)

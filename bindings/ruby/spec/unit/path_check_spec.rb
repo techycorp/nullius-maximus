@@ -27,6 +27,13 @@ RSpec.describe PathCheck do
     expect(problems.first).to include(leaky, "/home/runner/work/nmax/src/lib.rs")
   end
 
+  it "names the file in every finding, leaving out path-check's total" do
+    leaky = file("leaky.so", "\0\0/home/runner/work/nmax/src/lib.rs\0/nmax/src/lib.rs\0".b)
+    problems = described_class.problems([leaky])
+    expect(problems).not_to be_empty
+    expect(problems).to all(include(leaky))
+  end
+
   it "passes a file holding no build machine's path" do
     clean = file("clean.so", "\0\0/nmax/src/lib.rs\0/cargo/registry/src/x.rs\0".b)
     expect(described_class.problems([clean])).to eq([])
@@ -36,7 +43,7 @@ RSpec.describe PathCheck do
     bare = file("bare.so", "\0\0no paths at all\0".b)
     problems = described_class.problems([bare])
     expect(problems).not_to be_empty
-    expect(problems).to include(a_string_including(bare))
+    expect(problems).to include(a_string_including(bare, "holds no remapped path"))
   end
 
   it "raises naming path-check's exit when it can't read a file" do

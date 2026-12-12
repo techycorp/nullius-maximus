@@ -16,3 +16,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - npm: `@techycorp/nmax`'s native addon ships in one package per platform (`@techycorp/nmax-darwin-arm64`,
   `@techycorp/nmax-linux-arm64-gnu`, `@techycorp/nmax-linux-x64-gnu`), installed as its optional dependencies; install
   without `--omit=optional`.
+- PyPI: `nmax` ships one stable-ABI (`abi3`) wheel per platform, for CPython 3.10 and later.

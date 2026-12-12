@@ -109,6 +109,7 @@ fn the_license_is_mit_held_by_techycorp_and_each_packages_copy_is_the_same_bytes
     for copy in [
         "bindings/ruby/LICENSE",
         "bindings/node/LICENSE",
+        "bindings/python/LICENSE",
         "bindings/node/npm/darwin-arm64/LICENSE",
         "bindings/node/npm/linux-arm64-gnu/LICENSE",
         "bindings/node/npm/linux-x64-gnu/LICENSE",

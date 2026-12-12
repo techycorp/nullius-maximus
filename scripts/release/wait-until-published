@@ -1,0 +1,85 @@
+#!/usr/bin/env bun
+// Usage: scripts/release/wait-until-published <expected> <version> --attempts N --interval-ms M
+//
+// Polls every entry of the expected list (release/expected.txt: one
+// `<registry> <name> <version> [platform|file]` per line, `{version}` filled
+// in, `#` comments) until each is published (P2's plan, 2.8). Each attempt
+// asks once for every entry not yet seen published, PyPI per file; attempts
+// are M ms apart. Passes once all are published; after N attempts fails,
+// naming each entry still missing. An answer other than 200 or 404 counts as
+// not yet published, and its reason is named if the entry never appears.
+// Registries and the override: scripts/release/registry.ts.
+
+import { readFileSync } from "node:fs";
+import { artifact, base, fail, ok, refuse, status, type Artifact, type Outcome } from "./registry.ts";
+
+const SCRIPT = "wait-until-published";
+
+type Options = { readonly list: string; readonly version: string; readonly attempts: number; readonly intervalMs: number };
+
+const count = (flag: string, value: string | undefined, least: number): Outcome<number> => {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= least ? ok(n) : fail(`${flag} takes a whole number, at least ${least}`);
+};
+
+const options = (args: readonly string[]): Outcome<Options> => {
+  const [list, version, ...flags] = args;
+  const flag = (name: string): string | undefined => flags[flags.indexOf(name) + 1];
+  if (!list || !version || flags.length !== 4 || !flags.includes("--attempts") || !flags.includes("--interval-ms")) {
+    return fail("usage: <expected> <version> --attempts N --interval-ms M");
+  }
+  const attempts = count("--attempts", flag("--attempts"), 1);
+  const intervalMs = count("--interval-ms", flag("--interval-ms"), 0);
+  if (!attempts.ok) return attempts;
+  if (!intervalMs.ok) return intervalMs;
+  return ok({ list, version, attempts: attempts.value, intervalMs: intervalMs.value });
+};
+
+/** The list's entries, `{version}` filled in. */
+const entries = (text: string, version: string): Outcome<readonly Artifact[]> => {
+  const lines = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !line.startsWith("#"));
+  const parsed = lines.map((line) => artifact(line.replaceAll("{version}", version).split(/\s+/)));
+  const bad = parsed.findIndex((p) => !p.ok);
+  if (bad !== -1) {
+    const p = parsed[bad];
+    return fail(`${lines[bad]}: ${p.ok ? "" : p.error}`);
+  }
+  return ok(parsed.flatMap((p) => (p.ok ? [p.value] : [])));
+};
+
+const named = (a: Artifact): string => [a.registry, a.name, a.version, a.key].filter(Boolean).join(" ");
+
+/** The entries of `pending` not yet published, each with why. */
+const stillMissing = async (pending: readonly Artifact[]): Promise<readonly [Artifact, string][]> => {
+  const answers = await Promise.all(pending.map(async (a) => [a, await status(a, process.env)] as const));
+  return answers.flatMap(([a, outcome]) =>
+    outcome.ok && outcome.value === "published" ? [] : [[a, outcome.ok ? "missing" : outcome.error] as [Artifact, string]],
+  );
+};
+
+const wait = async (opts: Options, all: readonly Artifact[]): Promise<void> => {
+  let pending: readonly [Artifact, string][] = all.map((a) => [a, "missing"]);
+  for (let attempt = 1; attempt <= opts.attempts && pending.length > 0; attempt++) {
+    if (attempt > 1) await Bun.sleep(opts.intervalMs);
+    pending = await stillMissing(pending.map(([a]) => a));
+  }
+  if (pending.length > 0) {
+    const why = pending.map(([a, reason]) => `${named(a)} (${reason})`).join("; ");
+    refuse(SCRIPT, `after ${opts.attempts} attempts, not published: ${why}`);
+  }
+  console.log(`${SCRIPT}: all ${all.length} entries are published`);
+};
+
+const parsed = options(process.argv.slice(2));
+if (!parsed.ok) refuse(SCRIPT, parsed.error);
+// The override's refusal comes before any request (registry.ts).
+const allowed = base("crates", process.env);
+if (!allowed.ok) refuse(SCRIPT, allowed.error);
+if (parsed.ok) {
+  const list = entries(readFileSync(parsed.value.list, "utf8"), parsed.value.version);
+  if (!list.ok) refuse(SCRIPT, list.error);
+  if (list.ok) await wait(parsed.value, list.value);
+}

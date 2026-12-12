@@ -58,6 +58,7 @@ Run from this repository's root:
 - Gems: `just gem-build` builds the arm64-darwin gem, with all five ABIs, into `bindings/ruby/pkg`; `just gem-smoke-local` installs a gem built here for 3.3.5 in a throwaway consumer and runs it there. `scripts/run-timed` (tested by `tests/run_timed.rs`) runs a command in a process group of its own under a hard limit; on the limit, SIGINT, SIGTERM or SIGHUP the whole group gets TERM, then KILL after a grace.
 - `just test`: unit and CLI tests.
 - `just release`: build the release binary.
+- Release tooling (P2's plan, part 7): `release/expected.txt` lists every artifact a release publishes; `scripts/release/` holds `registry-status`, `publish-if-missing` and `wait-until-published` (shared code in `registry.ts`; tests in `tests/registry_scripts.rs`; the registries' answers they read are claims in `crates/nmax/tests/registries.rs`, real tier in `just real`). `.github/workflows/release.yml` is inert until part 7c: manual dispatch only, version check only (`tests/release_workflow_inert.rs`).
 - `just install`: check, build, and copy the binary to `~/.local/bin`. Only install when requested; normal development does not need to replace the installed binary.
 
 ## Working conventions

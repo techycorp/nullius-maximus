@@ -1,0 +1,22 @@
+#!/usr/bin/env bun
+// Usage: scripts/release/registry-status [--print-url] <registry> <name> <version> [platform|file]
+//
+// Prints `published` or `missing` for one artifact (P2's plan, 2.8): a crate
+// or npm package version, a PyPI file (the version JSON must list it), or a
+// gem version for an exact RubyGems platform (`ruby` for the
+// platform-independent gem). Any other answer, a redirect included, fails,
+// naming the URL. --print-url prints the URL it would ask instead.
+// Registries and the override: scripts/release/registry.ts.
+
+import { artifact, refuse, status, url } from "./registry.ts";
+
+const SCRIPT = "registry-status";
+const args = process.argv.slice(2);
+const printUrl = args[0] === "--print-url";
+const parsed = artifact(printUrl ? args.slice(1) : args);
+if (!parsed.ok) refuse(SCRIPT, parsed.error);
+if (parsed.ok) {
+  const outcome = printUrl ? url(parsed.value, process.env) : await status(parsed.value, process.env);
+  if (!outcome.ok) refuse(SCRIPT, outcome.error);
+  if (outcome.ok) console.log(outcome.value);
+}

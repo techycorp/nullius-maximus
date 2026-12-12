@@ -1,0 +1,721 @@
+//! The release's registry scripts (P2's plan, 2.8): `scripts/release/
+//! registry-status`, `publish-if-missing` and `wait-until-published`, run
+//! against a local stub registry through `NMAX_RELEASE_TEST_BASE`. Every
+//! test that sets the override removes `GITHUB_ACTIONS` from the child's
+//! environment, so it runs alike locally and in CI; only the refusal tests
+//! set it. What the real registries answer is claimed in
+//! crates/nmax/tests/registries.rs (`just real`).
+
+mod common;
+
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use common::{bounded_output, text};
+
+const OVERRIDE: &str = "NMAX_RELEASE_TEST_BASE";
+const USER_AGENT: &str = "nmax-release (+https://github.com/techycorp/nullius-maximus)";
+const REFUSAL: &str =
+    "NMAX_RELEASE_TEST_BASE is honoured only outside GitHub Actions, and GITHUB_ACTIONS is set";
+
+/// One request the stub received: its target (path and query) and its
+/// User-Agent header.
+#[derive(Clone, Debug)]
+struct Seen {
+    target: String,
+    user_agent: Option<String>,
+}
+
+/// A local registry: answers each request with `answer(target, n)`, n the
+/// request's 0-based index, and records it.
+struct Stub {
+    base: String,
+    seen: Arc<Mutex<Vec<Seen>>>,
+}
+
+impl Stub {
+    fn new(answer: impl Fn(&str, usize) -> (u16, String) + Send + 'static) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let seen: Arc<Mutex<Vec<Seen>>> = Arc::default();
+        let log = Arc::clone(&seen);
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_err() {
+                    continue;
+                }
+                let target = line.split(' ').nth(1).unwrap_or("").to_owned();
+                let mut user_agent = None;
+                loop {
+                    let mut header = String::new();
+                    if reader.read_line(&mut header).unwrap_or(0) == 0 || header == "\r\n" {
+                        break;
+                    }
+                    if let Some((k, v)) = header.split_once(':')
+                        && k.eq_ignore_ascii_case("user-agent")
+                    {
+                        user_agent = Some(v.trim().to_owned());
+                    }
+                }
+                let n = {
+                    let mut log = log.lock().unwrap();
+                    log.push(Seen {
+                        target: target.clone(),
+                        user_agent,
+                    });
+                    log.len() - 1
+                };
+                let (status, body) = answer(&target, n);
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.flush();
+            }
+        });
+        Self { base, seen }
+    }
+
+    fn seen(&self) -> Vec<Seen> {
+        self.seen.lock().unwrap().clone()
+    }
+
+    fn targets(&self) -> Vec<String> {
+        self.seen().into_iter().map(|s| s.target).collect()
+    }
+}
+
+fn script(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("scripts/release")
+        .join(name)
+}
+
+/// `name args` with the override pointing at `stub` and no GITHUB_ACTIONS.
+fn against(stub: &Stub, name: &str, args: &[&str]) -> Output {
+    let mut cmd = Command::new(script(name));
+    cmd.args(args)
+        .env(OVERRIDE, &stub.base)
+        .env_remove("GITHUB_ACTIONS");
+    run(cmd)
+}
+
+fn run(mut cmd: Command) -> Output {
+    let child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    bounded_output(child, Duration::from_secs(60))
+}
+
+fn stdout(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stdout).trim().to_owned()
+}
+
+/// Every request the stub saw carried the release's User-Agent.
+fn assert_user_agent(stub: &Stub) {
+    let seen = stub.seen();
+    assert!(!seen.is_empty(), "the stub saw no request");
+    for s in seen {
+        assert_eq!(s.user_agent.as_deref(), Some(USER_AGENT), "{}", s.target);
+    }
+}
+
+fn answer_all(status: u16) -> Stub {
+    Stub::new(move |_, _| (status, "{}".to_owned()))
+}
+
+#[test]
+fn a_200_is_published_at_the_crate_version_path() {
+    let stub = answer_all(200);
+    let o = against(&stub, "registry-status", &["crates", "nmax-core", "0.6.0"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(stdout(&o), "published");
+    assert_eq!(stub.targets(), ["/api/v1/crates/nmax-core/0.6.0"]);
+    assert_user_agent(&stub);
+}
+
+#[test]
+fn a_404_is_missing() {
+    let stub = answer_all(404);
+    let o = against(&stub, "registry-status", &["crates", "nmax-core", "0.6.0"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(stdout(&o), "missing");
+    assert_user_agent(&stub);
+}
+
+#[test]
+fn a_500_fails_naming_the_url_and_the_status() {
+    let stub = answer_all(500);
+    let o = against(&stub, "registry-status", &["crates", "nmax-core", "0.6.0"]);
+    assert!(!o.status.success(), "{}", text(&o));
+    let url = format!("{}/api/v1/crates/nmax-core/0.6.0", stub.base);
+    assert!(
+        text(&o).contains(&format!("registry-status: {url} answered 500")),
+        "{}",
+        text(&o)
+    );
+    assert_ne!(stdout(&o), "missing");
+}
+
+#[test]
+fn a_redirect_is_not_followed_and_fails() {
+    let stub = answer_all(302);
+    let o = against(&stub, "registry-status", &["crates", "nmax-core", "0.6.0"]);
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(text(&o).contains("answered 302"), "{}", text(&o));
+    assert_eq!(stub.seen().len(), 1);
+}
+
+#[test]
+fn a_scoped_npm_name_is_requested_with_its_slash_encoded() {
+    let stub = answer_all(200);
+    let o = against(
+        &stub,
+        "registry-status",
+        &["npm", "@techycorp/nmax-darwin-arm64", "0.6.0"],
+    );
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(stdout(&o), "published");
+    assert_eq!(stub.targets(), ["/@techycorp%2fnmax-darwin-arm64/0.6.0"]);
+    assert_user_agent(&stub);
+}
+
+/// RubyGems matches `?platform=` exactly (crates/nmax/tests/registries.rs):
+/// the stub answers 200 only for `x86_64-linux`.
+fn rubygems() -> Stub {
+    Stub::new(|target, _| {
+        if target.ends_with("?platform=x86_64-linux") {
+            (200, r#"{"platform":"x86_64-linux"}"#.to_owned())
+        } else {
+            (404, "This version could not be found.".to_owned())
+        }
+    })
+}
+
+#[test]
+fn rubygems_is_asked_for_the_exact_platform() {
+    let stub = rubygems();
+    let o = against(
+        &stub,
+        "registry-status",
+        &["rubygems", "techycorp-nmax", "0.6.0", "x86_64-linux"],
+    );
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(stdout(&o), "published");
+    assert_eq!(
+        stub.targets(),
+        ["/api/v2/rubygems/techycorp-nmax/versions/0.6.0.json?platform=x86_64-linux"]
+    );
+    let other = against(
+        &stub,
+        "registry-status",
+        &["rubygems", "techycorp-nmax", "0.6.0", "x86_64-linux-gnu"],
+    );
+    assert!(other.status.success(), "{}", text(&other));
+    assert_eq!(stdout(&other), "missing");
+    assert_user_agent(&stub);
+}
+
+const WHEEL: &str = "nmax-0.6.0-cp310-abi3-macosx_11_0_arm64.whl";
+const OTHER_WHEEL: &str = "nmax-0.6.0-cp310-abi3-manylinux_2_28_x86_64.whl";
+
+/// PyPI's version JSON lists only the macOS wheel.
+fn pypi() -> Stub {
+    Stub::new(|target, _| {
+        if target == "/pypi/nmax/0.6.0/json" {
+            (200, format!(r#"{{"urls":[{{"filename":"{WHEEL}"}}]}}"#))
+        } else {
+            (404, r#"{"message":"Not Found"}"#.to_owned())
+        }
+    })
+}
+
+#[test]
+fn pypi_is_asked_per_file_on_one_version() {
+    let stub = pypi();
+    let present = against(&stub, "registry-status", &["pypi", "nmax", "0.6.0", WHEEL]);
+    assert!(present.status.success(), "{}", text(&present));
+    assert_eq!(stdout(&present), "published");
+    let absent = against(
+        &stub,
+        "registry-status",
+        &["pypi", "nmax", "0.6.0", OTHER_WHEEL],
+    );
+    assert!(absent.status.success(), "{}", text(&absent));
+    assert_eq!(stdout(&absent), "missing");
+    assert_eq!(
+        stub.targets(),
+        ["/pypi/nmax/0.6.0/json", "/pypi/nmax/0.6.0/json"]
+    );
+    assert_user_agent(&stub);
+}
+
+#[test]
+fn a_registry_needing_a_platform_or_file_refuses_without_one() {
+    let stub = answer_all(200);
+    for (registry, name, wants) in [
+        ("rubygems", "techycorp-nmax", "a platform"),
+        ("pypi", "nmax", "a file"),
+    ] {
+        let o = against(&stub, "registry-status", &[registry, name, "0.6.0"]);
+        assert!(!o.status.success(), "{}", text(&o));
+        assert!(
+            text(&o).contains(&format!("registry-status: {registry} needs {wants}")),
+            "{}",
+            text(&o)
+        );
+    }
+    let o = against(&stub, "registry-status", &["gems", "x", "0.6.0"]);
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(
+        text(&o).contains("registry-status: unknown registry gems"),
+        "{}",
+        text(&o)
+    );
+    assert!(stub.seen().is_empty());
+}
+
+/// The override under GitHub Actions: `GITHUB_ACTIONS` set to `value`.
+fn under_actions(stub: &Stub, name: &str, args: &[&str], value: &str) -> Output {
+    let mut cmd = Command::new(script(name));
+    cmd.args(args)
+        .env(OVERRIDE, &stub.base)
+        .env("GITHUB_ACTIONS", value);
+    run(cmd)
+}
+
+#[test]
+fn the_override_is_refused_under_github_actions_set_to_anything() {
+    let stub = answer_all(200);
+    for value in ["true", ""] {
+        let o = under_actions(
+            &stub,
+            "registry-status",
+            &["crates", "nmax-core", "0.6.0"],
+            value,
+        );
+        assert!(
+            !o.status.success(),
+            "GITHUB_ACTIONS={value:?}: {}",
+            text(&o)
+        );
+        assert!(
+            text(&o).contains(&format!("registry-status: {REFUSAL}")),
+            "GITHUB_ACTIONS={value:?}: {}",
+            text(&o)
+        );
+    }
+    assert!(stub.seen().is_empty(), "{:?}", stub.seen());
+}
+
+/// The control for the refusal: under GitHub Actions without the override,
+/// the script uses its default registry, and outside it the override is the
+/// base. So the refusal above is of the override, not of GitHub Actions.
+#[test]
+fn print_url_gives_the_default_under_github_actions_and_the_override_outside() {
+    let mut cmd = Command::new(script("registry-status"));
+    cmd.args(["--print-url", "crates", "nmax-core", "0.6.0"])
+        .env_remove(OVERRIDE)
+        .env("GITHUB_ACTIONS", "true");
+    let o = run(cmd);
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(
+        stdout(&o),
+        "https://crates.io/api/v1/crates/nmax-core/0.6.0"
+    );
+
+    let stub = answer_all(200);
+    let o = against(
+        &stub,
+        "registry-status",
+        &["--print-url", "rubygems", "techycorp-nmax", "0.6.0", "ruby"],
+    );
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(
+        stdout(&o),
+        format!(
+            "{}/api/v2/rubygems/techycorp-nmax/versions/0.6.0.json?platform=ruby",
+            stub.base
+        )
+    );
+    assert!(stub.seen().is_empty());
+}
+
+#[test]
+fn print_url_names_each_registrys_default() {
+    for (args, url) in [
+        (
+            ["npm", "@techycorp/nmax", "0.6.0", ""],
+            "https://registry.npmjs.org/@techycorp%2fnmax/0.6.0",
+        ),
+        (
+            ["pypi", "nmax", "0.6.0", WHEEL],
+            "https://pypi.org/pypi/nmax/0.6.0/json",
+        ),
+        (
+            ["rubygems", "techycorp-nmax", "0.6.0", "arm64-darwin"],
+            "https://rubygems.org/api/v2/rubygems/techycorp-nmax/versions/0.6.0.json?platform=arm64-darwin",
+        ),
+    ] {
+        let mut cmd = Command::new(script("registry-status"));
+        cmd.arg("--print-url")
+            .args(args.iter().filter(|a| !a.is_empty()))
+            .env_remove(OVERRIDE)
+            .env_remove("GITHUB_ACTIONS");
+        let o = run(cmd);
+        assert!(o.status.success(), "{}", text(&o));
+        assert_eq!(stdout(&o), url);
+    }
+}
+
+/// A command that writes `marker` and exits `code`.
+fn marking(marker: &Path, code: i32) -> Vec<String> {
+    vec![
+        "sh".into(),
+        "-c".into(),
+        format!("echo ran > '{}'; exit {code}", marker.display()),
+    ]
+}
+
+fn marker(name: &str) -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("publish-if-missing-{name}"));
+    let _ = std::fs::remove_file(&path);
+    path
+}
+
+fn publish_args(cmd: &[String]) -> Vec<&str> {
+    let mut args = vec!["crates", "nmax-core", "0.6.0", "--"];
+    args.extend(cmd.iter().map(String::as_str));
+    args
+}
+
+#[test]
+fn publish_if_missing_skips_a_published_version_with_a_warning() {
+    let stub = answer_all(200);
+    let m = marker("published");
+    let cmd = marking(&m, 0);
+    let o = against(&stub, "publish-if-missing", &publish_args(&cmd));
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(
+        stdout(&o).contains("::warning::nmax-core 0.6.0 is already on crates"),
+        "{}",
+        text(&o)
+    );
+    assert!(!m.exists(), "the command ran");
+    assert_user_agent(&stub);
+}
+
+/// The control for the skip: on 404 the same command runs, and its exit
+/// code comes back.
+#[test]
+fn publish_if_missing_runs_the_command_on_404_and_returns_its_code() {
+    let stub = answer_all(404);
+    let m = marker("missing");
+    let cmd = marking(&m, 3);
+    let o = against(&stub, "publish-if-missing", &publish_args(&cmd));
+    assert_eq!(o.status.code(), Some(3), "{}", text(&o));
+    assert_eq!(std::fs::read_to_string(&m).unwrap().trim(), "ran");
+    assert_user_agent(&stub);
+}
+
+#[test]
+fn publish_if_missing_fails_without_running_on_another_answer() {
+    let stub = answer_all(500);
+    let m = marker("error");
+    let cmd = marking(&m, 0);
+    let o = against(&stub, "publish-if-missing", &publish_args(&cmd));
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(
+        text(&o).contains(&format!(
+            "publish-if-missing: {}/api/v1/crates/nmax-core/0.6.0 answered 500",
+            stub.base
+        )),
+        "{}",
+        text(&o)
+    );
+    assert!(!m.exists(), "the command ran");
+}
+
+#[test]
+fn publish_if_missing_refuses_the_override_under_github_actions_without_running() {
+    let stub = answer_all(404);
+    let m = marker("refused");
+    let cmd = marking(&m, 0);
+    let o = under_actions(&stub, "publish-if-missing", &publish_args(&cmd), "true");
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(
+        text(&o).contains(&format!("publish-if-missing: {REFUSAL}")),
+        "{}",
+        text(&o)
+    );
+    assert!(!m.exists(), "the command ran");
+    assert!(stub.seen().is_empty());
+}
+
+/// An expected list at `name`, from `lines`.
+fn expected(name: &str, lines: &str) -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("expected-{name}.txt"));
+    std::fs::write(&path, lines).unwrap();
+    path
+}
+
+#[test]
+fn wait_until_published_polls_until_published_with_exactly_one_request_per_attempt() {
+    let stub = Stub::new(|_, n| (if n < 2 { 404 } else { 200 }, "{}".to_owned()));
+    let list = expected("eventually", "# the crate\ncrates nmax-core {version}\n");
+    let o = against(
+        &stub,
+        "wait-until-published",
+        &[
+            list.to_str().unwrap(),
+            "0.6.0",
+            "--attempts",
+            "3",
+            "--interval-ms",
+            "0",
+        ],
+    );
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(stub.targets(), ["/api/v1/crates/nmax-core/0.6.0"; 3]);
+    assert_user_agent(&stub);
+}
+
+#[test]
+fn wait_until_published_fails_after_exactly_n_attempts_naming_each_missing_entry() {
+    // The crate is never there; PyPI has the version but never this file.
+    let stub = Stub::new(|target, _| {
+        if target.starts_with("/pypi/") {
+            (200, r#"{"urls":[{"filename":"other.whl"}]}"#.to_owned())
+        } else {
+            (404, "{}".to_owned())
+        }
+    });
+    let list = expected(
+        "never",
+        "crates nmax-core {version}\npypi nmax {version} nmax-{version}-cp310-abi3-macosx_11_0_arm64.whl\n",
+    );
+    let o = against(
+        &stub,
+        "wait-until-published",
+        &[
+            list.to_str().unwrap(),
+            "0.6.0",
+            "--attempts",
+            "4",
+            "--interval-ms",
+            "0",
+        ],
+    );
+    assert!(!o.status.success(), "{}", text(&o));
+    let out = text(&o);
+    assert!(
+        out.contains("wait-until-published: after 4 attempts, not published:"),
+        "{out}"
+    );
+    assert!(out.contains("crates nmax-core 0.6.0"), "{out}");
+    assert!(out.contains(&format!("pypi nmax 0.6.0 {WHEEL}")), "{out}");
+    assert_eq!(stub.seen().len(), 8, "{:?}", stub.targets());
+}
+
+#[test]
+fn wait_until_published_refuses_the_override_under_github_actions() {
+    let stub = answer_all(200);
+    let list = expected("refused", "crates nmax-core {version}\n");
+    let o = under_actions(
+        &stub,
+        "wait-until-published",
+        &[
+            list.to_str().unwrap(),
+            "0.6.0",
+            "--attempts",
+            "1",
+            "--interval-ms",
+            "0",
+        ],
+        "",
+    );
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(
+        text(&o).contains(&format!("wait-until-published: {REFUSAL}")),
+        "{}",
+        text(&o)
+    );
+    assert!(stub.seen().is_empty());
+}
+
+/// release/expected.txt's entries: (registry, name, version, key).
+fn expected_entries() -> Vec<(String, String, String, Option<String>)> {
+    let text =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("release/expected.txt"))
+            .unwrap();
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            (
+                f[0].to_owned(),
+                f[1].to_owned(),
+                f[2].to_owned(),
+                f.get(3).map(|s| (*s).to_owned()),
+            )
+        })
+        .collect()
+}
+
+fn of(registry: &str) -> Vec<(String, Option<String>)> {
+    expected_entries()
+        .into_iter()
+        .filter(|e| e.0 == registry)
+        .map(|e| (e.1, e.3))
+        .collect()
+}
+
+/// The workspace's packages that publish (no `publish = false`).
+fn publishing_crates() -> Vec<String> {
+    let out = Command::new(env!("CARGO"))
+        .args(["metadata", "--no-deps", "--format-version", "1", "--locked"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", text(&out));
+    let meta: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let mut names: Vec<String> = meta["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["publish"].is_null())
+        .map(|p| p["name"].as_str().unwrap().to_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn expected_lists_eighteen_artifacts_each_at_the_version() {
+    let all = expected_entries();
+    assert_eq!(all.len(), 18, "{all:?}");
+    for (registry, name, version, _) in &all {
+        assert_eq!(version, "{version}", "{registry} {name}");
+    }
+}
+
+#[test]
+fn expected_lists_every_publishing_crate_and_nothing_else() {
+    let crates = publishing_crates();
+    assert_eq!(crates.len(), 7, "{crates:?}");
+    let mut listed: Vec<String> = of("crates").into_iter().map(|(n, _)| n).collect();
+    listed.sort();
+    assert_eq!(listed, crates);
+    assert!(of("crates").iter().all(|(_, k)| k.is_none()));
+}
+
+#[test]
+fn expected_lists_the_main_npm_package_and_each_platform_package() {
+    let npm = Path::new(env!("CARGO_MANIFEST_DIR")).join("bindings/node/npm");
+    let mut want: Vec<String> = std::fs::read_dir(&npm)
+        .unwrap()
+        .map(|d| {
+            let json: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(d.unwrap().path().join("package.json")).unwrap(),
+            )
+            .unwrap();
+            json["name"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    assert_eq!(want.len(), 3, "{want:?}");
+    want.push("@techycorp/nmax".to_owned());
+    want.sort();
+    let mut listed: Vec<String> = of("npm").into_iter().map(|(n, _)| n).collect();
+    listed.sort();
+    assert_eq!(listed, want);
+}
+
+#[test]
+fn expected_lists_the_three_abi3_wheels_by_exact_name() {
+    let mut wheels: Vec<String> = of("pypi")
+        .into_iter()
+        .map(|(n, k)| {
+            assert_eq!(n, "nmax");
+            k.expect("a PyPI entry names its file")
+        })
+        .collect();
+    wheels.sort();
+    assert_eq!(
+        wheels,
+        [
+            "nmax-{version}-cp310-abi3-macosx_11_0_arm64.whl",
+            "nmax-{version}-cp310-abi3-manylinux_2_28_aarch64.whl",
+            "nmax-{version}-cp310-abi3-manylinux_2_28_x86_64.whl",
+        ]
+    );
+}
+
+#[test]
+fn expected_lists_the_gem_for_each_platform_and_the_fallback() {
+    let mut platforms: Vec<String> = of("rubygems")
+        .into_iter()
+        .map(|(n, k)| {
+            assert_eq!(n, "techycorp-nmax");
+            k.expect("a RubyGems entry names its platform")
+        })
+        .collect();
+    platforms.sort();
+    assert_eq!(
+        platforms,
+        ["aarch64-linux", "arm64-darwin", "ruby", "x86_64-linux"]
+    );
+}
+
+/// The committed list as wait-until-published reads it: all 18 entries
+/// asked once, with `{version}` filled in.
+#[test]
+fn wait_until_published_reads_the_committed_list() {
+    let stub = Stub::new(|target, _| {
+        if target.starts_with("/pypi/") {
+            let files = [
+                "macosx_11_0_arm64",
+                "manylinux_2_28_x86_64",
+                "manylinux_2_28_aarch64",
+            ]
+            .map(|t| format!(r#"{{"filename":"nmax-0.6.0-cp310-abi3-{t}.whl"}}"#))
+            .join(",");
+            (200, format!(r#"{{"urls":[{files}]}}"#))
+        } else {
+            (200, "{}".to_owned())
+        }
+    });
+    let list = Path::new(env!("CARGO_MANIFEST_DIR")).join("release/expected.txt");
+    let o = against(
+        &stub,
+        "wait-until-published",
+        &[
+            list.to_str().unwrap(),
+            "0.6.0",
+            "--attempts",
+            "1",
+            "--interval-ms",
+            "0",
+        ],
+    );
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(
+        stdout(&o),
+        "wait-until-published: all 18 entries are published"
+    );
+    let targets = stub.targets();
+    assert_eq!(targets.len(), 18, "{targets:?}");
+    assert!(targets.iter().all(|t| t.contains("0.6.0")), "{targets:?}");
+    assert!(!targets.iter().any(|t| t.contains("{version}")));
+}

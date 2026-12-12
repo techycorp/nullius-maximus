@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
@@ -57,10 +57,21 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           cache_save_post: true
+          # v2: drops the macOS Ruby 3.1.7 built without socket (see Other Rubies).
+          cache_key_prefix: mise-v2
 
       # The Rubies `rb-check`'s other_rubies.rb runs.
+      # The macOS image's clang 21 adds -Wdefault-const-init-field-unsafe, which
+      # Ruby 3.1.7's headers trip; its socket extension's configure checks run
+      # with -Werror, fail, and leave socket unbuilt (ext/socket/mkmf.log). So
+      # 3.1.7 is built without that warning there, and must load socket.
       - name: Other Rubies
-        run: mise install ruby@3.1.7 ruby@4.0.9
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            CFLAGS=-Wno-default-const-init-field-unsafe mise install ruby@3.1.7
+          fi
+          mise install ruby@3.1.7 ruby@4.0.9
+          mise exec ruby@3.1.7 -- ruby -e 'require "socket"'
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -77,17 +88,5 @@ jobs:
           if command -v ldd >/dev/null; then ldd --version | head -1; fi
           rustup --version
 
-      - name: Ruby 3.1.7 socket (diagnostic, temporary)
-        run: |
-          mise exec ruby@3.1.7 -- ruby -e 'require "socket"; puts "socket loads"' || true
-          d=$(mktemp -d) && cd "$d"
-          curl -sSfLO https://cache.ruby-lang.org/pub/ruby/3.1/ruby-3.1.7.tar.gz
-          tar xzf ruby-3.1.7.tar.gz && cd ruby-3.1.7
-          ./configure --disable-install-doc > configure.log 2>&1
-          make -j5 > make.log 2>&1 || true
-          grep -n -A6 'not compiled' make.log || true
-          tail -80 ext/socket/mkmf.log || true
-
       - name: Gate
-        if: false
         run: just check

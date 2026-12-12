@@ -108,6 +108,12 @@ rb-check:
     mise exec -- bundle exec exe/nmax-ratchet --file nmax-assumptions -- spec/claims
     mise exec -- bundle exec rubocop
     mise exec -- ruby scripts/other_rubies.rb --syntax 3.1.7 --pure 3.1.7 --pure 4.0.9
+    # The gem build reads Mach-O (otool) and names nmax.bundle: macOS only until
+    # P2's Linux platform gems and their ELF checks (the linux-gate plan's rows 7-9).
+    if [ "$(uname -s)" != Darwin ]; then
+        echo "rb-check: the gem build runs on macOS only until P2's Linux platform gems"
+        exit 0
+    fi
     out=$(mktemp -d)
     trap 'rm -rf "$out"' EXIT
     mise exec -- ruby scripts/build-gem.rb --abis 3.3.5 --out "$out"

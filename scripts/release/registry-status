@@ -1,0 +1,30 @@
+#!/usr/bin/env bun
+// Usage: scripts/release/registry-status [--print-url] [--timeout-ms N] <registry> <name> <version> [platform|file]
+//
+// Prints `published` or `missing` for one artifact (P2's plan, 2.8): a crate
+// or npm package version, a PyPI file (the version JSON must list it), or a
+// gem version for an exact RubyGems platform (`ruby` for the
+// platform-independent gem). Any other answer, a redirect included, fails,
+// naming the URL, as does no answer within the timeout (--timeout-ms, 30 s by
+// default). --print-url prints the URL it would ask instead.
+// Registries and the override: scripts/release/registry.ts.
+
+import { artifact, refuse, status, TIMEOUT_MS, url } from "./registry.ts";
+
+const SCRIPT = "registry-status";
+let args = process.argv.slice(2);
+const printUrl = args[0] === "--print-url";
+if (printUrl) args = args.slice(1);
+let timeoutMs = TIMEOUT_MS;
+if (args[0] === "--timeout-ms") {
+  timeoutMs = Number(args[1]);
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1) refuse(SCRIPT, "--timeout-ms takes a whole number, at least 1");
+  args = args.slice(2);
+}
+const parsed = artifact(args);
+if (!parsed.ok) refuse(SCRIPT, parsed.error);
+if (parsed.ok) {
+  const outcome = printUrl ? url(parsed.value, process.env) : await status(parsed.value, process.env, timeoutMs);
+  if (!outcome.ok) refuse(SCRIPT, outcome.error);
+  if (outcome.ok) console.log(outcome.value);
+}

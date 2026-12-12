@@ -4,6 +4,7 @@ require "open3"
 require "tmpdir"
 
 require_relative "../../scripts/gem_build"
+require_relative "../../scripts/path_check"
 
 # The build checks on each bundle (the archive's ruby-wrapper plan,
 # "Packaging"): it links only /usr/lib/ and /System/ libraries (no libruby),
@@ -46,6 +47,37 @@ RSpec.describe "the bundle checks" do
     linked = dylib("linked", "-mmacosx-version-min=11.0", libruby)
     expect(GemBuild.bundle_problems(linked, "11.0"))
       .to eq(["#{linked} links #{libruby}, outside /usr/lib/ and /System/"])
+  end
+
+  it "finds no build machine's path in the local build's bundle" do
+    expect(PathCheck.problems([bundle])).to eq([])
+  end
+
+  # The LC_UUID the linker gave the Mach-O at `path`; make install's rewrite of the copy keeps it.
+  def uuid(path)
+    out, status = Open3.capture2e("otool", "-l", path)
+    raise "otool -l #{path} failed:\n#{out}" unless status.success?
+
+    out[/cmd LC_UUID\n.*?\n\s*uuid (\S+)/m, 1]
+  end
+
+  it "builds the local bundle in bindings/ruby/target/remapped: its library there has the bundle's LC_UUID" do
+    library = File.expand_path("../../target/remapped/release/libnmax.dylib", __dir__)
+    expect(File.file?(library)).to be(true), "no #{library}: rb-check compiles it first"
+    expect(uuid(bundle)).to match(/\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/)
+    expect(uuid(library)).to eq(uuid(bundle))
+  end
+
+  it "refuses a dylib holding a build machine's path, naming it" do
+    src = File.join(@dir, "leaky.c")
+    File.write(src, "const char *leaky_marker = \"/home/runner/work/nmax/src/lib.rs\";\n")
+    leaky = File.join(@dir, "leaky.dylib")
+    log, status = Open3.capture2e("cc", "-dynamiclib", "-mmacosx-version-min=11.0", "-o", leaky, src)
+    raise "cc leaky failed:\n#{log}" unless status.success?
+
+    problems = GemBuild.bundle_problems(leaky, "11.0")
+    expect(problems).not_to be_empty
+    expect(problems).to include(a_string_including(leaky, "/home/runner/work/nmax/src/lib.rs"))
   end
 
   it "refuses a dylib whose minos is above 11.0" do

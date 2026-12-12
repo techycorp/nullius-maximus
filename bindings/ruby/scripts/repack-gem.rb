@@ -4,7 +4,8 @@
 # in its container (`rake native:<platform> gem`, one lib/nmax/<minor>/nmax.so
 # per Ruby). Takes the bundles out; refuses unless they cover exactly the
 # Rubies in ruby-abis.txt, each passes the ELF checks (scripts/elf.rb) at
-# --glibc-floor, and each holds --commit (compiled in through NMAX_COMMIT, and
+# --glibc-floor and the path check (scripts/path_check.rb: no build machine's
+# path), and each holds --commit (compiled in through NMAX_COMMIT, and
 # checked by the loader against build.json). Then stages this tree's gem
 # files, the bundles and build.json { version, commit, abis, platform }, and
 # builds the platform gem into --out, checked against gem-files.txt and its
@@ -20,6 +21,7 @@ require "rubygems/package"
 require "tmpdir"
 require_relative "elf"
 require_relative "gem_build"
+require_relative "path_check"
 
 module RepackGem
   RB = File.expand_path("..", __dir__)
@@ -48,7 +50,8 @@ module RepackGem
     found.flat_map do |_minor, path|
       named = path.delete_prefix("#{dir}/")
       elf = Elf.problems(path, glibc_floor: glibc_floor).map { |p| p.sub(path, named) }
-      elf + bundle_problems(File.binread(path), named, platform, commit)
+      leaks = PathCheck.problems([path]).map { |p| p.sub(path, named) }
+      elf + bundle_problems(File.binread(path), named, platform, commit) + leaks
     end
   end
 

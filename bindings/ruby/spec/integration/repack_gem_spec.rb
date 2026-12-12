@@ -121,4 +121,11 @@ RSpec.describe "scripts/repack-gem.rb" do
     expect(log).to include("repack-gem: --commit #{commit[0, 12]} isn't a full 40-hex commit")
     expect(out_files).to eq([])
   end
+
+  it "refuses a bundle holding a build machine's path, naming the bundle and the path, and writes no gem" do
+    log, status = repack(rake_gem(minors, holds: "#{commit}\0/home/runner/work/nmax/src/lib.rs\0"))
+    expect(status.success?).to be(false)
+    expect(log).to match(%r{repack-gem: .*lib/nmax/3\.1/nmax\.so: \d+: /home/runner/work/nmax/src/lib\.rs})
+    expect(out_files).to eq([])
+  end
 end

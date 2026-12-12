@@ -308,7 +308,7 @@ Technical: rustc's `--remap-path-prefix` flags from `scripts/remap-rustflags` (r
 
 A registry setting, on PyPI and RubyGems, that lets nmax's release workflow create a package on its first publish, so nobody uploads that first version by hand.
 
-Technical: registered under the account (PyPI project `nmax`, gem `techycorp-nmax`) with the [trusted publisher](#trusted-publisher) values, and turned into an ordinary trusted publisher by the first publish; see [docs/releasing.md](releasing.md).
+Technical: registered under the publishing account with the package's name (PyPI project `nmax`, gem `techycorp-nmax`) and the [trusted publisher](#trusted-publisher) values, and turned into an ordinary trusted publisher by the first publish; see [docs/releasing.md](releasing.md).
 
 ### perturbation
 
@@ -474,7 +474,7 @@ Technical: evidence `verified.test`, with `control`, an optional `faithful` and 
 
 A setting on a package registry that lets one GitHub workflow publish a package with a short-lived login instead of a stored password.
 
-Technical: an OIDC trust configured per package as owner `techycorp`, repository `nullius-maximus`, workflow `release.yml`, environment `release`; see [docs/releasing.md](releasing.md).
+Technical: an OIDC trust configured per package with the values in [docs/releasing.md](releasing.md#release-workflow-values).
 
 ### unclaimed reliance
 

@@ -360,95 +360,96 @@ fn publish_skips_a_name_already_published() {
     );
 }
 
+/// Both ways `publish` runs: dry run, and for real. Each refusal is checked
+/// in both, so one that fires only under `--dry-run` fails its test.
+const MODES: [&[&str]; 2] = [&["--dry-run"], &[]];
+
+/// Runs `publish` on a fresh build, edited by `edit`, in each of `MODES`,
+/// and asserts it fails with `message(out)` having run no command.
+fn assert_refused(
+    edit: impl Fn(&Path),
+    github_actions: Option<&str>,
+    message: impl Fn(&Path) -> String,
+) {
+    for mode in MODES {
+        let out = tempfile::tempdir().unwrap();
+        build(out.path());
+        edit(out.path());
+        let sandbox = Sandbox::new();
+        let o = sandbox.publish(out.path(), mode, &stub_registry(&[]), github_actions);
+        let context = format!("mode {mode:?}, GITHUB_ACTIONS={github_actions:?}");
+        assert!(!o.status.success(), "{context}: {}", text(&o));
+        assert!(
+            text(&o).contains(&message(out.path())),
+            "{context}: {}",
+            text(&o)
+        );
+        assert_eq!(sandbox.commands(), Vec::<String>::new(), "{context}");
+    }
+}
+
+fn set_version(manifest: &Path, from: &str, to: &str) {
+    let edited = std::fs::read_to_string(manifest).unwrap();
+    assert!(edited.contains(from), "{}", manifest.display());
+    std::fs::write(manifest, edited.replace(from, to)).unwrap();
+}
+
+fn version_refusal(manifest: PathBuf) -> String {
+    format!(
+        "placeholders: {} has version 0.6.0; placeholders are 0.0.0 only",
+        manifest.display()
+    )
+}
+
 #[test]
 fn publish_refuses_under_github_actions_set_to_any_value() {
     for value in ["true", ""] {
-        let out = tempfile::tempdir().unwrap();
-        build(out.path());
-        let sandbox = Sandbox::new();
-        let o = sandbox.publish(out.path(), &["--dry-run"], &stub_registry(&[]), Some(value));
-        assert!(
-            !o.status.success(),
-            "GITHUB_ACTIONS={value:?}: {}",
-            text(&o)
-        );
-        assert!(
-            text(&o).contains(REFUSAL_CI),
-            "GITHUB_ACTIONS={value:?}: {}",
-            text(&o)
-        );
-        assert_eq!(
-            sandbox.commands(),
-            Vec::<String>::new(),
-            "GITHUB_ACTIONS={value:?}"
-        );
+        assert_refused(|_| {}, Some(value), |_| REFUSAL_CI.to_owned());
     }
 }
 
 #[test]
 fn publish_refuses_a_crate_whose_version_is_not_0_0_0() {
-    let out = tempfile::tempdir().unwrap();
-    build(out.path());
-    let manifest = out.path().join("crates/nmax/Cargo.toml");
-    let edited = std::fs::read_to_string(&manifest)
-        .unwrap()
-        .replace("version = \"0.0.0\"", "version = \"0.6.0\"");
-    std::fs::write(&manifest, edited).unwrap();
-    let sandbox = Sandbox::new();
-    let o = sandbox.publish(out.path(), &["--dry-run"], &stub_registry(&[]), None);
-    assert!(!o.status.success(), "{}", text(&o));
-    assert!(
-        text(&o).contains(&format!(
-            "placeholders: {} has version 0.6.0; placeholders are 0.0.0 only",
-            manifest.display()
-        )),
-        "{}",
-        text(&o)
+    assert_refused(
+        |out| {
+            set_version(
+                &out.join("crates/nmax/Cargo.toml"),
+                "version = \"0.0.0\"",
+                "version = \"0.6.0\"",
+            )
+        },
+        None,
+        |out| version_refusal(out.join("crates/nmax/Cargo.toml")),
     );
-    assert_eq!(sandbox.commands(), Vec::<String>::new());
 }
 
 #[test]
 fn publish_refuses_an_npm_package_whose_version_is_not_0_0_0() {
-    let out = tempfile::tempdir().unwrap();
-    build(out.path());
-    let manifest = out.path().join("npm/nmax/package.json");
-    let edited = std::fs::read_to_string(&manifest)
-        .unwrap()
-        .replace("\"version\": \"0.0.0\"", "\"version\": \"0.6.0\"");
-    std::fs::write(&manifest, edited).unwrap();
-    let sandbox = Sandbox::new();
-    let o = sandbox.publish(out.path(), &["--dry-run"], &stub_registry(&[]), None);
-    assert!(!o.status.success(), "{}", text(&o));
-    assert!(
-        text(&o).contains(&format!(
-            "placeholders: {} has version 0.6.0; placeholders are 0.0.0 only",
-            manifest.display()
-        )),
-        "{}",
-        text(&o)
+    assert_refused(
+        |out| {
+            set_version(
+                &out.join("npm/nmax/package.json"),
+                "\"version\": \"0.0.0\"",
+                "\"version\": \"0.6.0\"",
+            )
+        },
+        None,
+        |out| version_refusal(out.join("npm/nmax/package.json")),
     );
-    assert_eq!(sandbox.commands(), Vec::<String>::new());
 }
 
 #[test]
 fn publish_refuses_a_directory_missing_a_placeholder() {
-    let out = tempfile::tempdir().unwrap();
-    build(out.path());
-    std::fs::remove_dir_all(out.path().join("crates/nmax-fetch")).unwrap();
-    let sandbox = Sandbox::new();
-    let o = sandbox.publish(out.path(), &["--dry-run"], &stub_registry(&[]), None);
-    assert!(!o.status.success(), "{}", text(&o));
-    let missing = out.path().join("crates/nmax-fetch/Cargo.toml");
-    assert!(
-        text(&o).contains(&format!(
-            "placeholders: no {}; run `placeholders build` first",
-            missing.display()
-        )),
-        "{}",
-        text(&o)
+    assert_refused(
+        |out| std::fs::remove_dir_all(out.join("crates/nmax-fetch")).unwrap(),
+        None,
+        |out| {
+            format!(
+                "placeholders: no {}; run `placeholders build` first",
+                out.join("crates/nmax-fetch/Cargo.toml").display()
+            )
+        },
     );
-    assert_eq!(sandbox.commands(), Vec::<String>::new());
 }
 
 /// `just --show <recipe>`'s body.

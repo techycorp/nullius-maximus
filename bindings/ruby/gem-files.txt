@@ -33,6 +33,7 @@ lib/nmax/strict_rspec.rb
 lib/nmax/thrown.rb
 lib/nmax/version.rb
 lib/nmax/webmock_state.rb
-lib/nmax/{abi}/nmax.bundle
+lib/nmax/{abi}/{bundle}
 LICENSE
 README.md
+THIRD-PARTY-NOTICES

@@ -497,7 +497,7 @@ darwin-arm64 binaries only, so a public consumer's CI can't install it yet:
 | Rust | the crates by git revision over SSH ([README](../README.md#install)): `nmax = { git = "ssh://git@github.com/techycorp/nullius-maximus.git", rev = "<sha>" }` with `[net] git-fetch-with-cli = true` (the C06 patch; Cargo's side is the source claim `crates/nmax/tests/cargo.rs`) | SSH access to the repo | the repo has no CI; no platform but darwin-arm64 is tested |
 | TypeScript | not on a public registry yet ([typescript.md](typescript.md), "Install") | Node 24 or later; vitest `>=5.0 <6` | darwin-arm64: the package ships one addon, `nmax.darwin-arm64.node` (`package.json`'s `files`) |
 | Python | `uv add --dev "nmax @ git+ssh://…@<sha>#subdirectory=bindings/python"`, built on install ([python.md](python.md), "Install") | an SSH key with access, Rust 1.99 or later, Xcode's command-line tools, network to crates.io, PyPI and GitHub; "A CI without that SSH key can't install it" | tested on darwin-arm64 only |
-| Ruby | not on a public registry yet; `just gem-build` builds the gem ([ruby.md](ruby.md), "Install") | rspec-core `>= 3.13, < 4` | native extensions for Ruby 3.1 to 4.0 on arm64 Macs |
+| Ruby | not on a public registry yet; `just gem-build` builds the arm64-darwin gem ([ruby.md](ruby.md), "Install") | rspec-core `>= 3.13, < 4` | native extensions for Ruby 3.1 to 4.0: built on arm64 Macs; the x86_64-linux and aarch64-linux gems are built only by the release workflow |
 
 - Adding nmax to a public consumer's dev dependencies now breaks every CI job that installs them: PY12's branch
   stayed local because outpunch's CI can't fetch the `git+ssh` dependency (the archive's py-pilot notes,

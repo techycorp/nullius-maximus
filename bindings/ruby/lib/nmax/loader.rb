@@ -15,7 +15,10 @@ module Nmax
   # `platform` is arm64-darwin's), before any bundle is looked for; then a
   # platform nmax doesn't build for, or no bundle, says why. A build.json of
   # another version than the gem's, or an extension whose version or commit
-  # differs from build.json's, is refused.
+  # differs from build.json's, is refused. The fallback gem (platform ruby,
+  # installed where no platform gem fits) records `platform: null` and ships no
+  # bundle: it says which platforms and Rubies the platform gems cover, and how
+  # Bundler gets the right one.
   # Its inputs are parameters with production defaults, so the fast suite can
   # inject them: `native` loads the file at a path and returns the extension's
   # `{ version:, commit: }`. Written for Ruby 3.0 syntax, so an older Ruby
@@ -31,7 +34,7 @@ module Nmax
              native: method(:require_native))
       path = File.join(dir, "build.json")
       record = try_read_build(path)
-      refuse_other_build_platform(record["platform"], platform) if record
+      check_record(record, platform, ruby_version, version) if record
       name = bundle_name(platform)
       minor = ruby_version[/\A\d+\.\d+/]
       local = File.join(dir, name)
@@ -59,6 +62,26 @@ module Nmax
 
       raise LoadError, "techycorp-nmax can't load: this process loaded nmax's test bundle (NmaxTest::Native), and " \
                        "the two never load together"
+    end
+
+    # The fallback gem's record (`platform: null`) refuses with what to do; any
+    # other refuses a build for another platform.
+    def check_record(record, platform, ruby_version, version)
+      refuse_fallback(platform, ruby_version, version) if record.key?("platform") && record["platform"].nil?
+      refuse_other_build_platform(record["platform"], platform)
+    end
+
+    def refuse_fallback(platform, ruby_version, version)
+      minor = ruby_version[/\A\d+\.\d+/]
+      key = Platform.named(platform)
+      platforms = "#{Platform::KEYS[0..-2].join(', ')} and #{Platform::KEYS[-1]}"
+      message = "techycorp-nmax #{version} ships native extensions for #{platforms} (glibc) on Ruby " \
+                "#{ABIS[0]}-#{ABIS[-1]}; this is #{key}, Ruby #{minor}"
+      if Platform.target(ruby_platform: platform)[:ok] && ABIS.include?(minor)
+        message += ". Bundler installed the platform-independent gem: run `bundle lock --add-platform #{key}`, " \
+                   "then `bundle install`"
+      end
+      raise LoadError, message
     end
 
     def refuse_other_build_platform(recorded, platform)

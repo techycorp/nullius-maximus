@@ -1,15 +1,18 @@
 # frozen_string_literal: true
 
-# Builds the gem (the archive's ruby-wrapper plan, "Packaging";
-# Decision 47), natively on this Mac: for each Ruby in ruby-abis.txt (or
+# Builds the arm64-darwin gem (the archive's ruby-wrapper plan, "Packaging";
+# P2's plan, 2.5), natively on this Mac: for each Ruby in ruby-abis.txt (or
 # --abis), a frozen `bundle install` and scripts/compile.rb under that Ruby
 # through mise, with one commit compiled into every bundle; each bundle
 # checked (system libraries only, minos at or below
 # MACOSX_DEPLOYMENT_TARGET) and staged as lib/nmax/<minor>/<bundle> (the
-# name by Nmax::Platform); build.json { version, commit, abis, platform }; then one gem, platform ruby, into
-# --out (default bindings/ruby/pkg), its listing checked against gem-files.txt and its
-# platform exactly. The gem is built before anything could be pushed (lesson
-# 17); this script pushes nothing. The local build's files
+# name by Nmax::Platform); build.json { version, commit, abis, platform };
+# then one gem, platform arm64-darwin, into --out (default bindings/ruby/pkg),
+# its listing checked against gem-files.txt and its platform exactly. With
+# --fallback, the fallback gem instead (platform ruby, no bundle, build.json
+# { version, platform: null }, checked against gem-files-fallback.txt), which
+# compiles nothing and builds anywhere. The gem is built before anything could
+# be pushed (lesson 17); this script pushes nothing. The local build's files
 # (lib/nmax/<bundle> and build.json) are left as they were: restored if
 # they existed, removed if they didn't.
 #
@@ -17,7 +20,7 @@
 # BUNDLER_VERSION, so no Bundler switches versions or installs another; the
 # lint group (rubocop, whose prism needs Ruby 3.3) is left out.
 #
-# Usage: mise exec -- ruby bindings/ruby/scripts/build-gem.rb [--abis 3.3.5,3.4.8] [--out DIR]
+# Usage: mise exec -- ruby bindings/ruby/scripts/build-gem.rb [--abis 3.3.5,3.4.8 | --fallback] [--out DIR]
 
 require "English"
 require "fileutils"
@@ -88,11 +91,31 @@ module BuildGem
         abis = versions.map { |version| stage_bundle(stage, compile(version, commit)) }
         File.write(File.join(stage, "lib", "nmax", "build.json"),
                    "#{JSON.pretty_generate(GemBuild.build_record(commit: commit, abis: abis))}\n")
-        gem = build_gem(base, abis, stage, out, Gem::Platform::RUBY)
+        gem = GemBuild.build(GemBuild.gem_spec(base, abis), stage, out)
+        check_gem(gem, "gem-files.txt", abis, GemBuild.bundle_name(RUBY_PLATFORM),
+                  Nmax::Platform.target(ruby_platform: RUBY_PLATFORM)[:key])
         warn "build-gem: #{gem} (#{abis.join(', ')}); #{commit}"
         gem
       end
     end
+  end
+
+  # Builds the fallback gem into `out`; returns its path.
+  def build_fallback(out)
+    Dir.mktmpdir("nmax-gem-stage-") do |stage|
+      base = GemBuild.base_spec(RB).dup
+      GemBuild.stage(base, RB, stage)
+      File.write(File.join(stage, "lib", "nmax", "build.json"), "#{JSON.pretty_generate(GemBuild.fallback_record)}\n")
+      gem = GemBuild.build(GemBuild.fallback_spec(base), stage, out)
+      check_gem(gem, "gem-files-fallback.txt", [], nil, Gem::Platform::RUBY)
+      warn "build-gem: #{gem} (fallback)"
+      gem
+    end
+  end
+
+  def check_gem(gem, list, abis, bundle, platform)
+    problems = GemBuild.gem_problems(gem, list: File.join(RB, list), abis: abis, bundle: bundle, platform: platform)
+    fail!(problems.join("; ")) unless problems.empty?
   end
 
   # Runs the block, then leaves the local build's files as they were: each put back, or removed if it
@@ -120,26 +143,16 @@ module BuildGem
     warn "build-gem: #{GemBuild.bundle_path(minor)} minos #{check_bundle(target)}, system libraries only"
     minor
   end
-
-  def build_gem(base, abis, stage, out, platform)
-    spec = GemBuild.gem_spec(base, abis)
-    spec.platform = platform
-    gem = GemBuild.build(spec, stage, out)
-    package = Gem::Package.new(gem)
-    differences = GemBuild.file_differences(package.contents.sort, File.join(RB, "gem-files.txt"), abis)
-    fail!("#{File.basename(gem)}: #{differences.join('; ')}") unless differences.empty?
-    got = package.spec.platform.to_s
-    fail!("#{File.basename(gem)} has the platform #{got}, not #{platform}") unless got == platform.to_s
-    gem
-  end
 end
 
 if $PROGRAM_NAME == __FILE__
   versions = File.readlines(File.join(BuildGem::RB, "ruby-abis.txt"), chomp: true).reject(&:empty?)
   out = File.join(BuildGem::RB, "pkg")
+  fallback = false
   OptionParser.new do |o|
     o.on("--abis LIST", Array) { |list| versions = list }
+    o.on("--fallback") { fallback = true }
     o.on("--out DIR") { |dir| out = File.expand_path(dir) }
   end.parse!
-  BuildGem.build(versions, out)
+  fallback ? BuildGem.build_fallback(out) : BuildGem.build(versions, out)
 end

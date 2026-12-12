@@ -18,10 +18,7 @@
   "files": [
     "ts/dist/",
     "ts/native/binding.d.ts",
-    "ts/native/nmax.darwin-arm64.node",
-    "ts/native/nmax.linux-arm64-gnu.node",
-    "ts/native/nmax.linux-x64-gnu.node",
-    "ts/native/build.json"
+    "THIRD-PARTY-NOTICES"
   ],
   "exports": {
     ".": {

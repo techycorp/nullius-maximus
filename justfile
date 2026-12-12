@@ -83,6 +83,7 @@ ts-check:
     mise exec -- node ../../scripts/ts-red-check.mjs
     mise exec -- node ts/dist/bin/nmax-ratchet.js --file ts/nmax-assumptions
     mise exec -- ../../scripts/pack-check
+    mise exec -- ../../scripts/npm-platform-check
 
 # The Ruby side, from bindings/ruby/ with NMAX_REAL unset, every Ruby step
 # through `mise exec --`: a frozen bundle install, the extension compiled for

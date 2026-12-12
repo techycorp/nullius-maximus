@@ -13,3 +13,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - nmax: claims about the outside systems a test relies on, declared in test code and checked, with a Rust core and
   wrappers for Rust, TypeScript (vitest), Python (pytest) and Ruby (RSpec).
+- npm: `@techycorp/nmax`'s native addon ships in one package per platform (`@techycorp/nmax-darwin-arm64`,
+  `@techycorp/nmax-linux-arm64-gnu`, `@techycorp/nmax-linux-x64-gnu`), installed as its optional dependencies; install
+  without `--omit=optional`.

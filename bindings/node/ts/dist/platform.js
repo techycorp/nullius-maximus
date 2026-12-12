@@ -21,6 +21,8 @@ const named = (here) => {
     return here.platform === "linux" ? `${base} with an unknown libc` : base;
 };
 const refusal = (here) => `@techycorp/nmax builds native addons for ${listed(ROWS.map(keyOf))} only; this is ${named(here)}`;
+/** Every platform nmax builds for, in key order. */
+export const TARGETS = ROWS.map(targetOf);
 /** The target nmax builds for `here`, or the refusal naming it. */
 export const targetFor = (here) => {
     const row = ROWS.find((r) => matches(r, here));

@@ -1,0 +1,25 @@
+{
+  "name": "@techycorp/nmax-linux-arm64-gnu",
+  "version": "0.6.0",
+  "description": "nmax's native addon for linux-arm64-gnu, installed by @techycorp/nmax",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/techycorp/nullius-maximus.git"
+  },
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "libc": [
+    "glibc"
+  ],
+  "files": [
+    "nmax.linux-arm64-gnu.node",
+    "build.json",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES"
+  ]
+}

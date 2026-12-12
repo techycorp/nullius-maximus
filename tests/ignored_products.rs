@@ -68,6 +68,8 @@ fn products() -> Vec<String> {
     for platform in ["darwin-arm64", "linux-arm64-gnu", "linux-x64-gnu"] {
         paths.push(format!("bindings/node/ts/native/nmax.{platform}.node"));
         paths.push(format!("bindings/node/ts/native/nmax-test.{platform}.node"));
+        paths.push(format!("bindings/node/npm/{platform}/nmax.{platform}.node"));
+        paths.push(format!("bindings/node/npm/{platform}/build.json"));
     }
     for os in ["darwin", "aarch64-linux-gnu", "x86_64-linux-gnu"] {
         paths.push(format!(
@@ -109,7 +111,7 @@ fn tracked(d: &Path, path: &str) -> bool {
 fn every_build_product_is_ignored_by_a_tracked_gitignore() {
     let d = Path::new(env!("CARGO_TARGET_TMPDIR")).join("ignored-products");
     let paths = products();
-    assert_eq!(paths.len(), 39, "{paths:?}");
+    assert_eq!(paths.len(), 45, "{paths:?}");
     let mut wrong = Vec::new();
     for path in &paths {
         let o = run(

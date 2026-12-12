@@ -19,6 +19,9 @@ ENTRIES=(
     "crates/nmax/Cargo.toml nmax crates/nmax/THIRD-PARTY-NOTICES --all-features"
     "Cargo.toml nullius-maximus THIRD-PARTY-NOTICES --all-features"
     "bindings/node/Cargo.toml nmax-node bindings/node/THIRD-PARTY-NOTICES"
+    "bindings/node/Cargo.toml nmax-node bindings/node/npm/darwin-arm64/THIRD-PARTY-NOTICES"
+    "bindings/node/Cargo.toml nmax-node bindings/node/npm/linux-arm64-gnu/THIRD-PARTY-NOTICES"
+    "bindings/node/Cargo.toml nmax-node bindings/node/npm/linux-x64-gnu/THIRD-PARTY-NOTICES"
     "bindings/python/Cargo.toml nmax-py bindings/python/THIRD-PARTY-NOTICES"
     "bindings/ruby/ext/nmax/Cargo.toml nmax bindings/ruby/THIRD-PARTY-NOTICES"
 )

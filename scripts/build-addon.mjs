@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Builds the native addon the gate tests and `just publish` ships
-// (the archive's ts-wrapper plan, writer's call 15): a release build
+// Builds the native addon (the archive's ts-wrapper plan, writer's call 15;
+// P2's plan, 2.3). With no flag, the gate's: a release build
 // of bindings/node's crate with the package's version and the source commit
 // compiled in, copied to ts/native/nmax.<key>.node, and ts/native/build.json
 // recording the same version and commit and the platform built for. Then the test addon,
@@ -10,6 +10,11 @@
 // .gitignore keeps it out of the repo. The platform's files come from
 // ts/src/platform.ts's `targetFor`, through the committed ts/dist (this runs
 // before tsc in the gate; ts-fresh-check keeps ts/dist current).
+//
+// `--target <key>`, the release's: the shipped addon and its build.json only,
+// into the platform package's directory, bindings/node/npm/<key>, leaving
+// ts/native as it was. <key> must be this platform's: cargo builds for the
+// host, so each platform's addon is built on that platform.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -26,27 +31,35 @@ if (!picked.ok) {
 }
 const target = picked.value;
 
+const flag = process.argv.indexOf("--target");
+const wanted = flag === -1 ? undefined : process.argv[flag + 1];
+if (flag !== -1 && wanted !== target.key) {
+  console.error(`build-addon: --target ${wanted ?? ""} isn't this platform's key, ${target.key}; build each platform's addon on it`);
+  process.exit(1);
+}
+
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const version = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8")).version;
 const dirty = git("status", "--porcelain") !== "";
 const commit = git("rev-parse", "HEAD") + (dirty ? "-dirty" : "");
 
-const native = join(pkg, "ts", "native");
-mkdirSync(native, { recursive: true });
-// No test addon outlives a build that fails before replacing it.
-rmSync(join(native, target.testAddon), { force: true });
+const out = wanted === undefined ? join(pkg, "ts", "native") : join(pkg, "npm", target.key);
+const shown = wanted === undefined ? "ts/native" : `npm/${target.key}`;
+mkdirSync(out, { recursive: true });
 
-/** Builds nmax-node (bindings/node) with `features` and copies the library to ts/native/`name`. */
+/** Builds nmax-node (bindings/node) with `features` and copies the library to `out`/`name`. */
 const build = (features, name) => {
   execFileSync("cargo", ["build", "--release", "--locked", "-p", "nmax-node", ...features], {
     cwd: root,
     stdio: "inherit",
     env: { ...process.env, NMAX_PACKAGE_VERSION: version, NMAX_COMMIT: commit },
   });
-  copyFileSync(join(root, "target", "release", target.library), join(native, name));
-  console.error(`build-addon: ts/native/${name} ${version} ${commit}`);
+  copyFileSync(join(root, "target", "release", target.library), join(out, name));
+  console.error(`build-addon: ${shown}/${name} ${version} ${commit}`);
 };
 
+// No test addon outlives a build that fails before replacing it.
+if (wanted === undefined) rmSync(join(out, target.testAddon), { force: true });
 build([], target.addon);
-writeFileSync(join(native, "build.json"), `${JSON.stringify({ version, commit, platform: target.record }, null, 2)}\n`);
-build(["--features", "local-network"], target.testAddon);
+writeFileSync(join(out, "build.json"), `${JSON.stringify({ version, commit, platform: target.record }, null, 2)}\n`);
+if (wanted === undefined) build(["--features", "local-network"], target.testAddon);

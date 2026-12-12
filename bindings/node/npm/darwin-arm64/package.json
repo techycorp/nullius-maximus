@@ -1,0 +1,22 @@
+{
+  "name": "@techycorp/nmax-darwin-arm64",
+  "version": "0.6.0",
+  "description": "nmax's native addon for darwin-arm64, installed by @techycorp/nmax",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/techycorp/nullius-maximus.git"
+  },
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "files": [
+    "nmax.darwin-arm64.node",
+    "build.json",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES"
+  ]
+}

@@ -2,14 +2,17 @@
 // writer's call 15; T9; the archive's linux-gate plan, F2): the build
 // recorded for this platform and a platform nmax builds for, both checked
 // before any file is touched, and an addon whose version() matches
-// package.json's version and build.json's commit.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+// package.json's version and build.json's commit. Where the addon comes from
+// (P2's plan, 2.3): the in-repo ts/native when its build.json exists, else the
+// installed platform package @techycorp/nmax-<key> at the package's own
+// version, else a refusal naming that package.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { describe, expect, it, onTestFinished } from "vitest";
 
-import { type LoadInputs, loadNative } from "../../src/native.js";
+import { type LoadInputs, loadNative, resolveInstalled, resolveInstalledWith } from "../../src/native.js";
 import type { Libc } from "../../src/platform.js";
 
 type Stamp = { readonly version: string; readonly commit: string };
@@ -25,22 +28,37 @@ const makeInputs = (
     readonly packageVersion?: string;
     readonly build?: Build;
     readonly addon?: Stamp;
+    /** No ts/native/build.json: an installed package, not the repo. */
+    readonly noDevBuild?: boolean;
+    /** An installed platform package, resolvable by its name. */
+    readonly platformPackage?: { readonly name: string; readonly version?: string; readonly build?: Build };
   } = {},
-): { readonly inputs: LoadInputs; readonly loaded: string[] } => {
+): { readonly inputs: LoadInputs; readonly loaded: string[]; readonly platformDir: string } => {
   const dir = mkdtempSync(join(tmpdir(), "nmax-loader-"));
-  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const platformDir = mkdtempSync(join(tmpdir(), "nmax-loader-platform-"));
+  onTestFinished(() => {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(platformDir, { recursive: true, force: true });
+  });
   writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@techycorp/nmax", version: over.packageVersion ?? STAMP.version }));
-  writeFileSync(join(dir, "build.json"), JSON.stringify(over.build ?? STAMP));
+  if (over.noDevBuild !== true) writeFileSync(join(dir, "build.json"), JSON.stringify(over.build ?? STAMP));
+  const pkg = over.platformPackage;
+  if (pkg !== undefined) {
+    writeFileSync(join(platformDir, "package.json"), JSON.stringify({ name: pkg.name, version: pkg.version ?? STAMP.version }));
+    writeFileSync(join(platformDir, "build.json"), JSON.stringify(pkg.build ?? STAMP));
+  }
   const loaded: string[] = [];
   const addon = over.addon ?? STAMP;
   return {
     loaded,
+    platformDir,
     inputs: {
       platform: over.platform ?? "darwin",
       arch: over.arch ?? "arm64",
       libc: over.libc,
       nativeDir: dir,
       packageJson: join(dir, "package.json"),
+      resolvePlatform: (name) => (pkg !== undefined && name === pkg.name ? platformDir : undefined),
       load: (path) => {
         loaded.push(path);
         return { version: () => addon } as unknown as ReturnType<LoadInputs["load"]>;
@@ -93,8 +111,7 @@ describe("loadNative's platform check", () => {
   });
 
   it("loadNative must refuse another platform by the platforms nmax builds for when build.json is missing", () => {
-    const { inputs, loaded } = makeInputs({ platform: "linux", arch: "x64" });
-    rmSync(join(inputs.nativeDir, "build.json"));
+    const { inputs, loaded } = makeInputs({ platform: "linux", arch: "x64", noDevBuild: true });
     expect(() => loadNative(inputs)).toThrow(`${BUILDS}; this is linux-x64 with an unknown libc`);
     expect(loaded).toStrictEqual([]);
   });
@@ -133,9 +150,69 @@ describe("loadNative's version and commit check", () => {
     },
   );
 
-  it("loadNative must refuse a missing build.json, naming the file", () => {
-    const { inputs } = makeInputs();
-    rmSync(join(inputs.nativeDir, "build.json"));
-    expect(() => loadNative(inputs)).toThrow(`@techycorp/nmax: can't read ${join(inputs.nativeDir, "build.json")}`);
+  it("loadNative must refuse a platform package's missing build.json, naming the file", () => {
+    const name = "@techycorp/nmax-darwin-arm64";
+    const { inputs, platformDir } = makeInputs({ noDevBuild: true, platformPackage: { name } });
+    rmSync(join(platformDir, "build.json"));
+    expect(() => loadNative(inputs)).toThrow(`@techycorp/nmax: can't read ${join(platformDir, "build.json")}`);
+  });
+});
+
+describe("loadNative's source of the addon", () => {
+  it("loadNative must load the in-repo addon when ts/native has a build.json, even with a platform package installed", () => {
+    const { inputs, loaded } = makeInputs({ platformPackage: { name: "@techycorp/nmax-darwin-arm64" } });
+    expect(loadNative(inputs).version()).toStrictEqual(STAMP);
+    expect(loaded).toStrictEqual([join(inputs.nativeDir, "nmax.darwin-arm64.node")]);
+  });
+
+  it("loadNative must load the platform package's addon when ts/native has no build.json", () => {
+    const { inputs, loaded, platformDir } = makeInputs({
+      platform: "linux",
+      arch: "x64",
+      libc: "gnu",
+      noDevBuild: true,
+      platformPackage: { name: "@techycorp/nmax-linux-x64-gnu", build: { ...STAMP, platform: "linux-x64" } },
+    });
+    expect(loadNative(inputs).version()).toStrictEqual(STAMP);
+    expect(loaded).toStrictEqual([join(platformDir, "nmax.linux-x64-gnu.node")]);
+  });
+
+  it("loadNative must refuse when neither ts/native nor the platform package has the addon, naming the package and --omit=optional", () => {
+    const { inputs, loaded } = makeInputs({ noDevBuild: true });
+    expect(() => loadNative(inputs)).toThrow(
+      "@techycorp/nmax: can't find @techycorp/nmax-darwin-arm64, the package holding its native addon for darwin-arm64; " +
+        "it is an optional dependency, so install without --omit=optional (or --no-optional)",
+    );
+    expect(loaded).toStrictEqual([]);
+  });
+
+  it("loadNative must refuse a platform package of another version than the package's, naming both, before loading the addon", () => {
+    const { inputs, loaded } = makeInputs({
+      noDevBuild: true,
+      platformPackage: { name: "@techycorp/nmax-darwin-arm64", version: "0.0.9" },
+    });
+    expect(() => loadNative(inputs)).toThrow(
+      "@techycorp/nmax: @techycorp/nmax-darwin-arm64 is version 0.0.9, but the package is 0.1.0; reinstall the package",
+    );
+    expect(loaded).toStrictEqual([]);
+  });
+});
+
+describe("resolveInstalled", () => {
+  it("resolveInstalled must give an installed package's directory, the one holding its package.json", () => {
+    const dir = resolveInstalled("vitest");
+    expect(dir).toBeDefined();
+    expect(JSON.parse(readFileSync(join(dir ?? "", "package.json"), "utf8")).name).toBe("vitest");
+  });
+
+  it("resolveInstalled must give undefined for a package that isn't installed", () => {
+    expect(resolveInstalled("@techycorp/nmax-no-such-platform")).toBeUndefined();
+  });
+
+  it("resolveInstalledWith must rethrow a resolution error other than not-found", () => {
+    const resolve = (): string => {
+      throw Object.assign(new Error("package.json isn't exported"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
+    };
+    expect(() => resolveInstalledWith(resolve)("@techycorp/nmax-darwin-arm64")).toThrow("package.json isn't exported");
   });
 });

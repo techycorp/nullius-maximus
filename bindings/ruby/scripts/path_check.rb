@@ -4,18 +4,21 @@ require "open3"
 
 # The repo's scripts/path-check (P2's plan, 2.6) from Ruby: each printable
 # run in the files that holds a build machine's path (the repo root, cargo
-# home, a home, temp or CI directory), as path-check names it, with the repo
-# root as its --root. Run on each bundle before a gem is built.
+# home, the rustc sysroot, a home, temp or CI directory), and each file holding
+# no remapped path (/nmax/ or /cargo/registry/), as path-check names them, with
+# the repo root as its --root and --expect-remapped. Run on each bundle before
+# a gem is built.
 module PathCheck
   ROOT = File.expand_path("../../..", __dir__)
   SCRIPT = File.join(ROOT, "scripts", "path-check")
 
   module_function
 
-  # path-check's lines naming each leak in `files`; empty when they're clean.
-  # Raises on bad usage or an unreadable file (path-check's exit 2).
+  # path-check's lines naming each leak in `files`, or a file with no remapped
+  # path; empty when they're clean. Raises on bad usage, an unreadable file or
+  # no rustc sysroot (path-check's exit 2).
   def problems(files)
-    out, status = Open3.capture2e(SCRIPT, "--root", ROOT, *files)
+    out, status = Open3.capture2e(SCRIPT, "--root", ROOT, "--expect-remapped", *files)
     return [] if status.exitstatus.zero?
     raise "path-check failed (exit #{status.exitstatus}):\n#{out}" unless status.exitstatus == 1
 

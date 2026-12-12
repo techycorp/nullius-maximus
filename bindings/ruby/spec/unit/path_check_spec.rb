@@ -28,8 +28,15 @@ RSpec.describe PathCheck do
   end
 
   it "passes a file holding no build machine's path" do
-    clean = file("clean.so", "\0\0/nmax/src/lib.rs\0/cargo/registry\0".b)
+    clean = file("clean.so", "\0\0/nmax/src/lib.rs\0/cargo/registry/src/x.rs\0".b)
     expect(described_class.problems([clean])).to eq([])
+  end
+
+  it "refuses a file holding no remapped path (/nmax/ or /cargo/registry/), so an empty bundle can't pass" do
+    bare = file("bare.so", "\0\0no paths at all\0".b)
+    problems = described_class.problems([bare])
+    expect(problems).not_to be_empty
+    expect(problems).to include(a_string_including(bare))
   end
 
   it "raises naming path-check's exit when it can't read a file" do

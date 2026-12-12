@@ -235,7 +235,7 @@ jobs:
       - name: Publish, dry run
         run: |
           for tgz in dist/*.tgz; do
-            npm publish "$tgz" --dry-run --access public --ignore-scripts --registry https://registry.npmjs.org/
+            npm publish "./$tgz" --dry-run --access public --ignore-scripts --registry https://registry.npmjs.org/
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
         with:
@@ -693,7 +693,7 @@ jobs:
         run: |
           for name in @techycorp/nmax-darwin-arm64 @techycorp/nmax-linux-x64-gnu @techycorp/nmax-linux-arm64-gnu @techycorp/nmax; do
             file="$(echo "${name#@}" | tr / -)-$VERSION.tgz"
-            scripts/release/publish-if-missing npm "$name" "$VERSION" -- npm publish "dist/$file" --access public --ignore-scripts --registry https://registry.npmjs.org/
+            scripts/release/publish-if-missing npm "$name" "$VERSION" -- npm publish "./dist/$file" --access public --ignore-scripts --registry https://registry.npmjs.org/
           done
 
   publish-pypi:

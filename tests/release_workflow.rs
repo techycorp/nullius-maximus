@@ -531,8 +531,8 @@ fn a_tracked_cargo_config_is_refused() {
 #[test]
 fn npm_publish_running_scripts_is_refused() {
     let out = check(&broken(
-        "npm publish a.tgz --access public --ignore-scripts \\",
-        "npm publish a.tgz --access public \\",
+        "npm publish ./a.tgz --access public --ignore-scripts \\",
+        "npm publish ./a.tgz --access public \\",
     ));
     assert_refused(&out, "publish-npm: npm publish without --ignore-scripts");
 }
@@ -546,6 +546,19 @@ fn npm_publish_to_another_registry_is_refused() {
     assert_refused(
         &out,
         "build: npm publish without --registry https://registry.npmjs.org/",
+    );
+}
+
+// npm reads `dist/a.tgz` as the GitHub repo `dist/a.tgz` and fails to fetch it.
+#[test]
+fn npm_publish_of_a_tarball_without_a_dot_slash_path_is_refused() {
+    let out = check(&broken(
+        "npm publish ./a.tgz --access public --ignore-scripts \\",
+        "npm publish \"dist/$file\" --access public --ignore-scripts \\",
+    ));
+    assert_refused(
+        &out,
+        "publish-npm: npm publish's tarball \"dist/$file\" must be a path starting with ./ or /",
     );
 }
 

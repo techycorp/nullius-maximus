@@ -26,8 +26,10 @@
 //     (any case), and the repo (`git ls-files` in --repo, default this repo)
 //     tracks no .npmrc or .cargo/config*;
 // 11. every npm publish carries --ignore-scripts and --registry
-//     https://registry.npmjs.org/, every gem push --host https://rubygems.org;
-//     the workflow has at least one of each.
+//     https://registry.npmjs.org/, and names its tarball right after publish
+//     as a ./ or / path (npm reads dist/a.tgz as a GitHub repo); every gem
+//     push carries --host https://rubygems.org; the workflow has at least one
+//     of each.
 // Names every problem on stderr and exits 1; prints `<file>: N jobs, every
 // rule holds` and exits 0 when there is none; exits 2 on bad usage or a file
 // that isn't a workflow.
@@ -280,6 +282,10 @@ for (const name of names) {
         npmPublishes++;
         if (!/(^|\s)--ignore-scripts(\s|$)/.test(c)) say(`${name}: npm publish without --ignore-scripts`);
         if (!` ${c} `.includes(` ${NPM_REGISTRY} `)) say(`${name}: npm publish without ${NPM_REGISTRY}`);
+        const tarball = c.match(/\bnpm\s+publish\s+(\S+)/)?.[1] ?? "";
+        if (!/^["']?(\.\/|\/)/.test(tarball)) {
+          say(`${name}: npm publish's tarball ${tarball} must be a path starting with ./ or /`);
+        }
       }
       if (/\bgem\s+push\b/.test(c)) {
         gemPushes++;

@@ -157,3 +157,26 @@ def test_build_wheel_must_refuse_a_rustflags_source_rustflags_would_drop(
     assert refused.stderr == message
     assert refused.returncode == 1
     assert list(tmp_path.glob("*.whl")) == []
+
+
+def test_build_wheel_must_run_the_maturin_beside_the_python_it_is_given(tmp_path: Path) -> None:
+    # `python -m maturin` runs the first maturin script in any sysconfig scheme, a user's
+    # ~/.local/bin included, which can be another version than the venv's locked one.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    record = tmp_path / "maturin-args"
+    (bin_dir / "python").write_text("#!/bin/sh\nexit 3\n")
+    (bin_dir / "maturin").write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {record}\n')
+    for script in bin_dir.iterdir():
+        script.chmod(0o755)
+    ran = subprocess.run(
+        [str(BUILD_WHEEL), str(bin_dir / "python"), "--out", str(tmp_path)],
+        cwd=CRATE,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert record.exists(), ran.stderr
+    assert record.read_text().split("\n")[:3] == ["build", "--release", "--locked"]
+    assert ran.returncode == 0

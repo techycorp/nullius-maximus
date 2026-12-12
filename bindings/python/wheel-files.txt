@@ -4,6 +4,7 @@ nmax-{version}.dist-info/WHEEL
 nmax-{version}.dist-info/entry_points.txt
 nmax-{version}.dist-info/licenses/LICENSE
 nmax-{version}.dist-info/licenses/THIRD-PARTY-NOTICES
+nmax-{version}.dist-info/sboms/nmax-py.cyclonedx.json
 nmax/__init__.py
 nmax/_allowance.py
 nmax/_api.py

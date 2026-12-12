@@ -8,25 +8,7 @@ Q92, Q63, Q48). Refer to those as "archive Q92", and to these by their plain lab
 
 ## Open
 
-### Q3: actionlint
-
-Problem: the user approved cargo-about and a YAML parser by name; actionlint, a GitHub Actions workflow linter pinned
-through mise and run in the gate, wasn't on that list.
-
-- a) approve it
-- b) rely on the workflow-graph test alone
-
-Recommended: a. It catches whole classes of workflow mistakes the graph test doesn't.
-
-### Q4: the aarch64-linux gem if its ring fix fails
-
-Problem: the release builds the aarch64-linux gem in rb-sys-dock, whose gcc 9.4 miscompiles ring; the gcc-10 fix is
-proven for x86_64 only. If it fails in the dry run, the release is blocked.
-
-- a) release without the aarch64-linux gem; ARM Linux users get the fallback gem's message until a follow-up adds it
-- b) hold the whole release until the aarch64-linux gem works
-
-Recommended: a. The other artifacts don't wait on one platform.
+None.
 
 ## Resolved
 
@@ -64,6 +46,34 @@ Problem: a PR that breaks the release build should go red before the tag.
 Recommended: a. It catches the break in the PR that causes it.
 
 Answer: a, a `pull_request` trigger on every build input's paths, added with the release workflow (P2 part 7c).
+
+### Q3: actionlint
+
+Problem: the user approved cargo-about and a YAML parser by name; actionlint, a GitHub Actions workflow linter pinned
+through mise and run in the gate, wasn't on that list.
+
+- a) approve it
+- b) rely on the workflow-graph test alone
+
+Recommended: a. It catches whole classes of workflow mistakes the graph test doesn't.
+
+Answer (user, via the director, 2026-12-12): a. actionlint is approved, pinned through mise to a release at least 14
+days old and run in the gate, in its own PR. shellcheck isn't approved, so actionlint's shell checks stay off.
+
+### Q4: the aarch64-linux gem if its ring fix fails
+
+Problem: the release builds the aarch64-linux gem in rb-sys-dock, whose gcc 9.4 miscompiles ring; the gcc-10 fix is
+proven for x86_64 only. If it fails in the dry run, the release is blocked.
+
+- a) release without the aarch64-linux gem; ARM Linux users get the fallback gem's message until a follow-up adds it
+- b) hold the whole release until the aarch64-linux gem works
+
+Recommended: a. The other artifacts don't wait on one platform.
+
+Answer (user, via the director, 2026-12-12): a. If the aarch64-linux gem's ring fix fails in the dry run, 0.6.0
+releases without that gem: it's dropped from `release/expected.txt` for 0.6.0, noted in the CHANGELOG, and a
+follow-up adds it; ARM Linux Ruby users get the fallback gem's message until then. If it builds, all 18 artifacts
+ship.
 
 ### Q5: the npm Linux addons' glibc floor
 

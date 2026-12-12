@@ -144,6 +144,38 @@ nmax::assumption!(
     context = "seen once with nokogiri 1.18.8, which answered with its x86_64-linux-musl gem (2026-12-12); why scripts/release/registry.ts always sends ?platform="
 );
 
+// The digest fields scripts/release/verify-served compares with the built
+// artifacts' (P2's plan, 2.8). None is tested yet: verify-published, which
+// fetches the registries' documents, comes in part 7c.
+
+nmax::assumption!(
+    rubygems_version_sha_is_the_gems_sha256,
+    about = "registries",
+    statement = "RubyGems' versions JSON (/api/v1/versions/<gem>.json) gives each version and platform a sha, the SHA-256 of that .gem file in lowercase hex",
+    context = "documented by example only: guides.rubygems.org/rubygems-org-api shows \"sha\" with 64 hex digits on each version, and no prose names the algorithm or what it covers (fetched 2026-12-12); relied on by scripts/release/verify-served"
+);
+
+nmax::assumption!(
+    crates_io_version_checksum_is_the_crates_sha256,
+    about = "registries",
+    statement = "crates.io's version JSON (/api/v1/crates/<name>/<version>) has version.checksum, the SHA-256 of the .crate file in lowercase hex",
+    context = "the API is undocumented; Cargo's registry index documents its own field at doc.rust-lang.org/cargo/reference/registry-index.html: \"A SHA256 checksum of the `.crate` file.\" (fetched 2026-12-12), and that crates.io's version.checksum is the same value is not checked; relied on by scripts/release/verify-served"
+);
+
+nmax::assumption!(
+    pypi_file_digest_is_the_files_sha256,
+    about = "registries",
+    statement = "PyPI's version JSON (/pypi/<project>/<version>/json) lists each file in urls[] with digests.sha256, the SHA-256 of that file in lowercase hex",
+    context = "docs.pypi.org/api/json/ says releases include \"the release name, URL, and hash digests for MD5, SHA256, and BLAKE2b-256\", and its example shows urls[].digests.sha256 (fetched 2026-12-12); that the digest covers the file's bytes is not stated; relied on by scripts/release/verify-served"
+);
+
+nmax::assumption!(
+    npm_dist_integrity_is_the_tarballs_sha512,
+    about = "registries",
+    statement = "npm's version document gives dist.integrity as sha512-<base64>, the SHA-512 of the tarball as published, byte for byte the file npm pack wrote",
+    context = "P2's plan A17. github.com/npm/registry, docs/responses/package-metadata.md: \"`integrity`: since Apr 2017, string in the format `<hashAlgorithm>-<base64-hash>`\" (fetched 2026-12-12); neither sha512 nor that the registry keeps the uploaded bytes is documented there; relied on by scripts/release/verify-served"
+);
+
 fn refused(_: Ask) -> Result<Answer, String> {
     Err("connection refused".to_owned())
 }

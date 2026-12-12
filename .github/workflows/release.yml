@@ -399,9 +399,12 @@ jobs:
               sudo apt-get update -qq &&
               sudo apt-get install -y -qq gcc-10 &&
               sudo ln -sf /usr/bin/x86_64-linux-gnu-gcc-10 /usr/bin/x86_64-linux-gnu-gcc
-          # The same fix for the image's aarch64 cross gcc [A8], unproven.
+          # The same fix for the image's aarch64 cross gcc [A8], unproven. The
+          # repo's rust-toolchain.toml picks the toolchain in the container,
+          # which has only the host's std: the target is added to it.
           - platform: aarch64-linux
             setup: >-
+              rustup target add aarch64-unknown-linux-gnu &&
               sudo apt-get update -qq &&
               sudo apt-get install -y -qq gcc-10-aarch64-linux-gnu &&
               sudo ln -sf /usr/bin/aarch64-linux-gnu-gcc-10 /usr/bin/aarch64-linux-gnu-gcc

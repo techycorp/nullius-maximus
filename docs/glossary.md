@@ -16,6 +16,14 @@ While a declared stand-in builds its fake answers, [strict mode](#strict-mode) l
 
 Technical: open while a stand-in's, an own-code stand-in's or the subject's `unreachable` factory runs (Python: up to its first `yield`) and closed when it returns, so a thread or task the factory starts may not inherit it.
 
+### artifact manifest
+
+**Short:** the list of a release's built artifacts, with their checksums.
+
+Before anything is published, the release checks every file it built and records each one with its fingerprint, so what the registries later serve can be compared with what was built.
+
+Technical: the JSON `scripts/release/artifact-check --manifest` writes when every check passes (`{version, commit, artifacts: [{registry, name, version, key, file, sha256, integrity}]}`), read by `scripts/release/verify-served`; not the legacy [manifest](#manifest).
+
 ### assertion
 
 **Short:** the check in a test that decides pass or fail.
@@ -194,7 +202,7 @@ Technical: `spec/lean/fixtures/*.json`, written by `just fixtures` and read by t
 
 A Linux build of nmax runs only on systems whose C library (glibc) is at least this version, so a lower floor reaches older systems.
 
-Technical: the highest `GLIBC_` symbol version a shipped `.so` or `.node` needs; the release's check against it (2.17 for npm, 2.28 for the manylinux_2_28 wheels) is planned for P2 part 7.
+Technical: the highest `GLIBC_` symbol version a shipped `.so` or `.node` needs; `scripts/release/artifact-check` checks it (2.17 for the npm addons, 2.28 for the manylinux_2_28 wheels, the gems' floor a required parameter).
 
 ### header-only claim
 
@@ -315,6 +323,14 @@ Technical: a factory that takes the real value and returns a differently configu
 **Short:** a run that must pass, showing the setup works.
 
 If the setup itself is broken, a failing run proves nothing; a run that should pass shows the failures mean something. In nmax the faithful runs and the [control](#control) play this part.
+
+### pre-state
+
+**Short:** which of a release's artifacts a registry already had before it published.
+
+Each publishing step first notes which files are already on its registry; a file already there was published earlier, perhaps from another build, so it is checked for coming from the right source rather than for matching the new build byte for byte.
+
+Technical: `pre-state-<registry>-attempt-<n>`, lines `<file> published|missing`; a re-run of a job writes a later attempt, so `scripts/release/verify-served` reads the lowest.
 
 ### quote
 

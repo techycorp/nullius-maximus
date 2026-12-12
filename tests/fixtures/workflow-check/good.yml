@@ -29,12 +29,6 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           cache: false
-      - name: Toolchain
-        run: scripts/release/fetch-cross-toolchain x86_64-unknown-linux-gnu
-      - name: Addon
-        env:
-          npm_config_offline: "true"
-        run: node scripts/build-addon.mjs --target linux-x64-gnu --napi-cross
       - name: Build
         run: npm install --ignore-scripts && npm publish x.tgz --dry-run --ignore-scripts --registry https://registry.npmjs.org/
 

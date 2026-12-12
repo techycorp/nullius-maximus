@@ -27,12 +27,7 @@
 //     tracks no .npmrc or .cargo/config*;
 // 11. every npm publish carries --ignore-scripts and --registry
 //     https://registry.npmjs.org/, every gem push --host https://rubygems.org;
-//     the workflow has at least one of each;
-// 12. a step running napi's cross build (--napi-cross, --use-napi-cross)
-//     comes after a step running scripts/release/fetch-cross-toolchain in its
-//     job and sets npm_config_offline: "true", so napi builds with the
-//     toolchain that script verified and can't fetch its own; the flag is
-//     never passed through a matrix, where this check can't see it.
+//     the workflow has at least one of each.
 // Names every problem on stderr and exits 1; prints `<file>: N jobs, every
 // rule holds` and exits 0 when there is none; exits 2 on bad usage or a file
 // that isn't a workflow.
@@ -254,21 +249,8 @@ for (const name of names) {
   for (const label of runnerLabels(job)) {
     if (!HOSTED.test(label)) say(`${name} runs on ${label}, not a GitHub-hosted runner`);
   }
-  if (/napi-cross/.test(JSON.stringify(job.strategy ?? {}))) {
-    say(`${name}: --napi-cross must be written in the step that runs it, not in the job's matrix`);
-  }
   let credential = false;
-  let toolchainVerified = false;
   for (const step of stepsOf(job)) {
-    const runText = typeof step.run === "string" ? step.run : "";
-    if (/(^|\s)--(use-)?napi-cross(\s|$)/m.test(runText)) {
-      if (!toolchainVerified) say(`${name}: --napi-cross runs before scripts/release/fetch-cross-toolchain has verified napi's toolchain`);
-      const vars = isMap((step as { env?: unknown }).env) ? ((step as { env?: unknown }).env as Map) : {};
-      if (vars.npm_config_offline !== "true" && vars.npm_config_offline !== true) {
-        say(`${name}: the --napi-cross step needs npm_config_offline: "true", so napi can't download its own toolchain`);
-      }
-    }
-    if (/(^|\s|\/)scripts\/release\/fetch-cross-toolchain(\s|$)/m.test(runText)) toolchainVerified = true;
     const uses = action(step);
     const inputs = isMap(step.with) ? step.with : {};
     if (uses.startsWith("actions/checkout@") && inputs["persist-credentials"] !== false) {

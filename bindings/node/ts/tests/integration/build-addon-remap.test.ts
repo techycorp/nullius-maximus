@@ -22,13 +22,9 @@ const root = join(pkg, "..", "..");
 
 type Vars = Readonly<Record<string, string | undefined>>;
 type Remapped = { readonly ok: true; readonly vars: Vars } | { readonly ok: false; readonly message: string };
-type NapiCross =
-  | { readonly ok: true; readonly triple: string; readonly command: string; readonly args: readonly string[] }
-  | { readonly ok: false; readonly message: string };
 type AddonBuild = {
   readonly librarySource: (root: string, library: string, triple?: string) => string;
   readonly remappedEnv: (vars: Vars, flags: string) => Remapped;
-  readonly napiCross: (root: string, key: string, out: string) => NapiCross;
 };
 
 // scripts/ is outside the tsconfig and holds plain .mjs, as build-addon.mjs
@@ -71,49 +67,6 @@ describe("librarySource", () => {
   });
 });
 
-// The release's Linux addons need glibc 2.17 at most (P2's plan, 1a): built
-// through napi's own cross toolchain, whose sysroot is glibc 2.17, into
-// target/remapped/<triple>/release.
-describe("napiCross", () => {
-  it.each([
-    { key: "linux-x64-gnu", triple: "x86_64-unknown-linux-gnu" },
-    { key: "linux-arm64-gnu", triple: "aarch64-unknown-linux-gnu" },
-  ])("must build $key for $triple with --use-napi-cross into target/remapped, locked", async ({ key, triple }) => {
-    const { napiCross } = await addonBuild();
-    expect(napiCross("/r", key, "/o")).toStrictEqual({
-      ok: true,
-      triple,
-      command: "/r/bindings/node/node_modules/.bin/napi",
-      args: [
-        "build",
-        "--release",
-        "--use-napi-cross",
-        "--target",
-        triple,
-        "--target-dir",
-        "/r/target/remapped",
-        "--manifest-path",
-        "/r/bindings/node/Cargo.toml",
-        "--package-json-path",
-        "/r/bindings/node/package.json",
-        "--output-dir",
-        "/o",
-        "--binary-only",
-        "--",
-        "--locked",
-      ],
-    });
-  });
-
-  it("must refuse a key that isn't Linux glibc", async () => {
-    const { napiCross } = await addonBuild();
-    expect(napiCross("/r", "darwin-arm64", "/o")).toStrictEqual({
-      ok: false,
-      message: "--napi-cross builds the Linux glibc keys only, not darwin-arm64",
-    });
-  });
-});
-
 describe("remappedEnv", () => {
   it.each([
     { name: "none inherited", vars: { PATH: "/bin" }, want: { PATH: "/bin", RUSTFLAGS: FLAGS } },
@@ -151,16 +104,6 @@ it(
   },
   600_000,
 );
-
-it("build-addon must refuse --napi-cross without --target", () => {
-  const out = spawnSync(process.execPath, [join(root, "scripts", "build-addon.mjs"), "--napi-cross"], {
-    cwd: root,
-    encoding: "utf8",
-    timeout: 60_000,
-  });
-  expect(out.stderr).toBe("build-addon: --napi-cross needs --target <key>\n");
-  expect(out.status).toBe(1);
-});
 
 it(
   "build-addon must name remap-rustflags' failure and stop",

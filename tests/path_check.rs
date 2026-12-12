@@ -391,6 +391,48 @@ fn path_check_root_only_must_run_no_rustc() {
     assert_eq!(stdout(&out), "path-check: ok (1 file)\n");
 }
 
+// Several roots: the release scans artifacts built on several machines,
+// each with its own checkout (scripts/release/artifact-check --build-root).
+
+#[test]
+fn path_check_must_name_a_path_under_each_root_it_is_given() {
+    let dir = tmp("two-roots");
+    let leak = "/opt/second/crates/nmax/src/lib.rs";
+    let (file, at) = fixture(&dir, &[leak]);
+    let out = path_check_with(
+        &[
+            "--root",
+            "/opt/first",
+            "--root",
+            "/opt/second",
+            "--sysroot",
+            "/opt/s",
+            file.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_named(&out, &file, at[0], leak);
+}
+
+#[test]
+fn path_check_root_only_must_name_a_path_under_each_root_it_is_given() {
+    let dir = tmp("two-roots-root-only");
+    let leak = "/opt/second/crates/nmax/src/lib.rs";
+    let (file, at) = fixture(&dir, &[leak]);
+    let out = path_check_with(
+        &[
+            "--root",
+            "/opt/first",
+            "--root",
+            "/opt/second",
+            "--root-only",
+            file.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_named(&out, &file, at[0], leak);
+}
+
 #[test]
 fn path_check_must_name_at_most_five_paths_per_file_and_count_them_all() {
     let dir = tmp("many");
@@ -418,7 +460,7 @@ fn path_check_must_refuse_running_without_a_root_or_a_file() {
             .unwrap();
         assert_eq!(
             stderr(&out),
-            "path-check: usage: path-check --root <dir> [--sysroot <dir>] [--expect-remapped | --root-only] FILE... | --print-patterns\n"
+            "path-check: usage: path-check --root <dir> [--root <dir>]... [--sysroot <dir>] [--expect-remapped | --root-only] FILE... | --print-patterns\n"
         );
         assert_eq!(out.status.code(), Some(2));
     }

@@ -75,9 +75,9 @@ An assumption's `nmax_assumption` item is reported skipped, never passed. Its re
 collection) fails, naming the item and saying its claim never ran.
 
 nmax's output doesn't depend on pytest's CI mode (`CI` or `BUILD_NUMBER` set and non-empty, as on most CI runners):
-the summary section `nmax` and a red item's failure text carry the same lines with it as without it. One part of them
-is pytest's, not nmax's: a run's failure shows its assertion's message as raised, and pytest rewrites a plain `assert`
-in a test module to explain itself, more fully under CI mode (a full diff of two lists instead of "Use -v to get more
+nmax's own lines in the summary section `nmax` and in a red item's failure text are the same with it as without it.
+One part of them is pytest's, not nmax's: a run's failure shows its assertion's message as raised, and pytest rewrites
+a plain `assert` (in test modules, conftests and plugins) to explain itself, more fully under CI mode (a full diff of two lists instead of "Use -v to get more
 diff"). Outside nmax's output, pytest's short test summary prints each failure's text whole under CI mode, rather than
 its first line cut to the terminal's width, so a red claim's whole text appears there too.
 

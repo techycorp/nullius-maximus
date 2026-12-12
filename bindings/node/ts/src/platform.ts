@@ -18,7 +18,7 @@ export type Target = {
   readonly addon: string;
   /** The test addon's file name in ts/native. */
   readonly testAddon: string;
-  /** The library cargo builds for bindings/node, in target/release. */
+  /** The library cargo builds for bindings/node, in target/remapped/release (scripts/build-addon.mjs). */
   readonly library: string;
 };
 

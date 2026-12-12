@@ -1,20 +1,31 @@
 #!/usr/bin/env bun
-// Usage: scripts/path-check --root <dir> FILE...
+// Usage: scripts/path-check --root <dir> [--sysroot <dir>] [--expect-remapped] FILE...
+//        scripts/path-check --root <dir> [--sysroot <dir>] --print-patterns
 //
 // Refuses a native library (a .node, .so or .bundle) holding a build
 // machine's path (P2's plan, 2.6). Scans each file's printable runs of 4 or
 // more bytes, as `strings -a` does, and names each run holding:
-//  - the repo root;
+//  - the repo root, as given and resolved;
 //  - cargo home ($CARGO_HOME or ~/.cargo);
+//  - the rustc sysroot: --sysroot, else `rustc --print sysroot` in the root
+//    (refused when that fails, rather than skipped);
 //  - a cargo registry or rustup toolchain anywhere: .cargo/registry, .rustup/;
 //  - a home, temp, CI workspace or container toolchain directory: /Users/,
 //    /home/, /root/.cargo, /root/.rustup, /usr/local/cargo, /usr/local/rustup,
-//    /private/var/, /tmp/, /github/workspace.
+//    /private/var/, /var/folders/, /tmp/ (so /var/tmp/ too), /github/workspace.
 // The native builds remap these to /nmax, /cargo and /rustup
 // (scripts/remap-rustflags). Names at most 5 per file as
-// `<file>: <offset>: <string>`, then the total; exit 1. Exit 0 when clean,
-// 2 on bad usage or an unreadable file.
-import { readFileSync } from "node:fs";
+// `<file>: <offset>: <string>`, then the total.
+//
+// --expect-remapped also refuses a file holding no remapped path (/nmax/ or
+// /cargo/registry/): an empty or path-free file passes the scan without
+// showing that the remap ran. --print-patterns prints the patterns and scans
+// nothing.
+//
+// Exit 0 when clean, 1 on a refusal, 2 on bad usage, an unreadable file or no
+// sysroot.
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 
@@ -28,31 +39,71 @@ const GENERIC = [
   "/usr/local/cargo",
   "/usr/local/rustup",
   "/private/var/",
+  "/var/folders/",
   "/tmp/",
   "/github/workspace",
 ];
+const REMAPPED = ["/nmax/", "/cargo/registry/"];
 const SHOWN_PER_FILE = 5;
 const SHOWN_LENGTH = 200;
 const MIN_RUN = 4;
+const USAGE = "path-check: usage: path-check --root <dir> [--sysroot <dir>] [--expect-remapped] FILE... | --print-patterns";
 
-const usage = (): never => {
-  console.error("path-check: usage: path-check --root <dir> FILE...");
-  process.exit(2);
+const fail = (message: string, code: number): never => {
+  console.error(message);
+  process.exit(code);
 };
 
-const args = process.argv.slice(2);
-if (args[0] !== "--root" || args.length < 3) usage();
-const root = resolve(args[1] as string);
-const files = args.slice(2);
+type Options = {
+  readonly root: string;
+  readonly sysroot: string | undefined;
+  readonly expectRemapped: boolean;
+  readonly printPatterns: boolean;
+  readonly files: readonly string[];
+};
 
-const patterns: readonly string[] = [root, process.env.CARGO_HOME ?? `${homedir()}/.cargo`, ...GENERIC].filter(
-  (p) => p.length > 1,
-);
+const parse = (args: readonly string[]): Options => {
+  if (args[0] !== "--root" || args[1] === undefined) return fail(USAGE, 2);
+  const rest = args.slice(2);
+  const sysrootAt = rest[0] === "--sysroot" ? 1 : -1;
+  if (sysrootAt === 1 && rest[1] === undefined) return fail(USAGE, 2);
+  const after = sysrootAt === 1 ? rest.slice(2) : rest;
+  const options = {
+    root: resolve(args[1]),
+    sysroot: sysrootAt === 1 ? rest[1] : undefined,
+    expectRemapped: after[0] === "--expect-remapped",
+    printPatterns: after[0] === "--print-patterns",
+    files: after[0] === "--expect-remapped" ? after.slice(1) : after,
+  };
+  if (options.printPatterns ? after.length !== 1 : options.files.length === 0) return fail(USAGE, 2);
+  return options;
+};
+
+/** `path` and, when it exists and differs, its resolved form. */
+const withResolved = (path: string): readonly string[] => {
+  if (!existsSync(path)) return [path];
+  const real = realpathSync(path);
+  return real === path ? [path] : [path, real];
+};
+
+const rustcSysroot = (root: string): string => {
+  const out = spawnSync("rustc", ["--print", "sysroot"], { cwd: existsSync(root) ? root : undefined, encoding: "utf8" });
+  const sysroot = out.status === 0 ? out.stdout.trim() : "";
+  return sysroot === "" ? fail("path-check: rustc --print sysroot failed; pass --sysroot <dir>", 2) : sysroot;
+};
+
+const patternsFor = (options: Options): readonly string[] =>
+  [
+    ...withResolved(options.root),
+    process.env.CARGO_HOME ?? `${homedir()}/.cargo`,
+    options.sysroot ?? rustcSysroot(options.root),
+    ...GENERIC,
+  ].filter((p) => p.length > 1);
 
 const printable = (byte: number): boolean => (byte >= 0x20 && byte <= 0x7e) || byte === 0x09;
 
-/** Each printable run of `bytes` holding a pattern, as [offset, text]. */
-const leaks = (bytes: Uint8Array): readonly (readonly [number, string])[] => {
+/** Each printable run of `bytes` of at least MIN_RUN bytes, as [offset, text]. */
+const runs = (bytes: Uint8Array): readonly (readonly [number, string])[] => {
   const found: (readonly [number, string])[] = [];
   let start = -1;
   for (let i = 0; i <= bytes.length; i++) {
@@ -60,36 +111,47 @@ const leaks = (bytes: Uint8Array): readonly (readonly [number, string])[] => {
       if (start === -1) start = i;
       continue;
     }
-    if (start !== -1 && i - start >= MIN_RUN) {
-      const text = Buffer.from(bytes.subarray(start, i)).toString("latin1");
-      if (patterns.some((p) => text.includes(p))) found.push([start, text]);
-    }
+    if (start !== -1 && i - start >= MIN_RUN) found.push([start, Buffer.from(bytes.subarray(start, i)).toString("latin1")]);
     start = -1;
   }
   return found;
 };
 
-let total = 0;
-let leaking = 0;
-for (const file of files) {
-  let bytes: Uint8Array;
+const read = (file: string): Uint8Array => {
   try {
-    bytes = readFileSync(file);
+    return readFileSync(file);
   } catch (e) {
-    console.error(`path-check: can't read ${file}: ${(e as Error).message}`);
-    process.exit(2);
+    return fail(`path-check: can't read ${file}: ${(e as Error).message}`, 2);
   }
-  const found = leaks(bytes);
-  if (found.length === 0) continue;
-  total += found.length;
-  leaking += 1;
-  for (const [offset, text] of found.slice(0, SHOWN_PER_FILE)) console.error(`path-check: ${file}: ${offset}: ${text.slice(0, SHOWN_LENGTH)}`);
-  if (found.length > SHOWN_PER_FILE) console.error(`path-check: ${file}: and ${found.length - SHOWN_PER_FILE} more`);
-}
+};
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
-if (total > 0) {
-  console.error(`path-check: ${plural(total, "build-machine path")} in ${plural(leaking, "file")}`);
-  process.exit(1);
+
+const options = parse(process.argv.slice(2));
+const patterns = patternsFor(options);
+if (options.printPatterns) {
+  console.log(patterns.join("\n"));
+  process.exit(0);
 }
-console.log(`path-check: ok (${plural(files.length, "file")})`);
+
+let total = 0;
+let leaking = 0;
+let unremapped = 0;
+for (const file of options.files) {
+  const all = runs(read(file));
+  const leaks = all.filter(([, text]) => patterns.some((p) => text.includes(p)));
+  if (leaks.length > 0) {
+    total += leaks.length;
+    leaking += 1;
+    for (const [offset, text] of leaks.slice(0, SHOWN_PER_FILE)) console.error(`path-check: ${file}: ${offset}: ${text.slice(0, SHOWN_LENGTH)}`);
+    if (leaks.length > SHOWN_PER_FILE) console.error(`path-check: ${file}: and ${leaks.length - SHOWN_PER_FILE} more`);
+  }
+  if (options.expectRemapped && !all.some(([, text]) => REMAPPED.some((r) => text.includes(r)))) {
+    unremapped += 1;
+    console.error(`path-check: ${file}: holds no remapped path (${REMAPPED.join(" or ")}), so it can't show the remap ran`);
+  }
+}
+
+if (total > 0) console.error(`path-check: ${plural(total, "build-machine path")} in ${plural(leaking, "file")}`);
+if (total > 0 || unremapped > 0) process.exit(1);
+console.log(`path-check: ok (${plural(options.files.length, "file")})`);

@@ -14,7 +14,9 @@
 // Every build passes scripts/remap-rustflags' flags at the end of RUSTFLAGS
 // and builds into <root>/target/remapped, so the addon holds no build-machine
 // path (P2's plan, 2.6; scripts/addon-build.mjs). CARGO_ENCODED_RUSTFLAGS is
-// refused: cargo would read it in place of RUSTFLAGS.
+// refused, as cargo would read it in place of RUSTFLAGS; so are
+// CARGO_BUILD_RUSTFLAGS and CARGO_TARGET_<tuple>_RUSTFLAGS, which RUSTFLAGS
+// would silently override.
 //
 // `--target <key>`, the release's: the shipped addon and its build.json only,
 // into the platform package's directory, bindings/node/npm/<key>, leaving
@@ -50,10 +52,20 @@ if (flag !== -1 && wanted !== target.key) {
   process.exit(1);
 }
 
-const remapped = remappedEnv(
-  process.env,
-  execFileSync(join(root, "scripts", "remap-rustflags"), ["--rustflags"], { encoding: "utf8" }).trim(),
-);
+/** scripts/remap-rustflags' flags; its own refusal reaches stderr, then build-addon stops. */
+const remapFlags = () => {
+  try {
+    return execFileSync(join(root, "scripts", "remap-rustflags"), ["--rustflags"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+    }).trim();
+  } catch {
+    console.error("build-addon: scripts/remap-rustflags failed, so the addon can't be built without build-machine paths");
+    process.exit(1);
+  }
+};
+
+const remapped = remappedEnv(process.env, remapFlags());
 if (!remapped.ok) {
   console.error(`build-addon: ${remapped.message}`);
   process.exit(1);

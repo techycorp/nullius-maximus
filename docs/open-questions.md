@@ -3,6 +3,9 @@
 Questions for the user, each with its problem, options and recommendation. Answered ones move to "Resolved" with
 their answer.
 
+This is a new series, numbered from Q1, distinct from the private archive's Q1-Q96, which live docs still cite (e.g.
+Q92, Q63, Q48). Refer to those as "archive Q92", and to these by their plain label.
+
 ## Open
 
 ### Q3: actionlint
@@ -34,6 +37,8 @@ Problem: work ran in one worktree at a time, so independent PRs waited on each o
 - a) keep one at a time
 - b) up to 3 at once, one per PR, each removed when its PR merges
 
+Recommended: b. Independent PRs run in parallel instead of waiting on each other.
+
 Answer (director, 2026-12-12): parallel worktrees, one per independent job.
 
 ### Q2: how the release workflow's dry run is triggered
@@ -44,6 +49,8 @@ Problem: GitHub's docs disagree on whether `workflow_dispatch` needs the workflo
 - b) merge an inert release workflow to `master` first, then dispatch it against branches
 - c) both
 
+Recommended: c: a checks each PR, b allows reruns on demand.
+
 Answer: b, an inert release workflow merged first; its scope is Q2a.
 
 ### Q2a: the automatic dry run's scope
@@ -53,6 +60,8 @@ Problem: a PR that breaks the release build should go red before the tag.
 - a) a `pull_request` trigger on PRs touching any build input
 - b) a nightly run
 - c) both
+
+Recommended: a. It catches the break in the PR that causes it.
 
 Answer: a, a `pull_request` trigger on every build input's paths, added with the release workflow (P2 part 7c).
 
@@ -66,6 +75,9 @@ Problem: a plain build on GitHub's Ubuntu runner links a much newer glibc than t
 - c) build inside a manylinux2014 container
 - d) raise the npm floor to 2.28 and build in the manylinux_2_28 image, as the wheels do
 
+Recommended: d: one floor and one image for every Linux artifact, no new tool. The part 7 plan preferred a,
+falling back to d; a keeps older distributions (RHEL 7, Ubuntu 18.04) in reach.
+
 Answer (director, 2026-12-12): a, napi's cross build with a glibc floor of 2.17, as outpunch does; falling back to
 d (manylinux_2_28, floor 2.28) if the first dry run can't build ring or fails the floor check.
 
@@ -76,6 +88,8 @@ the only thing keeping a non-publish job from publishing.
 
 - a) now
 - b) at tagging time
+
+Recommended: a. Defence in depth from the first dry run.
 
 Answer (done 2026-12-11): the `release` environment requires joenap's review and deploys only from `v*` tags, and
 PyPI's pending publisher is registered. The RubyGems pending publisher is re-created just before the tag.

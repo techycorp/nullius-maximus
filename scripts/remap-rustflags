@@ -12,6 +12,11 @@
 # $GITHUB_WORKSPACE), so it holds in a container. Ordered ascending by prefix
 # length: rustc applies the last matching remap, so a nested prefix beats its
 # parent. Refuses a path holding whitespace, which RUSTFLAGS splits on.
+#
+# Source claim, rustc's book, "Remap source paths"
+# (https://github.com/rust-lang/rust/blob/cabd4e80002cbf5393cab06c828977afd3b175d4/src/doc/rustc/src/remap-source-paths.md,
+# line 18): "When multiple remappings are given and several of them match,
+# the **last** matching one is applied."
 set -eu
 
 joined=no

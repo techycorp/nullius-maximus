@@ -1,11 +1,12 @@
 //! `scripts/path-check` and `scripts/remap-rustflags` (P2's plan, 2.6).
 //!
 //! path-check names every printable run of a file's bytes that holds a
-//! build-machine path: the repo root, cargo home, a cargo registry or rustup
-//! toolchain anywhere, or a home, temp or container directory. Each fixture
-//! holds a path only its own pattern catches. Runs on fixture files, so each
-//! refusal is seen against a file holding one such path, and the clean fixture
-//! (only remapped paths) is the positive control.
+//! build-machine path: the repo root (as given and resolved), cargo home, the
+//! rustc sysroot, a cargo registry or rustup toolchain anywhere, or a home,
+//! temp or container directory. Each refusal's fixture holds a path only its
+//! own pattern catches, and the clean fixture (only remapped paths) is the
+//! positive control. With `--expect-remapped` a file must also hold a
+//! remapped path, so an empty or path-free file can't pass as remapped.
 //!
 //! remap-rustflags prints the `--remap-path-prefix` flags the native builds
 //! pass to rustc: the repo root from the script's own location, cargo home
@@ -42,6 +43,44 @@ fn fixture(dir: &Path, strings: &[&str]) -> (PathBuf, Vec<usize>) {
     (path, offsets)
 }
 
+/// PATH with a directory first holding a `rustc` that prints `sysroot` for
+/// `--print sysroot`, or fails when `sysroot` is None.
+fn fake_rustc(name: &str, sysroot: Option<&str>) -> String {
+    let dir = tmp(name);
+    let body = match sysroot {
+        Some(s) => format!("#!/bin/sh\necho {s}\n"),
+        None => "#!/bin/sh\necho 'error: no toolchain' >&2\nexit 1\n".to_string(),
+    };
+    let rustc = dir.join("rustc");
+    std::fs::write(&rustc, body).unwrap();
+    std::fs::set_permissions(&rustc, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    format!("{}:{}", dir.display(), std::env::var("PATH").unwrap())
+}
+
+/// path-check with `args`, and PATH replaced by `path` when given.
+fn path_check_with(args: &[&str], path: Option<&str>) -> Output {
+    let mut cmd = Command::new(root().join("scripts/path-check"));
+    cmd.args(args);
+    if let Some(p) = path {
+        cmd.env("PATH", p);
+    }
+    cmd.output().unwrap()
+}
+
+/// path-check with `args` and the given sysroot, so no rustc runs.
+fn path_check_args(args: &[&str]) -> Output {
+    let mut all = vec!["--root", "/opt/build", "--sysroot", "/opt/s"];
+    all.extend_from_slice(args);
+    path_check_with(&all, None)
+}
+
+fn no_remapped_path(file: &Path) -> String {
+    format!(
+        "path-check: {}: holds no remapped path (/nmax/ or /cargo/registry/), so it can't show the remap ran\n",
+        file.display()
+    )
+}
+
 fn path_check(root: &Path, files: &[&Path], cargo_home: Option<&str>) -> Output {
     let mut cmd = Command::new(self::root().join("scripts/path-check"));
     cmd.arg("--root").arg(root).args(files);
@@ -69,14 +108,6 @@ fn assert_named(out: &Output, file: &Path, offset: usize, leak: &str) {
         )
     );
     assert_eq!(out.status.code(), Some(1));
-}
-
-#[test]
-fn path_check_must_name_a_path_under_the_repo_root() {
-    let dir = tmp("root");
-    let leak = format!("{}/crates/nmax/src/lib.rs", root().display());
-    let (file, at) = fixture(&dir, &[&leak]);
-    assert_named(&path_check(&root(), &[&file], None), &file, at[0], &leak);
 }
 
 #[test]
@@ -142,6 +173,9 @@ fn path_check_must_name_a_container_cargo_home_or_rustup_and_a_temp_dir() {
         "/github/workspace/crates/nmax/src/lib.rs",
         "/tmp/build/crates/nmax/src/lib.rs",
         "/private/var/folders/x/T/build/src/lib.rs",
+        "/var/folders/x/T/build/src/lib.rs",
+        // Named by the /tmp/ pattern, which every /var/tmp/ path holds.
+        "/var/tmp/build/src/lib.rs",
     ] {
         let dir = tmp("container");
         let (file, at) = fixture(&dir, &[leak]);
@@ -151,6 +185,121 @@ fn path_check_must_name_a_container_cargo_home_or_rustup_and_a_temp_dir() {
             at[0],
             leak,
         );
+    }
+}
+
+#[test]
+fn path_check_must_name_a_path_under_the_sysroot_it_is_given() {
+    let dir = tmp("given-sysroot");
+    let leak = "/opt/given-sysroot/lib/rustlib/src/rust/library/core/src/fmt/mod.rs";
+    let (file, at) = fixture(&dir, &[leak]);
+    let out = path_check_with(
+        &[
+            "--root",
+            "/opt/build",
+            "--sysroot",
+            "/opt/given-sysroot",
+            file.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_named(&out, &file, at[0], leak);
+}
+
+#[test]
+fn path_check_must_name_a_path_under_the_sysroot_rustc_prints() {
+    let dir = tmp("rustc-sysroot");
+    let leak = "/opt/fake-sysroot/lib/rustlib/src/rust/library/core/src/fmt/mod.rs";
+    let (file, at) = fixture(&dir, &[leak]);
+    let path = fake_rustc("rustc-sysroot-bin", Some("/opt/fake-sysroot"));
+    let out = path_check_with(
+        &["--root", "/opt/build", file.to_str().unwrap()],
+        Some(&path),
+    );
+    assert_named(&out, &file, at[0], leak);
+}
+
+#[test]
+fn path_check_must_refuse_when_rustc_prints_no_sysroot() {
+    let dir = tmp("no-sysroot");
+    let (file, _) = fixture(&dir, &["/nmax/crates/x.rs"]);
+    let path = fake_rustc("no-sysroot-bin", None);
+    let out = path_check_with(
+        &["--root", "/opt/build", file.to_str().unwrap()],
+        Some(&path),
+    );
+    assert_eq!(
+        stderr(&out),
+        "path-check: rustc --print sysroot failed; pass --sysroot <dir>\n"
+    );
+    assert_eq!(out.status.code(), Some(2));
+}
+
+#[test]
+fn path_check_must_take_both_forms_of_a_symlinked_root() {
+    let dir = tmp("symlink-root");
+    let real = dir.join("real");
+    std::fs::create_dir_all(&real).unwrap();
+    let link = dir.join("link");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let out = path_check_with(
+        &[
+            "--root",
+            link.to_str().unwrap(),
+            "--sysroot",
+            "/opt/s",
+            "--print-patterns",
+        ],
+        None,
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    let patterns: Vec<String> = stdout(&out).lines().map(str::to_string).collect();
+    let resolved = real.canonicalize().unwrap().display().to_string();
+    assert_ne!(resolved, link.display().to_string());
+    assert!(
+        patterns.contains(&link.display().to_string()),
+        "{patterns:?}"
+    );
+    assert!(patterns.contains(&resolved), "{patterns:?}");
+    assert!(patterns.contains(&"/opt/s".to_string()), "{patterns:?}");
+}
+
+#[test]
+fn path_check_expect_remapped_must_refuse_an_empty_file() {
+    let dir = tmp("empty");
+    let file = dir.join("lib.so");
+    std::fs::write(&file, b"").unwrap();
+    let out = path_check_args(&["--expect-remapped", file.to_str().unwrap()]);
+    assert_eq!(stderr(&out), no_remapped_path(&file));
+    assert_eq!(out.status.code(), Some(1));
+}
+
+#[test]
+fn path_check_expect_remapped_must_refuse_a_file_without_a_remapped_path() {
+    let dir = tmp("pathless");
+    let (file, _) = fixture(
+        &dir,
+        &[
+            "called `Option::unwrap()` on a `None` value",
+            "/rustup/lib/x.rs",
+        ],
+    );
+    let out = path_check_args(&["--expect-remapped", file.to_str().unwrap()]);
+    assert_eq!(stderr(&out), no_remapped_path(&file));
+    assert_eq!(out.status.code(), Some(1));
+}
+
+#[test]
+fn path_check_expect_remapped_must_pass_a_file_holding_a_remapped_path() {
+    for remapped in [
+        "/cargo/registry/src/index.crates.io-x/a-1.0.0/src/lib.rs",
+        "/nmax/crates/nmax-core/src/lib.rs",
+    ] {
+        let dir = tmp("remapped");
+        let (file, _) = fixture(&dir, &[remapped]);
+        let out = path_check_args(&["--expect-remapped", file.to_str().unwrap()]);
+        assert!(out.status.success(), "{remapped}: {}", stderr(&out));
+        assert_eq!(stdout(&out), "path-check: ok (1 file)\n");
     }
 }
 
@@ -198,7 +347,7 @@ fn path_check_must_refuse_running_without_a_root_or_a_file() {
             .unwrap();
         assert_eq!(
             stderr(&out),
-            "path-check: usage: path-check --root <dir> FILE...\n"
+            "path-check: usage: path-check --root <dir> [--sysroot <dir>] [--expect-remapped] FILE... | --print-patterns\n"
         );
         assert_eq!(out.status.code(), Some(2));
     }

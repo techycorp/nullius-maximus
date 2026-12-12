@@ -5,8 +5,11 @@
 # maturin build --release --locked` in bindings/python, with
 # scripts/remap-rustflags' flags at the end of RUSTFLAGS, so the extension
 # holds no build-machine path, into <root>/target/remapped, apart from the
-# gate's unflagged builds. Refuses CARGO_ENCODED_RUSTFLAGS: cargo would read
-# it in place of RUSTFLAGS.
+# gate's unflagged builds. Cargo takes one source of rustflags
+# (scripts/addon-build.mjs quotes its reference): CARGO_ENCODED_RUSTFLAGS is
+# refused, as cargo would read it in place of RUSTFLAGS; so are
+# CARGO_BUILD_RUSTFLAGS and CARGO_TARGET_<tuple>_RUSTFLAGS, which RUSTFLAGS
+# would silently override.
 set -eu
 
 if [ "$#" -lt 1 ]; then
@@ -15,6 +18,13 @@ if [ "$#" -lt 1 ]; then
 fi
 if [ -n "${CARGO_ENCODED_RUSTFLAGS+set}" ]; then
   echo "build-wheel: CARGO_ENCODED_RUSTFLAGS is set, and cargo would read it in place of RUSTFLAGS, dropping the path remap; unset it" >&2
+  exit 1
+fi
+overridden=$(export -p \
+  | sed -n -e 's/^export \([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' -e 's/^declare -x \([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' \
+  | grep -E '^(CARGO_BUILD_RUSTFLAGS|CARGO_TARGET_.+_RUSTFLAGS)$' | head -n 1 || true)
+if [ -n "$overridden" ]; then
+  echo "build-wheel: $overridden is set, and the RUSTFLAGS this build sets would make cargo ignore it; unset it, or move its flags into RUSTFLAGS" >&2
   exit 1
 fi
 

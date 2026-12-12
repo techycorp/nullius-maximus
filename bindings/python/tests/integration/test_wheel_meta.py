@@ -81,13 +81,21 @@ def test_the_wheel_must_carry_the_file_under_licenses(wheel: Path, name: str) ->
     assert dist_info(wheel, f"licenses/{name}") == (CRATE / name).read_text()
 
 
-def test_the_wheel_extension_must_hold_no_build_machine_path(wheel: Path, tmp_path: Path) -> None:
+def test_the_wheel_extension_must_hold_remapped_paths_and_no_build_machine_path(
+    wheel: Path, tmp_path: Path
+) -> None:
     with zipfile.ZipFile(wheel) as archive:
         found = [entry for entry in archive.namelist() if entry.endswith("_core.abi3.so")]
         assert found == ["nmax/_core.abi3.so"], archive.namelist()
         extension = Path(archive.extract(found[0], tmp_path))
     check = subprocess.run(
-        [str(ROOT / "scripts" / "path-check"), "--root", str(ROOT), str(extension)],
+        [
+            str(ROOT / "scripts" / "path-check"),
+            "--root",
+            str(ROOT),
+            "--expect-remapped",
+            str(extension),
+        ],
         capture_output=True,
         text=True,
         timeout=60,
@@ -98,10 +106,36 @@ def test_the_wheel_extension_must_hold_no_build_machine_path(wheel: Path, tmp_pa
     assert check.returncode == 0
 
 
-def test_build_wheel_must_refuse_cargo_encoded_rustflags(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def overridden(name: str) -> str:
+    return (
+        f"build-wheel: {name} is set, and the RUSTFLAGS this build sets would make cargo ignore "
+        "it; unset it, or move its flags into RUSTFLAGS\n"
+    )
+
+
+REFUSALS = [
+    pytest.param(
+        "CARGO_ENCODED_RUSTFLAGS",
+        (
+            "build-wheel: CARGO_ENCODED_RUSTFLAGS is set, and cargo would read it in place of "
+            "RUSTFLAGS, dropping the path remap; unset it\n"
+        ),
+        id="encoded",
+    ),
+    pytest.param("CARGO_BUILD_RUSTFLAGS", overridden("CARGO_BUILD_RUSTFLAGS"), id="build"),
+    pytest.param(
+        "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS",
+        overridden("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS"),
+        id="target",
+    ),
+]
+
+
+@pytest.mark.parametrize(("name", "message"), REFUSALS)
+def test_build_wheel_must_refuse_a_rustflags_source_rustflags_would_drop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, message: str
 ) -> None:
-    monkeypatch.setenv("CARGO_ENCODED_RUSTFLAGS", "--cfg=nmax_probe")
+    monkeypatch.setenv(name, "--cfg=nmax_probe")
     refused = subprocess.run(
         [str(BUILD_WHEEL), sys.executable, "--out", str(tmp_path), "--interpreter", sys.executable],
         cwd=CRATE,
@@ -110,9 +144,6 @@ def test_build_wheel_must_refuse_cargo_encoded_rustflags(
         timeout=1800,
         check=False,
     )
-    assert refused.stderr == (
-        "build-wheel: CARGO_ENCODED_RUSTFLAGS is set, and cargo would read it in place of "
-        "RUSTFLAGS, dropping the path remap; unset it\n"
-    )
+    assert refused.stderr == message
     assert refused.returncode == 1
     assert list(tmp_path.glob("*.whl")) == []

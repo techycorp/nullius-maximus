@@ -2512,3 +2512,17 @@ fn verify_served_must_name_a_manifest_commit_that_is_no_commit_hash() {
         &["the manifest's commit abc isn't a full commit hash"],
     );
 }
+
+#[test]
+fn artifact_check_must_name_optional_dependencies_that_are_no_object() {
+    let dir = artifacts("pins-not-object");
+    let file = npm_main_file();
+    rebuild(&dir, &file, |s| {
+        s.insert("package.json".into(), main_package_json(json!(VERSION)));
+    });
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[&file, "package.json's optionalDependencies is no object"],
+    );
+}

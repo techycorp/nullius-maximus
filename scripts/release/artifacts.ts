@@ -296,6 +296,14 @@ const cargoVersion = (members: readonly Member[]): unknown => {
   return parsed.ok ? parsed.value.package?.version : undefined;
 };
 
+const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The main package's optionalDependencies: exactly the platform packages, each at `version`. */
+const optionalProblems = (entry: Entry, optional: unknown, version: string): readonly string[] => {
+  if (optional === undefined) return pinProblems(entry, {}, version);
+  return isObject(optional) ? pinProblems(entry, optional, version) : [`${entry.file}: package.json's optionalDependencies is no object`];
+};
+
 const pinProblems = (entry: Entry, pins: Json, version: string): readonly string[] => [
   ...PLATFORM_PACKAGES.flatMap((name) => {
     if (!(name in pins)) return [`${entry.file}: optionalDependencies lacks ${name}`];
@@ -319,7 +327,7 @@ const npmProvenance = (entry: Entry, members: readonly Member[], version: string
   const pkg = jsonMember(members, "package.json");
   const key = platformKey(entry);
   const pkgVersion = recorded(entry, "package.json", "version", pkg?.version, version);
-  if (key === undefined) return [...pkgVersion, ...pinProblems(entry, (pkg?.optionalDependencies ?? {}) as Json, version)];
+  if (key === undefined) return [...pkgVersion, ...optionalProblems(entry, pkg?.optionalDependencies, version)];
   const build = jsonMember(members, "build.json");
   return [
     ...pkgVersion,

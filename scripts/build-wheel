@@ -4,7 +4,8 @@
 # Builds nmax's wheel as the release does (P2's plan, 2.6): `maturin build
 # --release --locked` in bindings/python, with the maturin installed beside
 # PYTHON (a venv's, at its locked version: `PYTHON -m maturin` runs the first
-# maturin script of any sysconfig scheme, a user's ~/.local/bin included), with
+# maturin script of any sysconfig scheme, a user's ~/.local/bin included; a
+# bare PYTHON is looked up on PATH), with
 # scripts/remap-rustflags' flags at the end of RUSTFLAGS, so the extension
 # holds no build-machine path, into <root>/target/remapped, apart from the
 # gate's unflagged builds. Cargo takes one source of rustflags
@@ -31,7 +32,16 @@ if [ -n "$overridden" ]; then
 fi
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
-maturin="$(dirname "$1")/maturin"
+case "$1" in
+  */*) python=$1 ;;
+  *)
+    if ! python=$(command -v "$1"); then
+      echo "build-wheel: $1 isn't on PATH" >&2
+      exit 2
+    fi
+    ;;
+esac
+maturin="$(dirname "$python")/maturin"
 shift
 if [ ! -x "$maturin" ]; then
   echo "build-wheel: no maturin beside the python given, at $maturin" >&2

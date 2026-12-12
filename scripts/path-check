@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Usage: scripts/path-check --root <dir> [--sysroot <dir>] [--expect-remapped] FILE...
+// Usage: scripts/path-check --root <dir> [--sysroot <dir>] [--expect-remapped | --root-only] FILE...
 //        scripts/path-check --root <dir> [--sysroot <dir>] --print-patterns
 //
 // Refuses a native library (a .node, .so or .bundle) holding a build
@@ -21,6 +21,11 @@
 // /cargo/registry/): an empty or path-free file passes the scan without
 // showing that the remap ran. --print-patterns prints the patterns and scans
 // nothing.
+//
+// --root-only looks for the root alone, in both forms, and runs no rustc:
+// for text files, such as a crate's sources, whose test fixtures hold home,
+// cargo and temp paths that are no build machine's
+// (scripts/release/artifact-check).
 //
 // Exit 0 when clean, 1 on a refusal, 2 on bad usage, an unreadable file or no
 // sysroot.
@@ -47,7 +52,8 @@ const REMAPPED = ["/nmax/", "/cargo/registry/"];
 const SHOWN_PER_FILE = 5;
 const SHOWN_LENGTH = 200;
 const MIN_RUN = 4;
-const USAGE = "path-check: usage: path-check --root <dir> [--sysroot <dir>] [--expect-remapped] FILE... | --print-patterns";
+const USAGE =
+  "path-check: usage: path-check --root <dir> [--sysroot <dir>] [--expect-remapped | --root-only] FILE... | --print-patterns";
 
 const fail = (message: string, code: number): never => {
   console.error(message);
@@ -58,6 +64,7 @@ type Options = {
   readonly root: string;
   readonly sysroot: string | undefined;
   readonly expectRemapped: boolean;
+  readonly rootOnly: boolean;
   readonly printPatterns: boolean;
   readonly files: readonly string[];
 };
@@ -72,8 +79,9 @@ const parse = (args: readonly string[]): Options => {
     root: resolve(args[1]),
     sysroot: sysrootAt === 1 ? rest[1] : undefined,
     expectRemapped: after[0] === "--expect-remapped",
+    rootOnly: after[0] === "--root-only",
     printPatterns: after[0] === "--print-patterns",
-    files: after[0] === "--expect-remapped" ? after.slice(1) : after,
+    files: after[0] === "--expect-remapped" || after[0] === "--root-only" ? after.slice(1) : after,
   };
   if (options.printPatterns ? after.length !== 1 : options.files.length === 0) return fail(USAGE, 2);
   return options;
@@ -93,6 +101,9 @@ const rustcSysroot = (root: string): string => {
 };
 
 const patternsFor = (options: Options): readonly string[] =>
+  options.rootOnly ? withResolved(options.root) : allPatterns(options);
+
+const allPatterns = (options: Options): readonly string[] =>
   [
     ...withResolved(options.root),
     process.env.CARGO_HOME ?? `${homedir()}/.cargo`,

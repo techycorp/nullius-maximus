@@ -320,6 +320,77 @@ fn path_check_must_pass_a_file_holding_only_remapped_paths() {
     assert_eq!(stdout(&out), "path-check: ok (1 file)\n");
 }
 
+// --root-only: text files, such as a crate's sources, hold home, cargo and
+// temp paths in their test fixtures (crates/nmax-core/src/quote/own.rs,
+// crates/nmax/src/quiet.rs), so scripts/release/artifact-check scans them
+// for the build root only.
+
+#[test]
+fn path_check_root_only_must_name_a_path_under_the_root() {
+    let dir = tmp("root-only-root");
+    let leak = "/opt/build/crates/nmax/src/lib.rs";
+    let (file, at) = fixture(&dir, &[leak]);
+    let out = path_check_args(&["--root-only", file.to_str().unwrap()]);
+    assert_named(&out, &file, at[0], leak);
+}
+
+#[test]
+fn path_check_root_only_must_name_a_path_under_a_symlinked_roots_resolved_form() {
+    let dir = tmp("root-only-symlink");
+    let real = dir.join("real");
+    std::fs::create_dir_all(&real).unwrap();
+    let link = dir.join("link");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let leak = format!("{}/src/lib.rs", real.canonicalize().unwrap().display());
+    let (file, at) = fixture(&dir, &[&leak]);
+    let out = path_check_with(
+        &[
+            "--root",
+            link.to_str().unwrap(),
+            "--root-only",
+            file.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_named(&out, &file, at[0], &leak);
+}
+
+#[test]
+fn path_check_root_only_must_pass_home_cargo_temp_and_sysroot_paths_outside_the_root() {
+    let dir = tmp("root-only-control");
+    let (file, _) = fixture(
+        &dir,
+        &[
+            "file:///home/me/.cargo/registry/src/x-1.0.0/src/lib.rs",
+            "/Users/me/.rustup/toolchains/stable/lib/x.rs",
+            "/tmp/x",
+            "/var/folders/xy/T/x",
+            "/opt/s/lib/rustlib/src/rust/library/core/src/lib.rs",
+        ],
+    );
+    let out = path_check_args(&["--root-only", file.to_str().unwrap()]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stdout(&out), "path-check: ok (1 file)\n");
+}
+
+#[test]
+fn path_check_root_only_must_run_no_rustc() {
+    let dir = tmp("root-only-no-rustc");
+    let (file, _) = fixture(&dir, &["called `Option::unwrap()` on a `None` value"]);
+    let path = fake_rustc("root-only-no-rustc-bin", None);
+    let out = path_check_with(
+        &[
+            "--root",
+            "/opt/build",
+            "--root-only",
+            file.to_str().unwrap(),
+        ],
+        Some(&path),
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stdout(&out), "path-check: ok (1 file)\n");
+}
+
 #[test]
 fn path_check_must_name_at_most_five_paths_per_file_and_count_them_all() {
     let dir = tmp("many");
@@ -347,7 +418,7 @@ fn path_check_must_refuse_running_without_a_root_or_a_file() {
             .unwrap();
         assert_eq!(
             stderr(&out),
-            "path-check: usage: path-check --root <dir> [--sysroot <dir>] [--expect-remapped] FILE... | --print-patterns\n"
+            "path-check: usage: path-check --root <dir> [--sysroot <dir>] [--expect-remapped | --root-only] FILE... | --print-patterns\n"
         );
         assert_eq!(out.status.code(), Some(2));
     }

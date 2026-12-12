@@ -2526,3 +2526,27 @@ fn artifact_check_must_name_optional_dependencies_that_are_no_object() {
         &[&file, "package.json's optionalDependencies is no object"],
     );
 }
+
+#[test]
+fn artifact_check_must_name_a_mach_o_leak_once() {
+    let dir = artifacts("macho-leak-once");
+    let file = npm_file("darwin-arm64");
+    let leak = "/Users/x/leak.rs";
+    rebuild(&dir, &file, |s| {
+        let mut bytes = macho("11.0", COMMIT);
+        bytes.extend_from_slice(format!("\0{leak}\0").as_bytes());
+        s.insert("nmax.darwin-arm64.node".into(), bytes);
+    });
+    let out = check(&dir);
+    assert_refused(
+        &dir,
+        &out,
+        &[&format!("{file}/nmax.darwin-arm64.node"), leak],
+    );
+    let naming: Vec<String> = stderr(&out)
+        .lines()
+        .filter(|l| l.contains(leak))
+        .map(str::to_string)
+        .collect();
+    assert_eq!(naming.len(), 1, "{naming:#?}");
+}

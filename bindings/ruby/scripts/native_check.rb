@@ -3,8 +3,11 @@
 # The native-library checks of scripts/release/artifact-check (P2's plan,
 # 2.8), with the gem build's own readers: an ELF file through scripts/elf.rb
 # (the libraries it links, its glibc floor and its machine), a Mach-O file
-# through GemBuild.bundle_problems (otool: system libraries only, and its
-# minos) and lipo (its architectures, exactly <arch>). Each argument names
+# through the gem build's otool readers (GemBuild.foreign_libraries and
+# GemBuild.minos: system libraries only, minos at most <minos>) and lipo (its
+# architectures, exactly <arch>). No path scan, unlike
+# GemBuild.bundle_problems: artifact-check runs scripts/path-check itself,
+# with every build root. Each argument names
 # one file:
 #   elf:<machine>:<glibc floor>:<path>   (machine x86_64 or aarch64)
 #   macho:<arch>:<minos>:<path>          (arch arm64 or x86_64)
@@ -33,6 +36,15 @@ module NativeCheck
     built == machine ? problems : problems + ["#{path} is built for #{built}, not #{machine}"]
   end
 
+  def macho_problems(minos, path)
+    foreign = GemBuild.foreign_libraries(path).map { |lib| "#{path} links #{lib}, outside /usr/lib/ and /System/" }
+    found = GemBuild.minos(path)
+    return foreign + ["#{path} has no LC_BUILD_VERSION minos"] if found.nil?
+    return foreign unless Gem::Version.new(found) > Gem::Version.new(minos)
+
+    foreign + ["#{path} needs macOS #{found} (minos), above #{minos}"]
+  end
+
   def arch_problems(arch, path)
     archs, status = Open3.capture2e("lipo", "-archs", path)
     return ["#{path}: lipo can't read its architectures: #{archs.strip}"] unless status.success?
@@ -47,7 +59,7 @@ module NativeCheck
     if (elf = ELF.match(spec))
       elf_problems(elf[:machine], elf[:floor], elf[:path])
     elsif (macho = MACHO.match(spec))
-      GemBuild.bundle_problems(macho[:path], macho[:minos]) + arch_problems(macho[:arch], macho[:path])
+      macho_problems(macho[:minos], macho[:path]) + arch_problems(macho[:arch], macho[:path])
     else
       usage!("#{spec}: not elf:<machine>:<floor>:<path> or macho:<arch>:<minos>:<path>")
     end

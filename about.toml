@@ -6,8 +6,6 @@ accepted = [
     "ISC",
     "BSD-3-Clause",
     "Unicode-3.0",
-    "Zlib",
-    "Unlicense",
     "CDLA-Permissive-2.0",
 ]
 ignore-dev-dependencies = true

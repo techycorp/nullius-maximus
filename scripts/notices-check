@@ -69,8 +69,12 @@ const text = await Bun.file(notices).text();
 const listed = new Set([...text.matchAll(/^- (\S+) (\S+)$/gm)].map((m) => `${m[1]} ${m[2]}`));
 if (listed.size === 0) fail([`${name} lists no crates`]);
 
+// handlebars' `{{text}}` escapes license text as HTML; about.hbs must use `{{{text}}}`.
+const escaped = text.match(/&(quot|amp|lt|gt|#x27|#39);/)?.[0];
+
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const wrong = [
+  ...(escaped ? [`${name} holds HTML-escaped text (${escaped}); about.hbs must use {{{...}}}`] : []),
   ...[...graph].filter((c) => !listed.has(c)).sort(order).map((c) => `${name} lacks ${c}, in ${pkg}'s graph`),
   ...[...listed]
     .filter((c) => !graph.has(c))

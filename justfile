@@ -43,6 +43,9 @@ check:
     # The first `version = ` line of Cargo.toml is [workspace.package]'s.
     mise exec -- scripts/version-check "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
     just crate-files
+    # notices-check reads every target's crates offline; a cold cache holds the host's only.
+    cargo fetch --locked
+    (cd bindings/ruby && cargo fetch --locked)
     mise exec -- scripts/notices
     cargo run -q --bin nmax -- ratchet --features nmax/source,nmax/real
     just negative

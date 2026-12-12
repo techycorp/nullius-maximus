@@ -4,19 +4,22 @@
 //! `cfg(any())` (true on no target; serde names serde_derive that way). The file is
 //! cargo-about's output (`just notices`); the graph is `cargo tree`'s. Runs on
 //! a fixture workspace of path crates, so the check is seen to name a crate
-//! the file lacks, a crate the graph doesn't hold, and an empty file.
+//! the file lacks, a crate the graph doesn't hold, an empty file, and text a
+//! template escaped as HTML (handlebars' `{{text}}` writes `&quot;` for `"`).
 
 mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// `a` depends on `b`, which build-depends on `d`; `a` depends on `e` on
-/// Windows only, on `f` under `cfg(any())`, and dev-depends on `c`.
+/// `a` depends on `b`, which build-depends on `d`, and on `g`, which depends
+/// on `d` too (so cargo tree prints `d` a second time, marked `(*)`); `a`
+/// depends on `e` on Windows only, on `f` under `cfg(any())`, and
+/// dev-depends on `c`.
 const CRATES: &[(&str, &str)] = &[
     (
         "a",
-        "[dependencies]\nb = { path = \"../b\" }\n\
+        "[dependencies]\nb = { path = \"../b\" }\ng = { path = \"../g\" }\n\
          [target.'cfg(windows)'.dependencies]\ne = { path = \"../e\" }\n\
          [target.'cfg(any())'.dependencies]\nf = { path = \"../f\" }\n\
          [dev-dependencies]\nc = { path = \"../c\" }\n",
@@ -26,9 +29,10 @@ const CRATES: &[(&str, &str)] = &[
     ("d", ""),
     ("e", ""),
     ("f", ""),
+    ("g", "[dependencies]\nd = { path = \"../d\" }\n"),
 ];
 
-const GOOD: &str = "Third-party software\n- a 0.1.0\n- b 0.1.0\n- d 0.1.0\n- e 0.1.0\n";
+const GOOD: &str = "Third-party software\n- a 0.1.0\n- b 0.1.0\n- d 0.1.0\n- e 0.1.0\n- g 0.1.0\n\"License\" means\n";
 
 fn fixture(name: &str, notices: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("notices-{name}"));
@@ -47,7 +51,7 @@ fn fixture(name: &str, notices: &str) -> PathBuf {
     }
     std::fs::write(
         dir.join("Cargo.toml"),
-        "[workspace]\nresolver = \"3\"\nmembers = [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\"]\n",
+        "[workspace]\nresolver = \"3\"\nmembers = [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\"]\n",
     )
     .unwrap();
     std::fs::write(dir.join("THIRD-PARTY-NOTICES"), notices).unwrap();
@@ -80,7 +84,7 @@ fn notices_check_must_pass_a_file_naming_the_normal_build_and_every_target_depen
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "notices-check: ok (a: 4 crates, as THIRD-PARTY-NOTICES lists)\n"
+        "notices-check: ok (a: 5 crates, as THIRD-PARTY-NOTICES lists)\n"
     );
     assert_eq!(stderr(&out), "");
 }
@@ -109,5 +113,15 @@ fn notices_check_must_refuse_a_file_that_names_no_crate() {
         "empty",
         "Third-party software\n",
         "notices-check: THIRD-PARTY-NOTICES lists no crates",
+    );
+}
+
+#[test]
+fn notices_check_must_refuse_text_escaped_as_html() {
+    refused(
+        "escaped",
+        &GOOD.replace("\"License\"", "&quot;License&quot;"),
+        "notices-check: THIRD-PARTY-NOTICES holds HTML-escaped text (&quot;); \
+         about.hbs must use {{{...}}}",
     );
 }

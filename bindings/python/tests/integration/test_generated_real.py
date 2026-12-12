@@ -26,16 +26,17 @@ def write(root: Path, files: Mapping[str, str]) -> None:
         _ = path.write_text(text)
 
 
-DROPPED = frozenset({"NMAX_REAL", "CI", "BUILD_NUMBER"})
+DROPPED = frozenset({"NMAX_REAL", "CI", "BUILD_NUMBER", "PY_COLORS", "FORCE_COLOR"})
 
 
 def pytest_child(
     root: Path, *args: str, nmax_real: str | None = None, ci: bool = False
 ) -> subprocess.CompletedProcess[str]:
     """pytest in `root` with nmax's plugin, without the gate's pytest environment,
-    `NMAX_REAL` or a CI runner's `CI` and `BUILD_NUMBER` (pytest's CI mode prints
-    the short summary's messages whole), then with `NMAX_REAL` as given, and with
-    `CI=true` (pytest's CI mode) when `ci`."""
+    `NMAX_REAL`, a CI runner's `CI` and `BUILD_NUMBER` (pytest's CI mode prints
+    the short summary's messages whole) or `PY_COLORS` and `FORCE_COLOR` (which
+    colour pytest's rules), then with `NMAX_REAL` as given, and with `CI=true`
+    (pytest's CI mode) when `ci`."""
     clean = {
         k: v for k, v in os.environ.items() if not k.startswith("PYTEST_") and k not in DROPPED
     }
@@ -56,6 +57,16 @@ def line_of(text: str, marker: str) -> int:
     lines = [i for i, line in enumerate(text.splitlines(), 1) if marker in line]
     assert len(lines) == 1, (marker, lines)
     return lines[0]
+
+
+def nmax_section(stdout: str) -> list[str]:
+    """The lines of the summary section `nmax`, up to the next section's rule."""
+    lines = stdout.splitlines()
+    starts = [i for i, line in enumerate(lines) if line.startswith("=") and " nmax " in line]
+    assert len(starts) == 1, stdout
+    after = lines[starts[0] + 1 :]
+    ends = [i for i, line in enumerate(after) if line.startswith("=")]
+    return after[: ends[0]] if ends else after
 
 
 def collected(child: subprocess.CompletedProcess[str]) -> list[str]:
@@ -205,10 +216,7 @@ def test_nmax_real_must_pass_a_real_green_claim_and_fail_a_red_one_with_the_core
     assert captured != -1, child.stdout
     assert child.stdout.find(names, captured) != -1, child.stdout
     # The green claim's version note, then its block of runs, in the summary section.
-    lines = child.stdout.splitlines()
-    sections = [i for i, line in enumerate(lines) if line.startswith("=") and " nmax " in line]
-    assert len(sections) == 1, child.stdout
-    shown = [line for line in lines[sections[0] + 1 :] if line and not line.startswith("=")]
+    shown = [line for line in nmax_section(child.stdout) if line]
     assert shown[:4] == [
         "nmax: test_a::isolated: version: toy:svc is 2.1.340; the claim says >=2.1.339",
         "nmax: test_a::isolated: runs",
@@ -226,16 +234,6 @@ def test_nmax_real_must_pass_a_real_green_claim_and_fail_a_red_one_with_the_core
     assert reports(tmp_path) == [
         {"nodeid": "test_a.py::no_op::nmax_real", "outcome": "failed", "text": red_text},
     ]
-
-
-def nmax_section(stdout: str) -> list[str]:
-    """The lines of the summary section `nmax`, up to the next section's rule."""
-    lines = stdout.splitlines()
-    starts = [i for i, line in enumerate(lines) if line.startswith("=") and " nmax " in line]
-    assert len(starts) == 1, stdout
-    after = lines[starts[0] + 1 :]
-    ends = [i for i, line in enumerate(after) if line.startswith("=")]
-    return after[: ends[0]] if ends else after
 
 
 def short_summary(stdout: str) -> str:

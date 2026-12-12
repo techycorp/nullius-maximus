@@ -38,7 +38,7 @@ it("build-addon --target must refuse a key other than this platform's, naming bo
 
 it("build-addon must refuse an argument it doesn't know, rather than build into ts/native", () => {
   const out = buildAddon("--target=darwin-arm64");
-  expect(out.stderr).toBe("build-addon: unknown argument --target=darwin-arm64; usage: build-addon.mjs [--target <key>]\n");
+  expect(out.stderr).toBe("build-addon: unknown argument --target=darwin-arm64; usage: build-addon.mjs [--target <key> [--napi-cross]]\n");
   expect(out.status).toBe(1);
 });
 

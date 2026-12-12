@@ -1,0 +1,562 @@
+//! scripts/release/workflow-check holds the release workflow to its rules
+//! (P2's plan, part 7, "7c: workflow graph"). Each test breaks one rule in a
+//! copy of tests/fixtures/workflow-check/good.yml, which passes, and the
+//! check must refuse it, naming that rule. The real
+//! .github/workflows/release.yml must pass.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use common::{output_within, text};
+
+const TAG_IF: &str = "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')";
+const SHA: &str = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn good() -> String {
+    std::fs::read_to_string(root().join("tests/fixtures/workflow-check/good.yml")).unwrap()
+}
+
+/// good.yml with `from`, which must occur exactly once, replaced by `to`.
+fn broken(from: &str, to: &str) -> String {
+    let text = good();
+    assert_eq!(
+        text.matches(from).count(),
+        1,
+        "the fixture holds {from:?} once"
+    );
+    text.replacen(from, to, 1)
+}
+
+/// An empty git repo: nothing tracked.
+fn repo() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let out = output_within(
+        Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(dir.path()),
+    );
+    assert!(out.status.success(), "{}", text(&out));
+    dir
+}
+
+fn check_in(workflow: &str, repo: &Path) -> Output {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("release.yml");
+    std::fs::write(&file, workflow).unwrap();
+    output_within(
+        Command::new(root().join("scripts/release/workflow-check"))
+            .arg(&file)
+            .arg("--repo")
+            .arg(repo),
+    )
+}
+
+fn check(workflow: &str) -> Output {
+    let repo = repo();
+    check_in(workflow, repo.path())
+}
+
+#[track_caller]
+fn assert_refused(out: &Output, problem: &str) {
+    assert_eq!(out.status.code(), Some(1), "{}", text(out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains(problem),
+        "stderr doesn't name {problem:?}:\n{stderr}"
+    );
+    assert_eq!(
+        stderr.lines().count(),
+        1,
+        "the fixture breaks one rule:\n{stderr}"
+    );
+}
+
+#[track_caller]
+fn assert_passes(out: &Output, jobs: usize) {
+    assert_eq!(out.status.code(), Some(0), "{}", text(out));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains(&format!("{jobs} jobs, every rule holds")),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn the_good_fixture_passes() {
+    assert_passes(&check(&good()), 6);
+}
+
+#[test]
+fn the_release_workflow_passes() {
+    let out = output_within(
+        Command::new(root().join("scripts/release/workflow-check"))
+            .arg(root().join(".github/workflows/release.yml"))
+            .arg("--repo")
+            .arg(root()),
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("every rule holds"),
+        "{}",
+        text(&out)
+    );
+}
+
+#[test]
+fn a_file_that_isnt_a_workflow_is_refused_as_usage() {
+    let out = check("just: [a list\n");
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+}
+
+// 1. Every publish job needs artifact-check.
+
+#[test]
+fn a_publish_job_not_needing_artifact_check_is_refused() {
+    let out = check(&broken(
+        "  publish-rubygems:\n    needs: artifact-check",
+        "  publish-rubygems:\n    needs: build",
+    ));
+    assert_refused(&out, "publish-rubygems doesn't need artifact-check");
+}
+
+// 2. The publish jobs, verify-published and github-release run on a tag push
+// only, and nothing runs whatever came before.
+
+#[test]
+fn a_publish_job_whose_if_isnt_exactly_the_tag_push_is_refused() {
+    let out = check(&broken(
+        &format!("needs: [artifact-check]\n    if: {TAG_IF}"),
+        "needs: [artifact-check]\n    if: startsWith(github.ref, 'refs/tags/v')",
+    ));
+    assert_refused(&out, &format!("publish-npm's if: must be exactly {TAG_IF}"));
+}
+
+#[test]
+fn github_release_without_an_if_is_refused() {
+    let out = check(&broken(
+        &format!("needs: [verify-published]\n    if: {TAG_IF}\n"),
+        "needs: [verify-published]\n",
+    ));
+    assert_refused(
+        &out,
+        &format!("github-release's if: must be exactly {TAG_IF}"),
+    );
+}
+
+#[test]
+fn verify_published_whose_if_isnt_exactly_the_tag_push_is_refused() {
+    let out = check(&broken(
+        &format!("needs: [publish-npm, publish-rubygems]\n    if: {TAG_IF}"),
+        &format!("needs: [publish-npm, publish-rubygems]\n    if: ${{{{ {TAG_IF} }}}}"),
+    ));
+    assert_refused(
+        &out,
+        &format!("verify-published's if: must be exactly {TAG_IF}"),
+    );
+}
+
+#[test]
+fn a_step_that_runs_always_is_refused() {
+    let out = check(&broken(
+        "      - run: echo checked",
+        "      - if: always()\n        run: echo checked",
+    ));
+    assert_refused(
+        &out,
+        "artifact-check: an if: holds always() or !cancelled()",
+    );
+}
+
+#[test]
+fn a_job_that_runs_unless_cancelled_is_refused() {
+    let out = check(&broken(
+        "    needs: [build]\n",
+        "    needs: [build]\n    if: ${{ !cancelled() }}\n",
+    ));
+    assert_refused(
+        &out,
+        "artifact-check: an if: holds always() or !cancelled()",
+    );
+}
+
+// 3. Only the publish jobs have an environment, exactly `release`, or
+// id-token: write.
+
+#[test]
+fn an_environment_on_another_job_is_refused() {
+    let out = check(&broken(
+        "    runs-on: macos-latest\n    steps:\n      - run: echo verified",
+        "    runs-on: macos-latest\n    environment: release\n    steps:\n      - run: echo verified",
+    ));
+    assert_refused(
+        &out,
+        "verify-published has an environment, which only publish-* jobs may have",
+    );
+}
+
+#[test]
+fn a_publish_job_with_another_environment_is_refused() {
+    let out = check(&broken(
+        "    environment: release\n    permissions:\n      contents: read\n      id-token: write\n    steps:\n      - uses: actions/setup-node",
+        "    environment: staging\n    permissions:\n      contents: read\n      id-token: write\n    steps:\n      - uses: actions/setup-node",
+    ));
+    assert_refused(&out, "publish-npm's environment must be exactly release");
+}
+
+#[test]
+fn a_publish_job_without_an_environment_is_refused() {
+    let out = check(&broken(
+        "    environment: release\n    permissions:\n      contents: read\n      id-token: write\n    steps:\n      - uses: rubygems",
+        "    permissions:\n      contents: read\n      id-token: write\n    steps:\n      - uses: rubygems",
+    ));
+    assert_refused(
+        &out,
+        "publish-rubygems's environment must be exactly release",
+    );
+}
+
+#[test]
+fn id_token_write_on_another_job_is_refused() {
+    let out = check(&broken(
+        "      contents: write\n",
+        "      contents: write\n      id-token: write\n",
+    ));
+    assert_refused(
+        &out,
+        "github-release has id-token: write, which only publish-* jobs may have",
+    );
+}
+
+#[test]
+fn id_token_write_at_the_top_level_is_refused() {
+    let out = check(&broken(
+        "permissions:\n  contents: read\n\nconcurrency",
+        "permissions:\n  contents: read\n  id-token: write\n\nconcurrency",
+    ));
+    assert_refused(
+        &out,
+        "the workflow has id-token: write, which only publish-* jobs may have",
+    );
+}
+
+// 4. The top level reads the repo and nothing more; only github-release
+// writes, and only contents.
+
+#[test]
+fn top_level_write_permissions_are_refused() {
+    let out = check(&broken(
+        "permissions:\n  contents: read\n\nconcurrency",
+        "permissions:\n  contents: write\n\nconcurrency",
+    ));
+    assert_refused(
+        &out,
+        "the top-level permissions must be exactly contents: read",
+    );
+}
+
+#[test]
+fn contents_write_on_another_job_is_refused() {
+    let out = check(&broken(
+        "    runs-on: macos-latest\n    steps:\n      - run: echo verified",
+        "    runs-on: macos-latest\n    permissions:\n      contents: write\n    steps:\n      - run: echo verified",
+    ));
+    assert_refused(
+        &out,
+        "verify-published asks for contents: write; only github-release may write, and only contents",
+    );
+}
+
+#[test]
+fn write_all_on_a_job_is_refused() {
+    let out = check(&broken(
+        "    needs: [build]\n",
+        "    needs: [build]\n    permissions: write-all\n",
+    ));
+    assert_refused(
+        &out,
+        "artifact-check asks for write-all; only github-release may write, and only contents",
+    );
+}
+
+// 5. github-release needs verify-published, which needs every publish job.
+
+#[test]
+fn github_release_not_needing_verify_published_is_refused() {
+    let out = check(&broken(
+        "needs: [verify-published]",
+        "needs: [artifact-check]",
+    ));
+    assert_refused(&out, "github-release doesn't need verify-published");
+}
+
+#[test]
+fn verify_published_not_needing_every_publish_job_is_refused() {
+    let out = check(&broken(
+        "needs: [publish-npm, publish-rubygems]",
+        "needs: [publish-npm]",
+    ));
+    assert_refused(&out, "verify-published doesn't need publish-rubygems");
+}
+
+// 6. Every action is pinned by a full commit SHA, with its version.
+
+const PIN_PROBLEM: &str = "isn't owner/repo@<40-hex SHA> followed by a # v<version> comment";
+
+#[test]
+fn an_action_pinned_by_a_tag_is_refused() {
+    let out = check(&broken(
+        "jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0",
+        "jdx/mise-action@v5.3.0",
+    ));
+    assert_refused(&out, PIN_PROBLEM);
+}
+
+#[test]
+fn an_action_without_its_version_comment_is_refused() {
+    let out = check(&broken(
+        &format!("actions/checkout@{SHA} # v7.0.1"),
+        &format!("actions/checkout@{SHA}"),
+    ));
+    assert_refused(&out, PIN_PROBLEM);
+}
+
+#[test]
+fn an_action_named_in_flow_style_is_refused() {
+    let out = check(&broken(
+        "      - run: echo released",
+        &format!(
+            "      - {{ uses: actions/checkout@{SHA}, with: {{ persist-credentials: false }} }}"
+        ),
+    ));
+    assert_refused(&out, "a uses: isn't on a line of its own");
+}
+
+// 7. Every checkout keeps no credentials.
+
+#[test]
+fn a_checkout_keeping_credentials_is_refused() {
+    let out = check(&broken(
+        "persist-credentials: false",
+        "persist-credentials: true",
+    ));
+    assert_refused(
+        &out,
+        "build: actions/checkout needs persist-credentials: false",
+    );
+}
+
+#[test]
+fn a_checkout_without_inputs_is_refused() {
+    let out = check(&broken(
+        "      - run: echo verified",
+        &format!("      - uses: actions/checkout@{SHA} # v7.0.1\n      - run: echo verified"),
+    ));
+    assert_refused(
+        &out,
+        "verify-published: actions/checkout needs persist-credentials: false",
+    );
+}
+
+// 8. Only GitHub-hosted runners.
+
+const HOSTED_PROBLEM: &str = "not a GitHub-hosted runner";
+
+#[test]
+fn a_self_hosted_runner_is_refused() {
+    let out = check(&broken(
+        "    needs: [build]\n    runs-on: macos-latest",
+        "    needs: [build]\n    runs-on: [self-hosted, linux]",
+    ));
+    assert_refused(
+        &out,
+        &format!("artifact-check runs on [self-hosted, linux], {HOSTED_PROBLEM}"),
+    );
+}
+
+#[test]
+fn the_checks_runner_variable_is_refused() {
+    let out = check(&broken(
+        "    needs: [build]\n    runs-on: macos-latest",
+        "    needs: [build]\n    runs-on: ${{ vars.CHECKS_RUNNER }}",
+    ));
+    assert_refused(
+        &out,
+        &format!("artifact-check runs on ${{{{ vars.CHECKS_RUNNER }}}}, {HOSTED_PROBLEM}"),
+    );
+}
+
+#[test]
+fn a_self_hosted_label_in_a_matrix_is_refused() {
+    let out = check(&broken("- os: macos-latest", "- os: techy-venky-test"));
+    assert_refused(
+        &out,
+        &format!("build runs on techy-venky-test, {HOSTED_PROBLEM}"),
+    );
+}
+
+// 9. A tag run is never cancelled, nothing is cached, and no publish job
+// installs anything once it holds a registry credential.
+
+#[test]
+fn cancelling_a_tag_run_is_refused() {
+    let out = check(&broken(
+        "cancel-in-progress: false",
+        "cancel-in-progress: true",
+    ));
+    assert_refused(&out, "concurrency may cancel a tag run");
+}
+
+#[test]
+fn a_cache_action_is_refused() {
+    let out = check(&broken(
+        "      - name: Build",
+        "      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0\n        with:\n          path: x\n          key: y\n      - name: Build",
+    ));
+    assert_refused(&out, "build uses actions/cache, a cache");
+}
+
+#[test]
+fn mise_action_caching_is_refused() {
+    let out = check(&broken(
+        "          cache: false\n",
+        "          install_args: bun\n",
+    ));
+    assert_refused(
+        &out,
+        "build: jdx/mise-action caches unless given cache: false",
+    );
+}
+
+#[test]
+fn setup_node_caching_is_refused() {
+    let out = check(&broken(
+        "          package-manager-cache: false\n",
+        "          node-version: 24\n",
+    ));
+    assert_refused(
+        &out,
+        "publish-npm: actions/setup-node caches unless given package-manager-cache: false",
+    );
+}
+
+#[test]
+fn an_installer_after_a_publish_jobs_credential_is_refused() {
+    let out = check(&broken(
+        "      - run: gem push --host https://rubygems.org a.gem",
+        "      - run: gem install rake\n      - run: gem push --host https://rubygems.org a.gem",
+    ));
+    assert_refused(
+        &out,
+        "publish-rubygems installs after its credential step: gem install rake",
+    );
+}
+
+// 10. Nothing redirects a registry.
+
+#[test]
+fn rubygems_host_is_refused() {
+    let out = check(&broken(
+        "      - run: gem push --host https://rubygems.org a.gem",
+        "      - run: gem push --host https://rubygems.org a.gem\n        env:\n          RUBYGEMS_HOST: https://example.com",
+    ));
+    assert_refused(
+        &out,
+        "the workflow names RUBYGEMS_HOST, which redirects a registry",
+    );
+}
+
+#[test]
+fn npm_config_registry_in_any_case_is_refused() {
+    let out = check(&broken(
+        "      - name: Publish\n",
+        "      - name: Publish\n        env:\n          npm_config_registry: https://example.com\n",
+    ));
+    assert_refused(
+        &out,
+        "the workflow names NPM_CONFIG_REGISTRY, which redirects a registry",
+    );
+}
+
+#[test]
+fn a_cargo_registries_variable_is_refused() {
+    let out = check(&broken(
+        "\njobs:\n",
+        "\nenv:\n  CARGO_REGISTRIES_MINE_INDEX: https://example.com\n\njobs:\n",
+    ));
+    assert_refused(
+        &out,
+        "the workflow names CARGO_REGISTRIES_, which redirects a registry",
+    );
+}
+
+/// The good fixture, checked in a repo that tracks `file`.
+fn check_tracking(file: &str) -> Output {
+    let repo = repo();
+    let path = repo.path().join(file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, "registry=https://example.com/\n").unwrap();
+    let add = output_within(
+        Command::new("git")
+            .args(["add", file])
+            .current_dir(repo.path()),
+    );
+    assert!(add.status.success(), "{}", text(&add));
+    check_in(&good(), repo.path())
+}
+
+#[test]
+fn a_tracked_npmrc_is_refused() {
+    assert_refused(
+        &check_tracking("bindings/node/.npmrc"),
+        "the repo tracks bindings/node/.npmrc",
+    );
+}
+
+#[test]
+fn a_tracked_cargo_config_is_refused() {
+    assert_refused(
+        &check_tracking(".cargo/config.toml"),
+        "the repo tracks .cargo/config.toml",
+    );
+}
+
+// 11. npm publish and gem push name their registry and run no scripts.
+
+#[test]
+fn npm_publish_running_scripts_is_refused() {
+    let out = check(&broken(
+        "npm publish a.tgz --access public --ignore-scripts \\",
+        "npm publish a.tgz --access public \\",
+    ));
+    assert_refused(&out, "publish-npm: npm publish without --ignore-scripts");
+}
+
+#[test]
+fn npm_publish_to_another_registry_is_refused() {
+    let out = check(&broken(
+        "--dry-run --ignore-scripts --registry https://registry.npmjs.org/",
+        "--dry-run --ignore-scripts --registry https://example.com/",
+    ));
+    assert_refused(
+        &out,
+        "build: npm publish without --registry https://registry.npmjs.org/",
+    );
+}
+
+#[test]
+fn gem_push_without_its_host_is_refused() {
+    let out = check(&broken(
+        "gem push --host https://rubygems.org a.gem",
+        "gem push a.gem",
+    ));
+    assert_refused(
+        &out,
+        "publish-rubygems: gem push without --host https://rubygems.org",
+    );
+}

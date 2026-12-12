@@ -132,6 +132,14 @@ A claim can say which unchecked beliefs it rests on, so they are tracked and wor
 
 Technical: a list of assumptions on a claim, source claim or stand-in, printed as `depends on assumption X` under the statement; never evidence and no effect on the verdict.
 
+### dry run
+
+**Short:** a release run that builds and checks everything and publishes nothing.
+
+The release workflow builds every package, tries each on its platform and checks them all, without publishing anything, so a broken release is caught before a version is tagged.
+
+Technical: `.github/workflows/release.yml` on a pull request touching a build input or on a manual dispatch; the publish jobs, `verify-published` and `github-release` run only on a `v*` tag push, so a dry run never enters the `release` environment.
+
 ### empty-run guard
 
 **Short:** the check that a real-tier run ran at least one real-tier test.

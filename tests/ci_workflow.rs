@@ -156,16 +156,25 @@ fn the_gate_step_runs_the_scoped_suites() {
     );
 }
 
-/// `continue-on-error` on the check job or a step of it would report a
-/// failed gate as green.
+/// Nothing in the workflow turns a failure green: `continue-on-error`
+/// anywhere (on scope, a failed mapping would leave the scope empty and
+/// every check green), or a gate run that swallows its exit code.
 #[test]
-fn nothing_in_the_check_job_turns_a_failure_green() {
+fn nothing_turns_a_failure_green() {
     let text = workflow();
     let ls = lines(&text);
-    let job = block(&ls, "check", 2);
-    let hits: Vec<&&str> = job
+    let hits: Vec<&&str> = ls
         .iter()
         .filter(|l| l.contains("continue-on-error"))
         .collect();
     assert!(hits.is_empty(), "{hits:?}");
+    let steps = steps(&block(&ls, "check", 2));
+    let gate = steps
+        .iter()
+        .find(|s| field(s, "name") == Some("Gate"))
+        .expect("a Gate step");
+    let run = field(gate, "run").unwrap();
+    for swallow in ["||", ";", "set +e"] {
+        assert!(!run.contains(swallow), "{run}");
+    }
 }

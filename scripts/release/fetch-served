@@ -26,7 +26,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { artifact, base, checkedFile, get, OVERRIDE, refuse, TIMEOUT_MS, USER_AGENT, type Registry } from "./registry.ts";
+import { artifact, base, checkedFile, fileHost, get, refuse, TIMEOUT_MS, USER_AGENT, type Registry } from "./registry.ts";
 
 const SCRIPT = "fetch-served";
 
@@ -42,9 +42,6 @@ const origin = (registry: Registry): string => {
   const b = base(registry, process.env);
   return b.ok ? b.value : refuse(SCRIPT, b.error);
 };
-
-/** Where PyPI's wheel urls must point: its file host, or the stub under the override. */
-const wheelHost = (): string => (Object.hasOwn(process.env, OVERRIDE) ? `${origin("pypi")}/` : "https://files.pythonhosted.org/");
 
 /** One document, its body; any answer but 200 fails. */
 const doc = async (url: string): Promise<string> => {
@@ -123,7 +120,9 @@ for (const e of entries) {
       const listed = urls.find((u) => u.filename === e.file);
       if (!listed || typeof listed.url !== "string") refuse(SCRIPT, `PyPI lists no ${e.file} for ${key}`);
       const url = listed!.url as string;
-      if (!url.startsWith(wheelHost())) refuse(SCRIPT, `PyPI lists ${e.file} at ${url}, not under ${wheelHost()}`);
+      const host = fileHost("pypi", process.env);
+      const under = host.ok ? host.value : refuse(SCRIPT, host.error);
+      if (!url.startsWith(under)) refuse(SCRIPT, `PyPI lists ${e.file} at ${url}, not under ${under}`);
       write(target, await file(url));
       break;
     }

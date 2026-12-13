@@ -1035,12 +1035,12 @@ fn serving_with(missing: &'static str, moved: &'static str) -> Stub {
     serving_listing(missing, moved, None)
 }
 
-/// `serving_with`, PyPI listing the wheel at `wheel_url` when given (by
-/// default the stub's own /files/<wheel>).
+/// `serving_with`, PyPI listing the wheel at `wheel_url(<stub base>)` when
+/// given (by default the stub's own /files/<wheel>).
 fn serving_listing(
     missing: &'static str,
     moved: &'static str,
-    wheel_url: Option<&'static str>,
+    wheel_url: Option<fn(&str) -> String>,
 ) -> Stub {
     let base: Arc<Mutex<String>> = Arc::default();
     let at = Arc::clone(&base);
@@ -1063,7 +1063,7 @@ fn serving_listing(
                 200,
                 format!(
                     r#"{{"urls":[{{"filename":"{WHL}","url":"{}","digests":{{"sha256":"w"}}}}]}}"#,
-                    wheel_url.map_or(format!("{base}/files/{WHL}"), str::to_owned)
+                    wheel_url.map_or(format!("{base}/files/{WHL}"), |u| u(&base))
                 ),
             ),
             "/api/v1/versions/techycorp-nmax.json" => (
@@ -1084,16 +1084,25 @@ fn serving_listing(
     stub
 }
 
-// PyPI serves wheels from files.pythonhosted.org; under the test override,
-// from the stub. A wheel url anywhere else is refused before it is asked.
+// A wheel url not under the file host (the stub's origin, under the
+// override; docs/releasing.md, Download URLs) is refused before it is asked.
 #[test]
 fn fetch_served_refuses_a_wheel_url_off_pypis_file_host() {
-    for url in [
-        "file:///etc/passwd",
-        "https://evil.example/files/nmax.whl",
-        "http://files.pythonhosted.org/packages/nmax.whl",
-    ] {
-        let stub = serving_listing("", "", Some(url));
+    let urls: [fn(&str) -> String; 6] = [
+        |_| "file:///etc/passwd".to_owned(),
+        |_| "https://evil.example/files/nmax.whl".to_owned(),
+        // Under the override this is off-host too; the scheme is
+        // the_wheel_file_host_is_pypis_over_https's.
+        |_| "http://files.pythonhosted.org/packages/nmax.whl".to_owned(),
+        // The host's own text, then not its `/`.
+        |b| format!("{b}.evil.example/files/nmax.whl"),
+        |b| format!("{b}@evil.example/nmax.whl"),
+        |b| format!("{b}0/nmax.whl"),
+    ];
+    for wheel_url in urls {
+        let stub = serving_listing("", "", Some(wheel_url));
+        let url = wheel_url(&stub.base);
+        let url = url.as_str();
         let dir = tempfile::tempdir().unwrap();
         let served = dir.path().join("served");
         let manifest = served_manifest(dir.path());
@@ -1117,6 +1126,31 @@ fn fetch_served_refuses_a_wheel_url_off_pypis_file_host() {
             "{url}: the crate before it wasn't fetched"
         );
     }
+}
+
+/// `fileHost("pypi", <environment>)` from registry.ts, as JSON.
+fn file_host(environment: &[(&str, &str)]) -> String {
+    let mut cmd = Command::new("bun");
+    cmd.arg("-e").arg(format!(
+        "import {{ fileHost }} from {:?}; console.log(JSON.stringify(fileHost(\"pypi\", Object.fromEntries({}))))",
+        script("registry.ts").to_str().unwrap(),
+        serde_json::to_string(environment).unwrap()
+    ));
+    let o = run(cmd);
+    assert!(o.status.success(), "{}", text(&o));
+    stdout(&o)
+}
+
+#[test]
+fn the_wheel_file_host_is_pypis_over_https() {
+    assert_eq!(
+        file_host(&[]),
+        r#"{"ok":true,"value":"https://files.pythonhosted.org/"}"#
+    );
+    assert_eq!(
+        file_host(&[(OVERRIDE, "http://127.0.0.1:9/")]),
+        r#"{"ok":true,"value":"http://127.0.0.1:9/"}"#
+    );
 }
 
 #[test]

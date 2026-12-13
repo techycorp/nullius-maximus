@@ -100,6 +100,16 @@ export const base = (registry: Registry, environment: Environment): Outcome<stri
   return ok(override.replace(/\/+$/, ""));
 };
 
+/** Where a registry's version document may point a file: PyPI's file
+ * host, or under the override the override's origin, each with its
+ * trailing `/` so a longer host or a userinfo can't match. */
+export const DEFAULT_FILE_HOSTS = { pypi: "https://files.pythonhosted.org/" } as const;
+export const fileHost = (registry: keyof typeof DEFAULT_FILE_HOSTS, environment: Environment): Outcome<string> => {
+  if (!Object.hasOwn(environment, OVERRIDE)) return ok(DEFAULT_FILE_HOSTS[registry]);
+  const origin = base(registry, environment);
+  return origin.ok ? ok(`${origin.value}/`) : origin;
+};
+
 const path = (a: Artifact): string => {
   switch (a.registry) {
     case "crates":

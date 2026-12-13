@@ -1004,6 +1004,49 @@ fn npm_publish_takes_its_known_flags_in_either_form_and_a_quoted_tarball() {
     }
 }
 
+// Detection fails toward refusing: a line that mentions npm and then
+// publish but isn't read as an npm publish is refused.
+#[test]
+fn npm_publish_in_a_form_workflow_check_cant_read_is_refused() {
+    let cases = [
+        "\\npm publish ./dist/a.tgz --access public --ignore-scripts \\",
+        "(npm publish ./dist/a.tgz --access public --ignore-scripts \\",
+        "echo $(npm publish ./dist/a.tgz --access public --ignore-scripts \\",
+        "echo `npm publish ./dist/a.tgz --access public --ignore-scripts \\",
+        "bash -c 'npm  publish ./dist/a.tgz --access public --ignore-scripts' \\",
+    ];
+    for publish in cases {
+        let out = check(&broken(PUBLISH, publish));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(
+            out.status.code(),
+            Some(1),
+            "{publish:?} passed:\n{}",
+            text(&out)
+        );
+        assert!(
+            stderr.contains(
+                "publish-npm: a line mentions npm publish in a form workflow-check can't read"
+            ),
+            "{publish:?}:\n{stderr}"
+        );
+        assert_eq!(stderr.lines().count(), 1, "{publish:?}:\n{stderr}");
+    }
+}
+
+#[test]
+fn npm_publish_in_a_form_workflow_check_cant_read_is_a_credential_step() {
+    let out = check(&broken(
+        "          npm publish ./dist/a.tgz --access public --ignore-scripts \\\n            --registry https://registry.npmjs.org/\n",
+        "          (npm publish ./dist/a.tgz --access public --ignore-scripts \\\n            --registry https://registry.npmjs.org/)\n      - run: gem install rake\n",
+    ));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("publish-npm installs after its credential step: gem install rake"),
+        "{stderr}"
+    );
+}
+
 #[test]
 fn npm_publish_through_npx_is_held_to_the_same_rule() {
     assert_tarball_refused(

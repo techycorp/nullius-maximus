@@ -190,9 +190,14 @@ fn mise_is_pinned_and_checked_on_every_runner() {
         .into_iter()
         .find(|s| field(s, "uses").is_some_and(|u| u.starts_with("jdx/mise-action@")))
         .expect("a mise-action step");
+    // X.Y.Z, digits only.
     let version = field(&mise, "version").expect("a version");
+    let parts: Vec<&str> = version.split('.').collect();
     assert!(
-        !version.is_empty() && version.chars().all(|c| c.is_ascii_digit() || c == '.'),
+        parts.len() == 3
+            && parts
+                .iter()
+                .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())),
         "{version}"
     );
     assert_eq!(
@@ -201,22 +206,44 @@ fn mise_is_pinned_and_checked_on_every_runner() {
         "{mise:?}"
     );
     let strategy = block(&job, "strategy", 4);
-    let os = ["ubuntu-24.04", "ubuntu-24.04-arm", "macos-latest"];
-    for (i, l) in strategy.iter().enumerate() {
-        if let Some(name) = l.trim().strip_prefix("- os: ") {
-            let sha = strategy[i + 1]
-                .trim()
-                .strip_prefix("mise_sha256: ")
-                .unwrap_or_else(|| panic!("{name}: no mise_sha256 after it"));
-            assert!(
-                sha.len() == 64 && sha.chars().all(|c| c.is_ascii_hexdigit()),
-                "{name}: {sha}"
-            );
-        }
-    }
-    let named: Vec<&str> = strategy
+    // The runners, from the matrix's own os list.
+    let os_line = strategy
         .iter()
-        .filter_map(|l| l.trim().strip_prefix("- os: "))
+        .find_map(|l| l.trim().strip_prefix("os: "))
+        .expect("an os list");
+    let runners: Vec<&str> = os_line
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .split(',')
+        .map(str::trim)
         .collect();
-    assert_eq!(named, os, "{strategy:?}");
+    assert!(!runners.is_empty(), "{os_line}");
+    // Each include entry: its os and the line after it.
+    let entries: Vec<(&str, &str)> = strategy
+        .iter()
+        .enumerate()
+        .filter_map(|(i, l)| {
+            let os = l.trim().strip_prefix("- os: ")?;
+            let next = strategy.get(i + 1).map_or("", |n| n.trim());
+            Some((os, next))
+        })
+        .collect();
+    for runner in &runners {
+        let mine: Vec<&(&str, &str)> = entries.iter().filter(|(os, _)| os == runner).collect();
+        assert_eq!(mine.len(), 1, "{runner}: include entries {mine:?}");
+        let sha = mine[0]
+            .1
+            .strip_prefix("mise_sha256: ")
+            .unwrap_or_else(|| panic!("{runner}: no mise_sha256 after it"));
+        assert!(
+            sha.len() == 64 && sha.chars().all(|c| c.is_ascii_hexdigit()),
+            "{runner}: {sha}"
+        );
+    }
+    for (os, _) in &entries {
+        assert!(
+            runners.contains(os),
+            "an include entry for {os}, not a runner"
+        );
+    }
 }

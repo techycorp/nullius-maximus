@@ -183,6 +183,18 @@ fn the_cargo_cache_stays_keyed_per_job() {
     );
 }
 
+/// Each runner's warm job is named for it, as the check jobs are.
+#[test]
+fn each_warm_job_is_named_for_its_runner() {
+    let text = warm();
+    let ls = lines(&text);
+    let job = block(&ls, "warm", 2);
+    assert!(
+        job.contains(&"    name: warm (${{ matrix.os }})"),
+        "{job:?}"
+    );
+}
+
 #[test]
 fn it_reads_the_repo_and_nothing_more() {
     let text = warm();

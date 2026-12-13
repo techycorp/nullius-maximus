@@ -59,6 +59,7 @@ concurrency:
 
 jobs:
   warm:
+    name: warm (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:

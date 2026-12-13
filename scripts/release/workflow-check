@@ -36,20 +36,22 @@
 //     npm run, other clients (pnpm, bun) and scripts in files; release.yml's
 //     publish lines are reviewed instead. Every gem push carries --host
 //     https://rubygems.org, and the workflow has at least one.
-// 12. a best-effort lint for the common ways a step runs piped or
-//     substituted text as a script, not a guarantee (the control is that
-//     release.yml has none, and review). In each step's run: text and with:
-//     inputs (an action's script input, such as before-script-linux),
-//     continuations joined, it refuses: a pipe (`|` or `|&`, not `||`) into
-//     sh, bash, zsh, dash, ksh, ash, mksh, csh, tcsh, fish or pwsh, by name or
-//     path, quoted or not, after VAR=value words, sudo, doas, env, command,
-//     exec, time or nice and their flags (PREFIX lists which take a value); a
-//     pipe into python, node, ruby, perl, or bun or deno (`run` optional),
-//     with flags but no -c, -e, -m or script, ending there or at `-`; such a
-//     shell, source or `.` given `<(...)`; `<shell> -c "$(...)"`;
-//     `eval "$(...)"`. It misses other forms, among them a download saved to
-//     a file and run, text a `${{ }}` expression expands to, and flags it
-//     doesn't know take a value.
+// 12. a best-effort lint, not a guarantee (the control is that release.yml
+//     has none, and review), for some ways a step runs piped or substituted
+//     text as a script. In each step's run: text and with: inputs (an
+//     action's script input, such as before-script-linux), continuations
+//     joined, it refuses: a pipe (`|` or `|&`, not `||`) into sh, bash, zsh,
+//     dash, ksh, ash, mksh, csh, tcsh, fish or pwsh, by name or path, quoted
+//     or not, after VAR=value words, sudo, doas, env, command, exec, time or
+//     nice and their flags (PREFIX lists which take a value); a pipe into
+//     python, node, ruby, perl, or bun or deno (`run` optional), with only
+//     short flags (`-u`, not `--x`) and no -c, -e, -m or script, ending at
+//     the end of the line, `;`, `&`, `|`, `)` or a lone `-`; such a shell,
+//     source or `.` given `<(...)`; `<shell> -c "$(...)"`; `eval "$(...)"`.
+//     It misses other forms, among them long flags, `--` or a redirection
+//     or comment after an interpreter, `env -`, a download saved to a file
+//     and run, text a `${{ }}` expression expands to, and flags it doesn't
+//     know take a value.
 // 13. every run step's shell is bash (defaults: run: shell: bash, and no
 //     job or step names another), which GitHub runs as bash -eo pipefail:
 //     its default, bash -e, lets a failing command before a pipe pass.
@@ -456,7 +458,7 @@ for (const name of names) {
     }
     const shellTexts = [step.run, ...Object.values(inputs)].filter((v): v is string => typeof v === "string");
     if (shellTexts.some(runsScript)) {
-      say(`${name}: runs piped or substituted text as a script`);
+      say(`${name}: runs piped or substituted text as a script (rule 12, a best-effort lint)`);
     }
     if (publishJobs.includes(name) && credential) {
       if (INSTALL_ACTIONS.test(uses)) say(`${name} installs after its credential step: ${uses.split("@")[0]}`);

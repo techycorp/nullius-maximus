@@ -48,6 +48,15 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
+        # mise 2026.11.14's binary for each runner (linux-x64, linux-arm64,
+        # macos-arm64), as its release's SHASUMS256.txt publishes it.
+        include:
+          - os: ubuntu-24.04
+            mise_sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+          - os: ubuntu-24.04-arm
+            mise_sha256: 7bd3b2d5ffff077a7662ba186c09600e5b40c1eee9df0c264ed67642ce0a8698
+          - os: macos-latest
+            mise_sha256: ad39dddb61236cc546ecbd0294aa3fc72a5ae7f1f8c7e6dc6fd4211f99eb3b79
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
@@ -96,6 +105,10 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         if: needs.scope.outputs.suites != ''
         with:
+          # mise 2026.11.14 (2026-11-24), the newest release two weeks old; the
+          # binary it installs must match the matrix's SHA-256.
+          version: 2026.11.14
+          sha256: ${{ matrix.mise_sha256 }}
           cache_save_post: true
           # v2: drops the macOS Ruby 3.1.7 built without socket (see Other Rubies).
           cache_key_prefix: mise-v2

@@ -142,8 +142,8 @@ fn its_mise_steps_are_the_check_jobs_and_keyed_by_files_only() {
         "{:?}",
         want[0]
     );
-    let os = "        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]";
-    assert!(check.contains(&os) && job.contains(&os), "{job:?}");
+    // The same runners, each with the same pinned binary checksum.
+    assert_eq!(block(&job, "strategy", 4), block(&check, "strategy", 4));
 }
 
 /// Checkout, mise and the other Rubies: nothing else is built or run.

@@ -178,3 +178,45 @@ fn nothing_turns_a_failure_green() {
         assert!(!run.contains(swallow), "{run}");
     }
 }
+
+/// mise-action installs a pinned mise and checks the binary it extracts
+/// against a SHA-256 per runner, from the check job's matrix.
+#[test]
+fn mise_is_pinned_and_checked_on_every_runner() {
+    let text = workflow();
+    let ls = lines(&text);
+    let job = block(&ls, "check", 2);
+    let mise = steps(&job)
+        .into_iter()
+        .find(|s| field(s, "uses").is_some_and(|u| u.starts_with("jdx/mise-action@")))
+        .expect("a mise-action step");
+    let version = field(&mise, "version").expect("a version");
+    assert!(
+        !version.is_empty() && version.chars().all(|c| c.is_ascii_digit() || c == '.'),
+        "{version}"
+    );
+    assert_eq!(
+        field(&mise, "sha256"),
+        Some("${{ matrix.mise_sha256 }}"),
+        "{mise:?}"
+    );
+    let strategy = block(&job, "strategy", 4);
+    let os = ["ubuntu-24.04", "ubuntu-24.04-arm", "macos-latest"];
+    for (i, l) in strategy.iter().enumerate() {
+        if let Some(name) = l.trim().strip_prefix("- os: ") {
+            let sha = strategy[i + 1]
+                .trim()
+                .strip_prefix("mise_sha256: ")
+                .unwrap_or_else(|| panic!("{name}: no mise_sha256 after it"));
+            assert!(
+                sha.len() == 64 && sha.chars().all(|c| c.is_ascii_hexdigit()),
+                "{name}: {sha}"
+            );
+        }
+    }
+    let named: Vec<&str> = strategy
+        .iter()
+        .filter_map(|l| l.trim().strip_prefix("- os: "))
+        .collect();
+    assert_eq!(named, os, "{strategy:?}");
+}

@@ -88,9 +88,7 @@ Run from this repository's root:
 - Iterate on the tests being touched (single files, single crates); run `just check` at checkpoints and before pushing.
 - Branches, commits and review:
   - One feature is one branch and one PR. A separate PR only for work that is useful on its own, or that later work depends on.
-  - Commit early and often, in small parts.
-  - Each commit is reviewed as it is made, by one reviewer subagent given that commit's diff and sources. Two reviewers for commits that change the publish jobs, token or OIDC handling, or how a shipped package is built (build steps, images, toolchains), and for large plans, large architectural jobs, deploy code that writes a user's live config, and any commit with serious security implications. Everything else gets one reviewer: check-script fixes, tests, wording, docs in code. Fixes are follow-up commits, reviewed the same way.
-  - At PR time, one integration pass over the whole branch checks only how the reviewed commits fit together.
+  - Commit early and often, in small parts. Review the largest set of commits that makes sense as a unit given the plan: one review per plan step or coherent chunk (e.g. 'npm publish path', 'wheel build container'), over that chunk's commit range with its sources, not one per commit. A fix round reviews only the fix commits against the findings. Two reviewers per chunk only when it touches publishing, tokens or OIDC, shipped-package builds, a user's live config, serious security, or is a large plan or architectural job; otherwise one. One integration pass over the whole branch at PR time.
   - Push when CI evidence is needed (e.g. release dry runs) or when the feature is done; CI on the PR then checks the merged tree (see "CI and the gate's suites").
 - Suggest mathlib, Batteries, TLA+ or similar as soon as they're valuable and needed; add them only with the maintainer's OK.
 

@@ -210,7 +210,8 @@ Technical: `spec/lean/fixtures/*.json`, written by `just fixtures` and read by t
 
 A Linux build of nmax runs only on systems whose C library (glibc) is at least this version, so a lower floor reaches older systems.
 
-Technical: the highest `GLIBC_` symbol version a shipped `.so` or `.node` needs; `scripts/release/artifact-check` checks it (2.28 for the npm addons and the manylinux_2_28 wheels, the gems' floor a required parameter).
+Technical: the highest `GLIBC_` symbol version a shipped `.so` or `.node` needs; `scripts/release/artifact-check` checks it (2.28 for the npm addons and the manylinux_2_28 wheels; the npm addons' and the gems' floors are required
+parameters).
 
 ### header-only claim
 

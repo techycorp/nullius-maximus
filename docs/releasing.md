@@ -47,8 +47,8 @@ first publish.
 | npm | `@techycorp/nmax-darwin-arm64`, `@techycorp/nmax-linux-arm64-gnu`, `@techycorp/nmax-linux-x64-gnu`, `@techycorp/nmax` | `package.json` (version 0.0.0, MIT, the repository), `README.md`, `LICENSE` |
 
 **Account.** The crates.io account must have a verified email address
-(<https://crates.io/settings/profile>): crates.io refuses a publish made as a user without one ([Sources](#sources),
-crates.io). CI's trusted publishing publishes as no user, so this binds only these placeholders.
+(<https://crates.io/settings/profile>): crates.io refuses a publish made as a user without one, and a trusted publish has no
+user ([Sources](#sources), crates.io), so this binds only these placeholders, not CI.
 
 **Token.** Create one at <https://crates.io/settings/tokens>:
 - scope `publish-new`, crates limited to the seven names;
@@ -88,7 +88,15 @@ npm logout --registry https://registry.npmjs.org/
 
 Do these first: the steps after them start clocks (npm's 2 days, RubyGems' 12 hours).
 
-1. **The release dry run is green on `master`.** Start one (a dispatched run never publishes), find its id, and watch
+1. **The changelog is dated,** first, so the dry run's commit holds it: `CHANGELOG.md`'s `## [0.6.0]` heading reads
+   `## [0.6.0] - <the release date>`, landed on `master` through a pull request (`scripts/version-check` accepts the
+   dated heading). Changing `master` after step 2.2 means running the dry run again.
+
+   ```sh
+   grep -n '^## \[0.6.0\] - ' CHANGELOG.md    # one line, with the date
+   ```
+
+2. **The release dry run is green on `master`.** Start one (a dispatched run never publishes), find its id, and watch
    it to the end:
 
    ```sh
@@ -101,7 +109,7 @@ Do these first: the steps after them start clocks (npm's 2 days, RubyGems' 12 ho
 
    Its `headSha` is the commit to tag.
 
-2. **The `release` environment** (Settings → Environments → `release`):
+3. **The `release` environment** (Settings → Environments → `release`):
    - required reviewer: `joenap`;
    - "Prevent self-review": off, so the person who pushes the tag can approve it;
    - deployment branches and tags: selected only, one rule, the tag pattern `v*`.
@@ -125,10 +133,10 @@ Do these first: the steps after them start clocks (npm's 2 days, RubyGems' 12 ho
    can run the publish jobs without the review. To make the review bind admins too, untick it on the same page; the
    check above then prints `false`. Left on, the review is a check the tag's pusher may skip.
 
-3. **PyPI's pending publisher** (registered 2026-12-11): <https://pypi.org/manage/account/publishing/> lists one for
+4. **PyPI's pending publisher** (registered 2026-12-11): <https://pypi.org/manage/account/publishing/> lists one for
    PyPI project `nmax` with the four values. If it's gone, add it again. A pending publisher doesn't reserve the name
    until its first publish.
-4. **crates.io's trusted publishers** (first release only; they don't expire): for each of the seven crates,
+5. **crates.io's trusted publishers** (first release only; they don't expire): for each of the seven crates,
    `https://crates.io/crates/<crate>/settings` → Trusted Publishing → Add → GitHub, with the four values.
 
 ## 3. npm trusted publishers, at most 2 days before the tag
@@ -166,32 +174,24 @@ A pending publisher expires 12 hours after it's created. Tag within that window,
 
 ## 5. Tag
 
-1. **The changelog is dated,** before step 2.1, so the dry run's commit holds it: `CHANGELOG.md`'s `## [0.6.0]`
-   heading reads `## [0.6.0] - <the release date>`, landed on `master` through a pull request
-   (`scripts/version-check` accepts the dated heading).
-
-   ```sh
-   grep -n '^## \[0.6.0\] - ' CHANGELOG.md    # one line, with the date
-   ```
-
-2. Confirm `master`'s head is the commit whose dry run went green (step 2.1):
+1. Confirm `master`'s head is the commit whose dry run went green (step 2.2):
 
    ```sh
    git switch master && git pull --ff-only
-   git rev-parse HEAD    # must equal the headSha from step 2.1
+   git rev-parse HEAD    # must equal the headSha from step 2.2
    ```
 
-3. Tag it and push the tag:
+2. Tag it and push the tag:
 
    ```sh
    git tag -a v0.6.0 -m "nmax 0.6.0"
    git push origin v0.6.0
    ```
 
-4. **Approve:** GitHub → Actions → the `Release` run for `v0.6.0` → **Review deployments** → tick `release` →
+3. **Approve:** GitHub → Actions → the `Release` run for `v0.6.0` → **Review deployments** → tick `release` →
    **Approve and deploy**. The publish jobs wait for it. If they reach it at different times, GitHub asks again:
    approve each.
-5. **Watch** the four publish jobs, then `verify-published` (it waits until every artifact in `release/expected.txt`
+4. **Watch** the four publish jobs, then `verify-published` (it waits until every artifact in `release/expected.txt`
    is served), then `github-release`.
 
 ## 6. After the run
@@ -246,9 +246,11 @@ Each quote is from the subject's own docs or code, at a pinned commit and line:
     (`release.yml`'s [Q9]): "The client will poll waiting for the package to appear in the index, and may timeout. In
     that case, you will need to check for completion manually. This timeout does not affect the upload."
 - crates.io
-  - [`src/controllers/krate/publish.rs` L255-L258, L915](https://github.com/rust-lang/crates.io/blob/bc85daf65b52117f70b289f191c8585879f0f420/src/controllers/krate/publish.rs#L255-L258): a publish authenticated as
+  - [`src/controllers/krate/publish.rs` L256-L258, L915](https://github.com/rust-lang/crates.io/blob/bc85daf65b52117f70b289f191c8585879f0f420/src/controllers/krate/publish.rs#L256-L258): a publish authenticated as
     a user needs `Email::verified_for_user`, else "A verified email address is required to publish crates to
     crates.io."
+  - [the same file, L70-L75](https://github.com/rust-lang/crates.io/blob/bc85daf65b52117f70b289f191c8585879f0f420/src/controllers/krate/publish.rs#L70-L75): `AuthType::TrustPub(_) => None`, a trusted publish's
+    user.
   - [trusted-publishing page L74](https://github.com/rust-lang/crates.io/blob/bc85daf65b52117f70b289f191c8585879f0f420/svelte/src/routes/docs/trusted-publishing/+page.svelte#L74):
     "Your crate must already be published to crates.io (initial publish requires an API token)".
   - [the same page, L90-L96](https://github.com/rust-lang/crates.io/blob/bc85daf65b52117f70b289f191c8585879f0f420/svelte/src/routes/docs/trusted-publishing/+page.svelte#L90-L96):
@@ -321,7 +323,7 @@ it was formed. Ids `A<n>` are those of P2's release plan, which `.github/workflo
 Not checked against the registries' docs:
 - **Names free:** every name in `release/expected.txt` was unregistered on 2026-12-12 (crates.io, npm, PyPI and
   RubyGems answered 404), and the npm org `techycorp` existed.
-- **Environment settings:** the `release` environment matched step 2.2 on 2026-12-12 (observed through the API).
+- **Environment settings:** the `release` environment matched step 2.3 on 2026-12-12 (observed through the API).
 - **crates.io tokens:**
   - the scope names are `publish-new` and `yank`;
   - a token's crate scope can name crates that don't exist yet. If the form refuses, leave the crate scope empty.

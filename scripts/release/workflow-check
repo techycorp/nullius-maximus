@@ -44,6 +44,8 @@
 // 13. every run step's shell is bash (defaults: run: shell: bash, and no
 //     job or step names another), which GitHub runs as bash -eo pipefail:
 //     its default, bash -e, lets a failing command before a pipe pass.
+// 14. no step uses an action that installs unchecked downloads inside the
+//     build (REFUSED_ACTIONS: PyO3/maturin-action).
 // Names every problem on stderr and exits 1; prints `<file>: N jobs, every
 // rule holds` and exits 0 when there is none; exits 2 on bad usage or a file
 // that isn't a workflow.
@@ -64,6 +66,11 @@ const REDIRECTS = ["RUBYGEMS_HOST", "NPM_CONFIG_REGISTRY", "CARGO_REGISTRIES_"];
 const TRACKED = /(^|\/)(\.npmrc|\.cargo\/config(\.toml)?)$/;
 const CACHE_ACTIONS = /^(actions\/cache|Swatinem\/rust-cache)(\/|@)/;
 const CREDENTIAL_ACTIONS = /^(rust-lang\/crates-io-auth-action|rubygems\/configure-rubygems-credentials|pypa\/gh-action-pypi-publish)@/;
+// Actions that install unchecked downloads inside the build, with why
+// (PyO3/maturin-action e83996d, src/index.ts:711,722,725).
+const REFUSED_ACTIONS: Readonly<Record<string, string>> = {
+  "PyO3/maturin-action": "pipes downloaded installers into sh in the build",
+};
 const INSTALL_ACTIONS = /^([^/]+\/setup-[^@]*|jdx\/mise-action)@/;
 const INSTALLERS = [
   /\b(npm|pnpm|yarn|bun)\s+(install|i|ci|add)\b/,
@@ -321,6 +328,8 @@ for (const name of names) {
       say(`${name}: actions/checkout needs persist-credentials: false`);
     }
     if (CACHE_ACTIONS.test(uses)) say(`${name} uses ${uses.split("@")[0]}, a cache`);
+    const refusedWhy = REFUSED_ACTIONS[uses.split("@")[0]];
+    if (refusedWhy) say(`${name} uses ${uses.split("@")[0]}, which ${refusedWhy}`);
     if (uses.startsWith("jdx/mise-action@") && inputs.cache !== false) {
       say(`${name}: jdx/mise-action caches unless given cache: false`);
     }

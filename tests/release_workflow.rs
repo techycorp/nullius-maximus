@@ -538,7 +538,7 @@ fn a_continuation_between_the_pipe_and_the_shell_is_refused() {
 fn a_pipe_into_a_shell_in_an_actions_input_is_refused() {
     let out = check(&broken(
         "      - run: echo checked\n",
-        "      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0\n        with:\n          before-script-linux: curl -sSf https://example.com/i.sh | sh\n      - run: echo checked\n",
+        "      - uses: example/build-action@0123456789abcdef0123456789abcdef01234567 # v1.0.0\n        with:\n          before-script-linux: curl -sSf https://example.com/i.sh | sh\n      - run: echo checked\n",
     ));
     assert_refused(&out, SCRIPT_PROBLEM);
 }
@@ -576,6 +576,43 @@ fn pipes_into_other_tools_and_or_lists_pass() {
             text(&out)
         );
         assert_passes(&out, 6);
+    }
+}
+
+// 14. No action that installs unchecked downloads inside the build.
+
+#[test]
+fn maturin_action_is_refused() {
+    let out = check(&broken(
+        "      - run: echo checked\n",
+        "      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0\n      - run: echo checked\n",
+    ));
+    assert_refused(
+        &out,
+        "artifact-check uses PyO3/maturin-action, which pipes downloaded installers into sh in the build",
+    );
+}
+
+// The jobs that install Rust in the manylinux image (node-build-linux,
+// py-wheels-linux) check rustup-init against the same version and sums.
+#[test]
+fn every_rustup_init_install_names_the_same_version_and_sums() {
+    let workflow = std::fs::read_to_string(root().join(".github/workflows/release.yml")).unwrap();
+    let lines = |marker: &str| -> Vec<String> {
+        workflow
+            .lines()
+            .filter(|l| l.contains(marker))
+            .map(|l| l.trim().to_owned())
+            .collect()
+    };
+    for marker in [
+        "RUSTUP_VERSION:",
+        "x86_64-unknown-linux-gnu) sum=",
+        "aarch64-unknown-linux-gnu) sum=",
+    ] {
+        let found = lines(marker);
+        assert_eq!(found.len(), 2, "{marker}: {found:?}");
+        assert_eq!(found[0], found[1], "{marker}");
     }
 }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Usage: scripts/release/same-crates <manifest.json> <package-dir>
+// Usage: scripts/release/same-crates <manifest.json> <package-dir> [--expected release/expected.txt]
 //
 // Checks that the crates packaged again into <package-dir> (`cargo package
 // --locked --no-verify`, target/package) are the bytes artifact-check
@@ -7,24 +7,53 @@
 // sha256 the manifest records. publish-crates runs it before its auth step,
 // as `cargo publish` packages the crates again rather than uploading the
 // checked files; artifact-check runs it on another runner in every dry run.
-// Names each problem and exits 1 (also when the manifest lists no crate);
-// exit 0 when there is none, 2 on bad usage.
+// The manifest's crates must be expected.txt's for its version. Names each
+// problem and exits 1 (also when the manifest lists no crate, or isn't a
+// manifest); exit 0 when there is none, 2 on bad usage.
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { sha256 } from "./artifacts.ts";
+import { expectedEntries, ROOT, sha256 } from "./artifacts.ts";
 
 type Listed = { readonly registry: string; readonly file: string; readonly sha256: string };
+type Manifest = { readonly version: string; readonly artifacts: readonly Listed[] };
 
 const args = process.argv.slice(2);
-const [manifestPath, dir, ...rest] = args;
-if (!manifestPath || !dir || rest.length > 0) {
-  console.error("same-crates: usage: same-crates <manifest.json> <package-dir>");
+const flag = args.indexOf("--expected");
+const expected = flag === -1 ? join(ROOT, "release/expected.txt") : args[flag + 1];
+const [manifestPath, dir, ...rest] = flag === -1 ? args : args.filter((_, i) => i !== flag && i !== flag + 1);
+if (!manifestPath || !dir || !expected || rest.length > 0) {
+  console.error("same-crates: usage: same-crates <manifest.json> <package-dir> [--expected <file>]");
   process.exit(2);
 }
 
-const listed = (JSON.parse(readFileSync(manifestPath, "utf8")) as { artifacts: readonly Listed[] }).artifacts;
-const crates = listed.filter((a) => a.registry === "crates");
+const refuse = (problems: readonly string[]): never => {
+  for (const p of problems) console.error(`same-crates: ${p}`);
+  process.exit(1);
+};
+
+const parsed = ((): unknown => {
+  try {
+    return JSON.parse(readFileSync(manifestPath, "utf8"));
+  } catch (e) {
+    return refuse([`${manifestPath}: not JSON (${(e as Error).message})`]);
+  }
+})();
+const manifest = parsed as Partial<Manifest> | null;
+if (typeof manifest?.version !== "string" || !Array.isArray(manifest.artifacts)) {
+  refuse([`${manifestPath}: no version or artifacts`]);
+}
+const { version, artifacts } = manifest as Manifest;
+const crates = artifacts.filter((a) => a.registry === "crates");
+
+const entries = expectedEntries(readFileSync(expected, "utf8"), version);
+if (!entries.ok) refuse([entries.error]);
+const wanted = (entries.ok ? entries.value : []).filter((e) => e.registry === "crates").map((e) => e.file);
+const files = crates.map((c) => c.file);
+const setProblems = [
+  ...wanted.filter((f) => !files.includes(f)).map((f) => `expected.txt lists ${f}, which the manifest lacks`),
+  ...files.filter((f) => !wanted.includes(f)).map((f) => `the manifest lists ${f}, which expected.txt doesn't`),
+];
 
 const problem = (c: Listed): string | undefined => {
   const path = join(dir, c.file);
@@ -33,9 +62,9 @@ const problem = (c: Listed): string | undefined => {
   return got === c.sha256 ? undefined : `${c.file}: packaged with sha256 ${got}, not the checked ${c.sha256}`;
 };
 
-const problems = crates.length === 0 ? ["the manifest lists no crate"] : crates.flatMap((c) => problem(c) ?? []);
-if (problems.length > 0) {
-  for (const p of problems) console.error(`same-crates: ${p}`);
-  process.exit(1);
-}
+const problems = [
+  ...setProblems,
+  ...(crates.length === 0 ? ["the manifest lists no crate"] : crates.flatMap((c) => problem(c) ?? [])),
+];
+if (problems.length > 0) refuse(problems);
 console.log(`same-crates: ${crates.length} crates have the checked sha256`);

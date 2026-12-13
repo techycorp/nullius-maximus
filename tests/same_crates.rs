@@ -1,5 +1,6 @@
 //! `scripts/release/same-crates`: each crate the manifest lists, packaged
-//! again into a directory, has the sha256 artifact-check recorded for it.
+//! again into a directory, has the sha256 artifact-check recorded for it,
+//! and the manifest's crates are expected.txt's.
 
 mod common;
 
@@ -37,12 +38,22 @@ fn crates() -> Vec<serde_json::Value> {
     ]
 }
 
-/// A manifest of `artifacts` and a packaged directory holding `files`.
+/// expected.txt listing the two crates and the npm package `crates()` names.
+const EXPECTED: &str =
+    "crates nmax-core {version}\ncrates nullius-maximus {version}\nnpm @techycorp/nmax {version}\n";
+
+/// A manifest of `artifacts`, a packaged directory holding `files`, and
+/// `EXPECTED` as expected.txt.
 fn setup(artifacts: &[serde_json::Value], files: &[(&str, &str)]) -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
     let manifest =
         serde_json::json!({ "version": "0.6.0", "commit": COMMIT, "artifacts": artifacts });
-    std::fs::write(dir.path().join("manifest.json"), manifest.to_string()).unwrap();
+    setup_raw(&manifest.to_string(), EXPECTED, files)
+}
+
+fn setup_raw(manifest: &str, expected: &str, files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("manifest.json"), manifest).unwrap();
+    std::fs::write(dir.path().join("expected.txt"), expected).unwrap();
     std::fs::create_dir(dir.path().join("package")).unwrap();
     for (file, bytes) in files {
         std::fs::write(dir.path().join("package").join(file), bytes).unwrap();
@@ -54,7 +65,9 @@ fn same_crates(dir: &Path) -> Output {
     output_within(
         Command::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/release/same-crates"))
             .arg(dir.join("manifest.json"))
-            .arg(dir.join("package")),
+            .arg(dir.join("package"))
+            .arg("--expected")
+            .arg(dir.join("expected.txt")),
     )
 }
 
@@ -103,6 +116,51 @@ fn a_manifest_listing_no_crate_is_refused() {
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     assert!(
         text(&out).contains("the manifest lists no crate"),
+        "{}",
+        text(&out)
+    );
+}
+
+#[test]
+fn a_manifest_whose_crates_are_not_expected_txts_is_refused() {
+    let expected = format!("{EXPECTED}crates nmax-html {{version}}\n")
+        .replace("crates nullius-maximus {version}\n", "");
+    let manifest =
+        serde_json::json!({ "version": "0.6.0", "commit": COMMIT, "artifacts": crates() });
+    let dir = setup_raw(
+        &manifest.to_string(),
+        &expected,
+        &[(CORE, CORE_BYTES), (ROOT_CRATE, ROOT_BYTES)],
+    );
+    let out = same_crates(dir.path());
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    for line in [
+        "expected.txt lists nmax-html-0.6.0.crate, which the manifest lacks",
+        &format!("the manifest lists {ROOT_CRATE}, which expected.txt doesn't"),
+    ] {
+        assert!(text(&out).contains(line), "no {line:?} in {}", text(&out));
+    }
+}
+
+#[test]
+fn a_manifest_that_is_not_json_is_a_named_problem() {
+    let dir = setup_raw("{", EXPECTED, &[(CORE, CORE_BYTES)]);
+    let out = same_crates(dir.path());
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(
+        text(&out).contains("manifest.json: not JSON"),
+        "{}",
+        text(&out)
+    );
+}
+
+#[test]
+fn a_manifest_without_version_or_artifacts_is_a_named_problem() {
+    let dir = setup_raw("{\"version\": \"0.6.0\"}", EXPECTED, &[(CORE, CORE_BYTES)]);
+    let out = same_crates(dir.path());
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(
+        text(&out).contains("manifest.json: no version or artifacts"),
         "{}",
         text(&out)
     );

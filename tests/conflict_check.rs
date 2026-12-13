@@ -42,10 +42,7 @@ fn check(dir: &Path) -> Output {
 
 #[test]
 fn a_tracked_file_without_markers_passes() {
-    let dir = repo(&[(
-        "notes.md",
-        "a\n================\n<<<< not seven\n==== x\n",
-    )]);
+    let dir = repo(&[("notes.md", "a\n================\n<<<< not seven\n==== x\n")]);
     let out = check(dir.path());
     assert!(out.status.success(), "{}", text(&out));
 }

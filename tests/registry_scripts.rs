@@ -1290,7 +1290,9 @@ fn pre_state_asks_each_wheel_by_its_file_name() {
         if target == "/pypi/nmax/0.6.0/json" {
             (
                 200,
-                format!(r#"{{"urls":[{{"filename":"{listed}","url":"x","digests":{{"sha256":"w"}}}}]}}"#),
+                format!(
+                    r#"{{"urls":[{{"filename":"{listed}","url":"x","digests":{{"sha256":"w"}}}}]}}"#
+                ),
             )
         } else {
             (404, "{}".to_owned())

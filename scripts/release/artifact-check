@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Usage: scripts/release/artifact-check <dir> <version> <commit>
-//          --gem-glibc-floor <x.y> --manifest <out.json>
-//          [--node-glibc-floor 2.17] [--wheel-glibc-floor 2.28] [--macos-minos 11.0]
+//          --node-glibc-floor <x.y> --gem-glibc-floor <x.y> --manifest <out.json>
+//          [--wheel-glibc-floor 2.28] [--macos-minos 11.0]
 //          [--expected release/expected.txt] [--build-root <dir>]... [--sysroot <dir>]
 //
 // Checks the release's built artifacts before anything is published (P2's
@@ -57,8 +57,8 @@ import {
 } from "./artifacts.ts";
 
 const USAGE =
-  "artifact-check: usage: artifact-check <dir> <version> <commit> --gem-glibc-floor <x.y> --manifest <out.json> " +
-  "[--node-glibc-floor <x.y>] [--wheel-glibc-floor <x.y>] [--macos-minos <x.y>] [--expected <file>] [--build-root <dir>]... [--sysroot <dir>]";
+  "artifact-check: usage: artifact-check <dir> <version> <commit> --node-glibc-floor <x.y> --gem-glibc-floor <x.y> " +
+  "--manifest <out.json> [--wheel-glibc-floor <x.y>] [--macos-minos <x.y>] [--expected <file>] [--build-root <dir>]... [--sysroot <dir>]";
 
 type Options = {
   readonly dir: string;
@@ -104,7 +104,7 @@ const parse = (args: readonly string[]): Options => {
   if (!/^[0-9a-f]{40}$/.test(commit as string)) usage(`${commit} is not a full commit hash`);
   const floors: Floors = {
     gem: flag("--gem-glibc-floor") ?? usage("--gem-glibc-floor is required"),
-    node: flag("--node-glibc-floor") ?? "2.17",
+    node: flag("--node-glibc-floor") ?? usage("--node-glibc-floor is required"),
     wheel: flag("--wheel-glibc-floor") ?? "2.28",
     minos: flag("--macos-minos") ?? "11.0",
   };

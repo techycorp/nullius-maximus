@@ -574,11 +574,33 @@ fn check_with(dir: &Path, extra: &[&str]) -> Output {
         .arg(dir)
         .arg(VERSION)
         .arg(COMMIT)
+        .args(["--node-glibc-floor", "2.17"])
         .args(["--gem-glibc-floor", "2.17", "--manifest"])
         .arg(manifest_path(dir))
         .args(extra)
         .output()
         .unwrap()
+}
+
+// No floor is assumed for the npm addons: the release names its own.
+#[test]
+fn artifact_check_requires_the_node_glibc_floor() {
+    let dir = artifacts("node-floor-required");
+    let out = Command::new(root().join("scripts/release/artifact-check"))
+        .arg(&dir)
+        .arg(VERSION)
+        .arg(COMMIT)
+        .args(["--gem-glibc-floor", "2.17", "--manifest"])
+        .arg(manifest_path(&dir))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("--node-glibc-floor is required"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(!manifest_path(&dir).exists());
 }
 
 /// Asserts the check refused with a line holding every one of `parts`, and
@@ -2394,6 +2416,7 @@ fn artifact_check_must_name_a_tool_refusing_without_a_message() {
         .arg(&dir)
         .arg(VERSION)
         .arg(COMMIT)
+        .args(["--node-glibc-floor", "2.17"])
         .args(["--gem-glibc-floor", "2.17", "--manifest"])
         .arg(manifest_path(&dir))
         .env("PATH", path)

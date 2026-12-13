@@ -79,7 +79,11 @@ fn its_version_and_sums_are_the_workflows() {
     // release.yml: the workflow env values every mise-action reads.
     let release = workflow::read("release.yml");
     assert_eq!(env_value(&release, "MISE_VERSION"), version);
-    for name in ["SHA256_LINUX_X64", "SHA256_LINUX_ARM64", "SHA256_MACOS_ARM64"] {
+    for name in [
+        "SHA256_LINUX_X64",
+        "SHA256_LINUX_ARM64",
+        "SHA256_MACOS_ARM64",
+    ] {
         assert_eq!(
             env_value(&release, &format!("MISE_{name}")),
             assignment(&own, name),
@@ -256,7 +260,10 @@ fn a_pinned_download_is_installed_run_and_replaces_older_versions() {
     fake_curl(&s, &body);
     let out = s.run(&["--version"]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
-    assert_eq!(std::fs::read_to_string(probe.mark()).unwrap(), "--version\n");
+    assert_eq!(
+        std::fs::read_to_string(probe.mark()).unwrap(),
+        "--version\n"
+    );
     assert!(s.version_dir().join("mise").is_file());
     assert!(!old.exists(), "the older version is still cached");
     let log = std::fs::read_to_string(s.path().join("curl.log")).unwrap();

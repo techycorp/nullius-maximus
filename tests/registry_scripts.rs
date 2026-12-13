@@ -1194,11 +1194,22 @@ fn pre_state_asks_each_wheel_and_gem_by_its_key() {
     );
 }
 
+// The 500 comes last, after three answers pre-state could print, so a
+// pre-state that printed line by line would leave them on stdout.
 #[test]
 fn pre_state_fails_on_an_answer_that_is_neither_published_nor_missing() {
-    let stub = answer_all(500);
+    let stub = Stub::new(|target, _| {
+        if target == "/@techycorp%2fnmax/0.6.0" {
+            (500, "{}".to_owned())
+        } else {
+            (404, "{}".to_owned())
+        }
+    });
     let o = against(&stub, "pre-state", &["npm", "0.6.0"]);
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
     assert!(text(&o).contains("answered 500"), "{}", text(&o));
+    let targets = stub.targets();
+    assert_eq!(targets.len(), 4, "{targets:?}");
+    assert_eq!(targets[3], "/@techycorp%2fnmax/0.6.0", "{targets:?}");
     assert_eq!(stdout(&o), "", "no partial pre-state");
 }

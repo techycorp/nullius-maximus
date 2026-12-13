@@ -145,8 +145,9 @@ nmax::assumption!(
 );
 
 // The digest fields scripts/release/verify-served compares with the built
-// artifacts' (P2's plan, 2.8). None is tested yet: verify-published, which
-// fetches the registries' documents, comes in part 7c.
+// artifacts' (P2's plan, 2.8). None is tested yet: release.yml's
+// verify-published fetches the registries' documents, and runs only after a
+// real tag's publish jobs.
 
 nmax::assumption!(
     rubygems_version_sha_is_the_gems_sha256,

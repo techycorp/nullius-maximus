@@ -46,6 +46,10 @@ first publish.
 | crates.io | `nmax-core`, `nmax-html`, `nmax-fetch`, `nmax-source`, `nmax-macros`, `nmax`, `nullius-maximus` | `Cargo.toml` (version 0.0.0, MIT, the repository), `README.md` (the name is reserved; releases come from CI), `LICENSE`, `src/lib.rs` (a doc comment only) |
 | npm | `@techycorp/nmax-darwin-arm64`, `@techycorp/nmax-linux-arm64-gnu`, `@techycorp/nmax-linux-x64-gnu`, `@techycorp/nmax` | `package.json` (version 0.0.0, MIT, the repository), `README.md`, `LICENSE` |
 
+**Account.** The crates.io account must have a verified email address
+(<https://crates.io/settings/profile>): crates.io refuses a publish made as a user without one ([Sources](#sources),
+crates.io). CI's trusted publishing publishes as no user, so this binds only these placeholders.
+
 **Token.** Create one at <https://crates.io/settings/tokens>:
 - scope `publish-new`, crates limited to the seven names;
 - an expiry that outlasts the session below, which takes at least 20 minutes (tomorrow's date will do).
@@ -113,7 +117,13 @@ Do these first: the steps after them start clocks (npm's 2 days, RubyGems' 12 ho
    gh api repos/techycorp/nullius-maximus/environments/release/deployment-branch-policies \
      --jq '[.branch_policies[] | "\(.type) \(.name)"]'
    # ["tag v*"]
+   gh api repos/techycorp/nullius-maximus/environments/release --jq .can_admins_bypass
+   # true (2026-12-12)
    ```
+
+   With `can_admins_bypass` true ("Allow administrators to bypass configured protection rules"), a repository admin
+   can run the publish jobs without the review. To make the review bind admins too, untick it on the same page; the
+   check above then prints `false`. Left on, the review is a check the tag's pusher may skip.
 
 3. **PyPI's pending publisher** (registered 2026-12-11): <https://pypi.org/manage/account/publishing/> lists one for
    PyPI project `nmax` with the four values. If it's gone, add it again. A pending publisher doesn't reserve the name
@@ -156,24 +166,32 @@ A pending publisher expires 12 hours after it's created. Tag within that window,
 
 ## 5. Tag
 
-1. Confirm `master`'s head is the commit whose dry run went green (step 2.1):
+1. **The changelog is dated,** before step 2.1, so the dry run's commit holds it: `CHANGELOG.md`'s `## [0.6.0]`
+   heading reads `## [0.6.0] - <the release date>`, landed on `master` through a pull request
+   (`scripts/version-check` accepts the dated heading).
+
+   ```sh
+   grep -n '^## \[0.6.0\] - ' CHANGELOG.md    # one line, with the date
+   ```
+
+2. Confirm `master`'s head is the commit whose dry run went green (step 2.1):
 
    ```sh
    git switch master && git pull --ff-only
    git rev-parse HEAD    # must equal the headSha from step 2.1
    ```
 
-2. Tag it and push the tag:
+3. Tag it and push the tag:
 
    ```sh
    git tag -a v0.6.0 -m "nmax 0.6.0"
    git push origin v0.6.0
    ```
 
-3. **Approve:** GitHub → Actions → the `Release` run for `v0.6.0` → **Review deployments** → tick `release` →
+4. **Approve:** GitHub → Actions → the `Release` run for `v0.6.0` → **Review deployments** → tick `release` →
    **Approve and deploy**. The publish jobs wait for it. If they reach it at different times, GitHub asks again:
    approve each.
-4. **Watch** the four publish jobs, then `verify-published` (it waits until every artifact in `release/expected.txt`
+5. **Watch** the four publish jobs, then `verify-published` (it waits until every artifact in `release/expected.txt`
    is served), then `github-release`.
 
 ## 6. After the run
@@ -209,6 +227,12 @@ A pending publisher expires 12 hours after it's created. Tag within that window,
   - Artifacts already published are skipped.
 - **`publish-rubygems` fails at its credential step:** the pending publisher has likely expired or was made under the
   wrong account. Create it again (step 4), then re-run the job.
+- **A crates-only partial release:** crates.io never takes a version twice, so crates already published stay.
+  - If `publish-crates` stopped partway on a passing error (a timeout, the rate limit), re-run it: published crates
+    are skipped.
+  - If `verify-published` names a crate whose served bytes differ from the checked ones (A16), 0.6.0 can't be
+    completed on crates.io. Yank its crates (`cargo yank --version 0.6.0 <crate>`, each of the seven), fix the
+    cause, and release the next patch version; npm, PyPI and RubyGems keep what they published.
 - **`publish-npm`'s Publish step fails to authenticate** (npm exchanges the OIDC token inside `npm publish`; there is
   no separate credential step): check whether the package's trusted publisher has expired (step 3).
   If it has, delete it, create it again, then re-run the job.
@@ -222,6 +246,9 @@ Each quote is from the subject's own docs or code, at a pinned commit and line:
     (`release.yml`'s [Q9]): "The client will poll waiting for the package to appear in the index, and may timeout. In
     that case, you will need to check for completion manually. This timeout does not affect the upload."
 - crates.io
+  - [`src/controllers/krate/publish.rs` L255-L258, L915](https://github.com/rust-lang/crates.io/blob/bc85daf65b52117f70b289f191c8585879f0f420/src/controllers/krate/publish.rs#L255-L258): a publish authenticated as
+    a user needs `Email::verified_for_user`, else "A verified email address is required to publish crates to
+    crates.io."
   - [trusted-publishing page L74](https://github.com/rust-lang/crates.io/blob/bc85daf65b52117f70b289f191c8585879f0f420/svelte/src/routes/docs/trusted-publishing/+page.svelte#L74):
     "Your crate must already be published to crates.io (initial publish requires an API token)".
   - [the same page, L90-L96](https://github.com/rust-lang/crates.io/blob/bc85daf65b52117f70b289f191c8585879f0f420/svelte/src/routes/docs/trusted-publishing/+page.svelte#L90-L96):
@@ -307,6 +334,10 @@ Not checked against the registries' docs:
   - the "Trusted publisher type" label is Rails' default for its field;
   - the gem page's sidebar shows "Trusted publishers" (guide L32, for gem owners);
   - the account menu shows the logged-in handle.
+- **npm provenance:** npm's trusted publishers page ([L266 and L276-L284](https://github.com/npm/documentation/blob/98bb17872b276e8bbae8637c62cdcf65e8f63b3b/content/packages-and-modules/securing-your-code/trusted-publishers.mdx#L264-L284), the
+  section appears twice in the file, so it isn't quoted as a source) says a trusted publish from GitHub Actions
+  generates provenance when the repository and the package are public; `techycorp/nullius-maximus` is public
+  (2026-12-12). Nothing checks the attestation after a publish.
 - **Download URLs:** `scripts/release/fetch-served` downloads crates from `/api/v1/crates/<name>/<version>/download`,
   npm tarballs from `/<name>/-/<base>-<version>.tgz`, wheels from the `urls[]` of PyPI's
   `/pypi/<name>/<version>/json`, and gems from `/downloads/<file>`. Untested until a real tag: a dry run never
@@ -315,8 +346,8 @@ Not checked against the registries' docs:
 
 ### Release pipeline
 
-Observed in the release dry runs on 2026-12-12: run 49042023826 (dry run 1), 49042894745 (dry run 2) and
-49044963170 (dry run 3).
+Observed in the release dry runs on 2026-12-12: run 49042023826 (dry run 1), 49042894745 (dry run 2),
+49044963170 (dry run 3) and 49049796676 (dry run 4).
 - **A7, the setup's exports reach the gem build:** rb-sys-dock runs `<setup> && bundle exec rake native:<platform> gem`
   in one shell (rb_sys 0.9.126, `exe/rb-sys-dock`, read, not quoted). Dry runs 2 and 3 built the three Linux gems
   and all 16 gem smokes passed.
@@ -325,10 +356,18 @@ Observed in the release dry runs on 2026-12-12: run 49042023826 (dry run 1), 490
   "# The image's gcc 9.4 miscompiles memcmp at -O2 (GCC bug 95189), which the TLS crypto library refuses."), and
   `gcc-10-aarch64-linux-gnu` fixes it. Not checked that the bug exists there; with the fix, dry runs 2 and 3 built the
   aarch64-linux gem and its smokes passed.
-- **A14, the gem glibc floor 2.31:** the rb-sys-dock images' glibc. Dry run 3's artifact-check ran its gem checks
-  with `GEM_GLIBC_FLOOR` 2.31 and named no gem problem (it failed on the wheels). A passing artifact-check settles it.
-- **A15, `cargo package --workspace`:** packages and verifies the seven crates against their unpublished siblings on
-  the pinned toolchain. crates-package passed in dry runs 2 and 3.
+- **A14, the gem glibc floor 2.31:** the rb-sys-dock images' glibc. Settled: dry run 4's artifact-check passed with
+  `GEM_GLIBC_FLOOR` 2.31 over the two Linux gems. That the gems need no less than 2.31 is not known.
+- **A15, `cargo package --locked -p` the seven crates:** packages and verifies them against their unpublished siblings
+  on the pinned toolchain. crates-package passed in dry runs 2 to 4.
+- **A16, `cargo publish` uploads the checked bytes:** `cargo publish` packages each crate again rather than uploading
+  the file artifact-check checked. publish-crates' Same crates step repackages the seven
+  (`cargo package --locked --no-verify`) and refuses before its auth step unless each has the manifest's sha256;
+  artifact-check does the same on macOS in every dry run. Still assumed: that `cargo publish -p <crate> --locked
+  --no-verify` uploads the bytes `cargo package` wrote just before, and that `nullius-maximus`'s packaged
+  `Cargo.lock` keeps the same checksums once its siblings come from the real index instead of the unpublished ones
+  (each is a sibling's `.crate` sha256, so it holds while their bytes do). If it fails, `verify-published` refuses
+  after the crates are live: [Recovery](#recovery).
 - **rb-sys-dock's rustup:** in its container rustup follows the repo's `rust-toolchain.toml`. Dry run 1's aarch64
   gem failed with "can't find crate for `core`" until the setup added the target; in dry runs 2 and 3 `rustup target
   add` installed the pinned toolchain first. The container's rustup version is the image's, not recorded.
@@ -352,5 +391,5 @@ Observed in the release dry runs on 2026-12-12: run 49042023826 (dry run 1), 490
   another literal; the Linux wheels' and gem bundles' layouts are not checked. artifact-check and repack-gem refuse
   only a commit followed by `-dirty`.
 - **No SBOM in the wheels:** maturin 1.16.0's Rust SBOM named every workspace crate by its build-machine path, so it
-  is off (`[tool.maturin.sbom] rust = false`); seen to work on a darwin build, untested in the Linux container until a
-  dry run. A clean SBOM is a follow-up.
+  is off (`[tool.maturin.sbom] rust = false`). Dry run 4's wheels, darwin and both Linux containers, passed
+  artifact-check's file list, which names no SBOM. A clean SBOM is a follow-up.

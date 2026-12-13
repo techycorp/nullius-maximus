@@ -616,6 +616,62 @@ fn every_rustup_init_install_names_the_same_version_and_sums() {
     }
 }
 
+// 15. Every container and service image is pinned by digest.
+
+const ARTIFACT_CHECK_JOB: &str = "    runs-on: macos-latest\n    steps:\n      - run: echo checked";
+const DIGEST: &str = "sha256:138aa47510791068def4919c447e639cbcf5b40ccd70950015782bfda3f0503f";
+
+#[test]
+fn a_container_image_pinned_by_tag_is_refused() {
+    let out = check(&broken(
+        ARTIFACT_CHECK_JOB,
+        "    runs-on: macos-latest\n    container: quay.io/pypa/manylinux_2_28_x86_64:2026.11.27-1\n    steps:\n      - run: echo checked",
+    ));
+    assert_refused(
+        &out,
+        "artifact-check's image quay.io/pypa/manylinux_2_28_x86_64:2026.11.27-1 isn't pinned by @sha256: digest",
+    );
+}
+
+#[test]
+fn a_matrix_container_image_pinned_by_tag_is_refused() {
+    let out = check(&broken(
+        "        include:\n          - os: macos-latest\n    runs-on: ${{ matrix.os }}\n",
+        &format!(
+            "        include:\n          - os: macos-latest\n        image: [\"q.io/a@{DIGEST}\", \"q.io/b:latest\"]\n    runs-on: ${{{{ matrix.os }}}}\n    container: ${{{{ matrix.image }}}}\n"
+        ),
+    ));
+    assert_refused(
+        &out,
+        "build's image q.io/b:latest isn't pinned by @sha256: digest",
+    );
+}
+
+#[test]
+fn a_service_image_pinned_by_tag_is_refused() {
+    let out = check(&broken(
+        ARTIFACT_CHECK_JOB,
+        &format!(
+            "    runs-on: macos-latest\n    container:\n      image: q.io/a@{DIGEST}\n    services:\n      db:\n        image: postgres:16\n    steps:\n      - run: echo checked"
+        ),
+    ));
+    assert_refused(
+        &out,
+        "artifact-check's image postgres:16 isn't pinned by @sha256: digest",
+    );
+}
+
+#[test]
+fn images_pinned_by_digest_pass() {
+    let out = check(&broken(
+        ARTIFACT_CHECK_JOB,
+        &format!(
+            "    runs-on: macos-latest\n    container: q.io/a:1@{DIGEST}\n    services:\n      db:\n        image: q.io/b@{DIGEST}\n    steps:\n      - run: echo checked"
+        ),
+    ));
+    assert_passes(&out, 6);
+}
+
 // 13. Every run step's shell is bash -eo pipefail (GitHub's `shell: bash`);
 // the default, bash -e, lets a failing command before a pipe pass.
 

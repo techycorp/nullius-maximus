@@ -49,6 +49,8 @@
 //     its default, bash -e, lets a failing command before a pipe pass.
 // 14. no step uses an action that installs unchecked downloads inside the
 //     build (REFUSED_ACTIONS: PyO3/maturin-action).
+// 15. every container and service image, a matrix value included, is pinned
+//     by @sha256: digest.
 // Names every problem on stderr and exits 1; prints `<file>: N jobs, every
 // rule holds` and exits 0 when there is none; exits 2 on bad usage or a file
 // that isn't a workflow.
@@ -224,6 +226,26 @@ const matrixValues = (matrix: Map | undefined, path: string[]): unknown[] => {
   return [...listed, ...included].filter((v) => v !== undefined);
 };
 
+/** Every value a job key can take: a literal, or the matrix values a
+ * `${{ matrix.<path> }}` refers to. */
+const resolved = (job: Job, value: unknown): unknown[] => {
+  const ref = typeof value === "string" ? value.match(/^\$\{\{\s*matrix\.([A-Za-z0-9_.-]+)\s*\}\}$/) : null;
+  if (!ref) return [value];
+  const values = matrixValues(job.strategy?.matrix, ref[1].split("."));
+  return values.length === 0 ? [value] : values;
+};
+
+/** Every image a job runs: its container's and its services'. */
+const imagesOf = (job: Job): unknown[] => {
+  const raw = job as Map;
+  const named = (v: unknown): unknown => (isMap(v) ? v.image : v);
+  const services = isMap(raw.services) ? Object.values(raw.services) : [];
+  return [...(raw.container === undefined ? [] : [raw.container]), ...services].flatMap((v) =>
+    resolved(job, named(v)).flatMap((r) => resolved(job, named(r))),
+  );
+};
+const PINNED_IMAGE = /@sha256:[0-9a-f]{64}$/;
+
 /** The labels a runs-on can name: literals, or the matrix values it refers to. */
 const runnerLabels = (job: Job): string[] => {
   const runsOn = job["runs-on"];
@@ -396,6 +418,15 @@ for (const name of names) {
 }
 if (npmPublishes === 0) say("no npm publish: the workflow publishes no npm package");
 if (gemPushes === 0) say("no gem push: the workflow publishes no gem");
+
+// 15: every container and service image is pinned by digest.
+for (const name of names) {
+  for (const image of imagesOf(jobs[name])) {
+    if (typeof image !== "string" || !PINNED_IMAGE.test(image)) {
+      say(`${name}'s image ${typeof image === "string" ? image : JSON.stringify(image ?? null)} isn't pinned by @sha256: digest`);
+    }
+  }
+}
 
 // 13: every run step's shell is bash, which GitHub runs as bash -eo pipefail.
 const shellOf = (defaults: unknown): string | undefined =>

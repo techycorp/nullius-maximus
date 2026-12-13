@@ -14,10 +14,15 @@ fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-const GATES: [&str; 7] = [
+const GATES: [&str; 12] = [
     "check",
-    "py-gate",
-    "rb-gate",
+    "check-all",
+    "gate",
+    "gate-always",
+    "gate-repo-tests",
+    "gate-node-rust",
+    "gate-python-rust",
+    "gate-rust",
     "ts-check",
     "py-check",
     "py-integration",
@@ -216,7 +221,7 @@ fn preamble(recipe: &str, dir: &Path) -> String {
 #[test]
 fn two_worktrees_get_no_shared_target_dir() {
     let (a, b) = worktrees();
-    for recipe in ["check", "py-gate", "rb-gate"] {
+    for recipe in ["gate"] {
         for dir in [&a, &b] {
             assert_eq!(
                 preamble(recipe, dir),

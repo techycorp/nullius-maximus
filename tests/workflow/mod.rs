@@ -1,0 +1,94 @@
+//! Shared by the workflow shape tests: a workflow read as text, line by
+//! line, and its blocks, jobs' steps and fields.
+
+#![allow(dead_code)]
+
+use std::path::Path;
+
+/// `.github/workflows/<name>`'s text.
+pub fn read(name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(".github/workflows")
+        .join(name);
+    assert!(path.is_file(), "no {}", path.display());
+    std::fs::read_to_string(path).unwrap()
+}
+
+/// The workflow's lines without comments or blank lines.
+pub fn lines(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter(|l| !l.trim_start().starts_with('#') && !l.trim().is_empty())
+        .collect()
+}
+
+pub fn indent(l: &str) -> usize {
+    l.len() - l.trim_start().len()
+}
+
+/// The lines below the key `key:` at `depth` spaces, up to the next key at
+/// that depth or less; the key must be there once.
+pub fn block<'a>(ls: &[&'a str], key: &str, depth: usize) -> Vec<&'a str> {
+    let head = format!("{}{key}:", " ".repeat(depth));
+    let starts: Vec<usize> = ls
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.trim_end() == head || l.starts_with(&format!("{head} ")))
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(starts.len(), 1, "{key:?} at depth {depth}: {starts:?}");
+    let mut out = vec![ls[starts[0]]];
+    out.extend(ls[starts[0] + 1..].iter().take_while(|l| indent(l) > depth));
+    out
+}
+
+/// The keys one level below `key:` (at depth `depth`).
+pub fn children(ls: &[&str], key: &str, depth: usize) -> Vec<String> {
+    block(ls, key, depth)[1..]
+        .iter()
+        .filter(|l| indent(l) == depth + 2 && !l.trim_start().starts_with('-'))
+        .map(|l| l.trim().split(':').next().unwrap().to_owned())
+        .collect()
+}
+
+/// A job's steps, each as its lines.
+pub fn steps<'a>(job: &[&'a str]) -> Vec<Vec<&'a str>> {
+    let ls = block(job, "steps", 4);
+    let mut out: Vec<Vec<&str>> = Vec::new();
+    for l in &ls[1..] {
+        if l.starts_with("      - ") {
+            out.push(vec![l]);
+        } else {
+            out.last_mut().expect("a step").push(l);
+        }
+    }
+    assert!(!out.is_empty(), "no steps");
+    out
+}
+
+/// The value of `key:` on the step's own level.
+pub fn field<'a>(step: &[&'a str], key: &str) -> Option<&'a str> {
+    step.iter().find_map(|l| {
+        let t = l.trim_start().trim_start_matches("- ");
+        t.strip_prefix(&format!("{key}:")).map(str::trim)
+    })
+}
+
+/// Each `uses:` value is pinned by a full commit SHA.
+pub fn assert_pinned(text: &str) {
+    let uses: Vec<&str> = lines(text)
+        .into_iter()
+        .filter_map(|l| {
+            l.trim_start()
+                .trim_start_matches("- ")
+                .strip_prefix("uses: ")
+        })
+        .collect();
+    assert!(!uses.is_empty(), "no uses");
+    for u in uses {
+        let sha = u.split('@').nth(1).unwrap_or("").split(' ').next().unwrap();
+        assert!(
+            sha.len() == 40 && sha.chars().all(|c| c.is_ascii_hexdigit()),
+            "{u}"
+        );
+    }
+}

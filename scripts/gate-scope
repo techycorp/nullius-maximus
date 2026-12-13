@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Usage: scripts/gate-scope [--base <rev>] | --paths [<path>...]
+#
+# The gate's suites a change needs: `rust`, `node`, `python`, `ruby`, in that
+# order, space-separated on one line; `always` when no suite is needed but
+# the always-run checks are (they run with every suite anyway); an empty
+# line for nothing at all. `just check` and CI's scope job run it; `just
+# gate` runs the suites (AGENTS.md, "CI and the gate's suites"). Tested by
+# tests/gate_scope.rs.
+#
+# --base <rev>: every path that differs between the merge base of <rev> and
+# HEAD and the working tree (committed, staged and unstaged), untracked
+# files, and both sides of a rename; no merge base fails (CI).
+# No option: the same against refs/remotes/origin/master (local `just
+# check`; a local branch named origin/master can't stand in), except that
+# a missing refs/remotes/origin/master, or no merge base with it, gives
+# every suite, with a warning.
+# Paths are the repo root's, wherever it runs from.
+# --paths: the paths given.
+#
+# Per path, first match wins:
+#   README.md: all (the README example tests and the root crate's package)
+#   CHANGELOG.md: always (scripts/version-check reads it)
+#   docs/python.md: python, whose example tests read it
+#   docs/product.md: python reads it; node and ruby, whose product examples
+#   name it, are included to be safe (tests/gate_scope.rs finds each doc a
+#   tracked file names by its literal file name)
+#   other docs/**, and other *.md at the root: nothing
+#   Cargo.toml, Cargo.lock or THIRD-PARTY-NOTICES anywhere: all
+#   bindings/node/**: node; bindings/python/**: python; bindings/ruby/**: ruby
+#   src/**, tests/**, nmax-assumptions, package-files.txt: rust
+#   anything else (crates/, justfile, scripts/, .github/, mise.toml,
+#   release/, any unknown path): all
+# A *.md inside a code dir is that dir's code.
+# Bash 3.2 (macOS's /bin/bash) runs it too: no mapfile, no associative arrays.
+set -euo pipefail
+
+usage() {
+    echo "usage: scripts/gate-scope [--base <rev>] | --paths [<path>...]" >&2
+    exit 2
+}
+
+# The suites one path needs: rust, node, python, ruby, all, always, or nothing.
+suite_of() {
+    case $1 in
+    README.md) echo all ;;
+    CHANGELOG.md) echo always ;;
+    docs/python.md) echo python ;;
+    docs/product.md) echo node python ruby ;;
+    docs/*) ;;
+    */*.md) suite_of_code "$1" ;;
+    *.md) ;;
+    *) suite_of_code "$1" ;;
+    esac
+}
+
+suite_of_code() {
+    case $1 in
+    Cargo.toml | */Cargo.toml | Cargo.lock | */Cargo.lock | THIRD-PARTY-NOTICES | */THIRD-PARTY-NOTICES) echo all ;;
+    bindings/node/*) echo node ;;
+    bindings/python/*) echo python ;;
+    bindings/ruby/*) echo ruby ;;
+    src/* | tests/* | nmax-assumptions | package-files.txt) echo rust ;;
+    *) echo all ;;
+    esac
+}
+
+# NUL-separated changed paths from the merge base of $1 and HEAD.
+changed_paths() {
+    git diff -z --name-only --no-renames "$1" --
+    git ls-files -z --others --exclude-standard
+}
+
+base= local=
+case ${1:-} in
+--paths) shift ;;
+--base)
+    [[ $# -eq 2 ]] || usage
+    base=$2
+    ;;
+"") base=refs/remotes/origin/master local=1 ;;
+*) usage ;;
+esac
+
+if [[ -n $base ]]; then
+    # git's own error, if any, reaches stderr; the merge base then fails too.
+    if top=$(git rev-parse --show-toplevel); then
+        cd "$top"
+    fi
+    # Without the ref itself, git would take a branch, tag or refs/refs/...
+    # whose name spells it out.
+    if [[ -n $local ]] && ! git show-ref --verify --quiet "$base"; then
+        echo "gate-scope: no $base (is origin fetched?); every suite runs" >&2
+        echo "rust node python ruby"
+        exit 0
+    fi
+    if ! mb=$(git merge-base "$base" HEAD); then
+        if [[ -n $local ]]; then
+            echo "gate-scope: no merge base of $base and HEAD (is $base fetched?); every suite runs" >&2
+            echo "rust node python ruby"
+            exit 0
+        fi
+        echo "gate-scope: no merge base of $base and HEAD (is $base fetched?)" >&2
+        exit 1
+    fi
+    list=$(mktemp)
+    trap 'rm -f "$list"' EXIT
+    changed_paths "$mb" >"$list"
+    set --
+    while IFS= read -r -d '' p; do
+        set -- "$@" "$p"
+    done <"$list"
+fi
+
+rust= node= python= ruby= always=
+for p in "$@"; do
+    for s in $(suite_of "$p"); do
+        case $s in
+        all) rust=1 node=1 python=1 ruby=1 ;;
+        always) always=1 ;;
+        rust) rust=1 ;;
+        node) node=1 ;;
+        python) python=1 ;;
+        ruby) ruby=1 ;;
+        esac
+    done
+done
+
+out=
+[[ -z $rust ]] || out="$out rust"
+[[ -z $node ]] || out="$out node"
+[[ -z $python ]] || out="$out python"
+[[ -z $ruby ]] || out="$out ruby"
+[[ -n $out || -z $always ]] || out=" always"
+echo "${out# }"

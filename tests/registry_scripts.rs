@@ -1151,6 +1151,54 @@ fn fetch_served_fails_on_a_wheel_pypi_doesnt_list() {
     );
 }
 
+fn fetch(stub: &Stub, edit: impl Fn(String) -> String) -> (Output, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = served_manifest(dir.path());
+    let edited = edit(std::fs::read_to_string(&manifest).unwrap());
+    std::fs::write(&manifest, edited).unwrap();
+    let served = dir.path().join("served");
+    let o = against(
+        stub,
+        "fetch-served",
+        &[manifest.to_str().unwrap(), served.to_str().unwrap()],
+    );
+    (o, dir)
+}
+
+#[test]
+fn fetch_served_refuses_a_file_name_that_leaves_the_served_dir() {
+    let stub = serving("");
+    let (o, dir) = fetch(&stub, |m| {
+        m.replace(
+            r#""file":"techycorp-nmax-0.6.0.gem""#,
+            r#""file":"../../escaped.gem""#,
+        )
+    });
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(
+        text(&o).contains("the platform or file ../../escaped.gem is refused"),
+        "{}",
+        text(&o)
+    );
+    assert!(!dir.path().join("escaped.gem").exists());
+    assert!(stub.targets().is_empty(), "{:?}", stub.targets());
+}
+
+#[test]
+fn fetch_served_refuses_a_name_that_leaves_the_served_dir() {
+    let stub = serving("");
+    let (o, _dir) = fetch(&stub, |m| {
+        m.replace(r#""name":"nmax-core""#, r#""name":"../nmax-core""#)
+    });
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(
+        text(&o).contains("the name ../nmax-core is refused"),
+        "{}",
+        text(&o)
+    );
+    assert!(stub.targets().is_empty(), "{:?}", stub.targets());
+}
+
 // pre-state: each artifact's state before a publish job's first push.
 
 #[test]

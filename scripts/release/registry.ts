@@ -70,6 +70,9 @@ const checked = (what: keyof typeof ALLOWED, value: string): Outcome<string> => 
     : fail(`the ${what} ${value} is refused: only ${allowed.says}, no .., and not dots only`);
 };
 
+/** `value` if it is a plain file name: no directory, no `..`. */
+export const checkedFile = (value: string): Outcome<string> => checked("platform or file", value);
+
 /** `args` (registry, name, version, then the platform or file where the
  * registry needs one) as an artifact. */
 export const artifact = (args: readonly string[]): Outcome<Artifact> => {

@@ -216,10 +216,11 @@ fn mise_is_pinned_and_checked_on_every_runner() {
         "{mise:?}"
     );
     let strategy = block(&job, "strategy", 4);
-    // The runners, from the matrix's own os list.
+    assert_eq!(children(&strategy, "matrix", 6), ["os", "include"]);
+    // The runners, from the matrix's own os list, none empty.
     let os_line = strategy
         .iter()
-        .find_map(|l| l.trim().strip_prefix("os: "))
+        .find_map(|l| l.strip_prefix("        os: "))
         .expect("an os list");
     let runners: Vec<&str> = os_line
         .trim_start_matches('[')
@@ -227,33 +228,21 @@ fn mise_is_pinned_and_checked_on_every_runner() {
         .split(',')
         .map(str::trim)
         .collect();
-    assert!(!runners.is_empty(), "{os_line}");
-    // Each include entry: its os and the line after it.
-    let entries: Vec<(&str, &str)> = strategy
-        .iter()
-        .enumerate()
-        .filter_map(|(i, l)| {
-            let os = l.trim().strip_prefix("- os: ")?;
-            let next = strategy.get(i + 1).map_or("", |n| n.trim());
-            Some((os, next))
-        })
-        .collect();
-    for runner in &runners {
-        let mine: Vec<&(&str, &str)> = entries.iter().filter(|(os, _)| os == runner).collect();
-        assert_eq!(mine.len(), 1, "{runner}: include entries {mine:?}");
-        let sha = mine[0]
-            .1
-            .strip_prefix("mise_sha256: ")
-            .unwrap_or_else(|| panic!("{runner}: no mise_sha256 after it"));
+    assert!(runners.iter().all(|r| !r.is_empty()), "{os_line}");
+    // The include block is exactly one two-line entry per runner, in the
+    // os list's order: `- os: <runner>`, then `mise_sha256: <64 hex>`. No
+    // other item or key, since a later include item would overwrite the
+    // pin.
+    let include = &block(&strategy, "include", 8)[1..];
+    assert_eq!(include.len(), 2 * runners.len(), "{include:?}");
+    for (runner, pair) in runners.iter().zip(include.chunks(2)) {
+        assert_eq!(pair[0], format!("          - os: {runner}"), "{include:?}");
+        let sha = pair[1]
+            .strip_prefix("            mise_sha256: ")
+            .unwrap_or_else(|| panic!("{runner}: {:?} is not its mise_sha256", pair[1]));
         assert!(
             sha.len() == 64 && sha.chars().all(|c| c.is_ascii_hexdigit()),
             "{runner}: {sha}"
-        );
-    }
-    for (os, _) in &entries {
-        assert!(
-            runners.contains(os),
-            "an include entry for {os}, not a runner"
         );
     }
 }

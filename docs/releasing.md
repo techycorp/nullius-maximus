@@ -230,9 +230,10 @@ Each quote is from the subject's own docs or code, at a pinned commit and line:
     `LimitedAction::PublishNew => 10 * 60`, burst `LimitedAction::PublishNew => 5`, and the message "You have
     published too many new crates in a short period of time".
 - mise-action, at `924e7c5`, the commit `release.yml` pins (read through GitHub's contents API on 2026-12-12)
-  - [`src/index.ts` L1059-L1066](https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/src/index.ts#L1059-L1066): `verifyDownloadedMiseAsset` begins
-    `if (core.getInput('sha256')) {` then `return`, so with `sha256` set the downloaded asset gets none of its checks
-    (the signed packslip among them).
+  - [`src/index.ts` L1059-L1072](https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/src/index.ts#L1059-L1072): `verifyDownloadedMiseAsset` begins
+    `if (core.getInput('sha256')) {` then `return`, before "The signed packslip is the primary assertion." and
+    `await verifyAgainstPackslip(`, so with `sha256` set the downloaded asset gets none of its checks, the signed
+    packslip among them.
   - [the same file, L736-L744](https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/src/index.ts#L736-L744): `const want = core.getInput('sha256')`,
     `const fileBuffer = await fs.promises.readFile(miseBinPath)`, and on a different hash "SHA256 mismatch: expected
     ${want}, got ${got} for ${miseBinPath}".

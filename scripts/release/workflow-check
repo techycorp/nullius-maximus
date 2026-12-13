@@ -23,14 +23,16 @@
 //     cache input is on; no publish job installs anything after its first
 //     credential step (a registry auth or publish action, or npm publish);
 // 10. nothing names RUBYGEMS_HOST, NPM_CONFIG_ (any npm config variable),
-//     .npmrc or CARGO_REGISTRIES_* (any case); no job that runs npm publish
-//     writes $GITHUB_ENV or $GITHUB_PATH; the repo (`git ls-files` in --repo,
-//     default this repo) tracks no .npmrc or .cargo/config*;
+//     .npmrc or CARGO_REGISTRIES_* (any case); in a job that runs npm
+//     publish, no step's run: text names $GITHUB_ENV or $GITHUB_PATH
+//     (actions' own writes aren't seen); the repo (`git ls-files` in
+//     --repo, default this repo) tracks no .npmrc or .cargo/config*;
 // 11. npm publish runs only as one of two exact lines (NPM_DRY_RUN, in any
 //     job, and NPM_PUBLISH, only in publish-npm): every line of a step's
-//     run: text or with: input, continuations joined, that holds npm and
-//     publish once quotes and backslashes are dropped (any case) must equal
-//     one of them, trimmed. NPM_PUBLISH is a credential step (rule 9) and
+//     run: text or with: input that holds npm and publish once continued
+//     words are joined as bash joins them and quotes and backslashes are
+//     dropped (any case) must equal one of them, trimmed, continuations
+//     joined by a space. NPM_PUBLISH is a credential step (rule 9) and
 //     the workflow has it at least once. Not seen: npm or publish built
 //     from variables, an alias or function, npm's command abbreviations,
 //     npm run, other clients (pnpm, bun) and scripts in files; release.yml's
@@ -109,7 +111,7 @@ const NPM_PUBLISH =
 const GEM_HOST = "--host https://rubygems.org";
 const HOSTED = /^(ubuntu-(latest|\d\d\.\d\d(-arm)?)|macos-(latest|\d+(-(large|xlarge|intel))?)|windows-(latest|\d+(-arm)?))$/;
 const PINNED = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(\/[^@\s]+)?@[0-9a-f]{40}$/;
-const REDIRECTS = ["RUBYGEMS_HOST", "NPM_CONFIG_", ".NPMRC", "CARGO_REGISTRIES_"];
+const REDIRECTS = ["RUBYGEMS_HOST", "NPM_CONFIG_", ".npmrc", "CARGO_REGISTRIES_"];
 const TRACKED = /(^|\/)(\.npmrc|\.cargo\/config(\.toml)?)$/;
 const CACHE_ACTIONS = /^(actions\/cache|Swatinem\/rust-cache)(\/|@)/;
 const CREDENTIAL_ACTIONS = /^(rust-lang\/crates-io-auth-action|rubygems\/configure-rubygems-credentials|pypa\/gh-action-pypi-publish)@/;
@@ -228,22 +230,32 @@ const commands = (run: unknown): string[] =>
     : [];
 
 /** A step's lines: its run: text and with: inputs, continuations joined, trimmed. */
-const stepLines = (step: Step): string[] =>
+type Line = { readonly text: string; readonly seen: string };
+const CONTINUED = "\u0000";
+const stepLines = (step: Step): Line[] =>
   [step.run, ...Object.values(isMap(step.with) ? step.with : {})]
     .filter((v): v is string => typeof v === "string")
-    .flatMap((t) => t.replace(/\\\r?\n/g, " ").split("\n"))
-    .map((l) => l.trim());
+    .flatMap((t) => t.replace(/\\\r?\n/g, CONTINUED).split("\n"))
+    .map((l) => ({ text: l.replaceAll(CONTINUED, " ").trim(), seen: bare(l.replaceAll(CONTINUED, "")) }));
 
-/** A line with quotes and backslashes dropped, in lower case. */
-const bare = (line: string): string => line.replace(/['"\\]/g, "").toLowerCase();
+/** A line as detection reads it: continued words joined as bash joins
+ * them, quotes and backslashes dropped, in lower case. */
+function bare(line: string): string {
+  return line.replace(/['"\\]/g, "").toLowerCase();
+}
 
-/** A step's lines that mention npm publish: npm and publish, any case, once
- * quotes and backslashes are dropped. */
+/** A step's lines (continuations joined by a space) that mention npm
+ * publish: npm and publish in the detection text. */
 const npmMentions = (step: Step): string[] =>
-  stepLines(step).filter((l) => bare(l).includes("npm") && bare(l).includes("publish"));
+  stepLines(step)
+    .filter((l) => l.seen.includes("npm") && l.seen.includes("publish"))
+    .map((l) => l.text);
 
-/** A step's lines that name rustup, any case, once quotes and backslashes are dropped. */
-const rustupMentions = (step: Step): string[] => stepLines(step).filter((l) => /\brustup\b/.test(bare(l)));
+/** A step's lines (continuations joined by a space) that name rustup in the detection text. */
+const rustupMentions = (step: Step): string[] =>
+  stepLines(step)
+    .filter((l) => /\brustup\b/.test(l.seen))
+    .map((l) => l.text);
 
 /** Whether `value` is a literal matching `form`, or an expression whose
  * every result is a workflow env value matching it: `${{ env.X }}`, or
@@ -482,13 +494,13 @@ for (const name of names) {
 if (npmPublishes === 0) say("no npm publish: the workflow publishes no npm package");
 if (gemPushes === 0) say("no gem push: the workflow publishes no gem");
 
-// 10: a job that runs npm publish changes no later step's environment.
+// 10: in a job that runs npm publish, no run: text names $GITHUB_ENV or $GITHUB_PATH.
 for (const name of names) {
   const steps = stepsOf(jobs[name]);
   if (!steps.some((s) => npmMentions(s).length > 0)) continue;
   for (const file of ["GITHUB_ENV", "GITHUB_PATH"]) {
     if (steps.some((s) => typeof s.run === "string" && s.run.includes(file))) {
-      say(`${name} writes $${file} in a job that runs npm publish`);
+      say(`${name}: run text names $${file} in a job that runs npm publish`);
     }
   }
 }
@@ -524,7 +536,7 @@ if (!isMap(doc.concurrency) || (cancel !== false && cancel !== PR_CANCEL)) {
 
 // 10: registry redirects.
 for (const name of REDIRECTS) {
-  if (raw.toUpperCase().includes(name)) say(`the workflow names ${name}, which redirects a registry`);
+  if (raw.toUpperCase().includes(name.toUpperCase())) say(`the workflow names ${name}, which redirects a registry`);
 }
 let tracked: string[] = [];
 try {

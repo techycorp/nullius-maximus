@@ -1189,6 +1189,9 @@ fn every_other_line_mentioning_npm_publish_is_refused() {
         "npm pub''lish ./dist/a.tgz".to_owned(),
         "npm pub\\lish ./dist/a.tgz".to_owned(),
         "NPM publish ./dist/a.tgz".to_owned(),
+        // bash joins a word split by a continuation
+        "npm publ\\\n          ish ./dist/evil.tgz".to_owned(),
+        "n\\\n          pm publish ./dist/evil.tgz".to_owned(),
         "/usr/bin/npm publish \"./dist/$stem.tgz\" --access public --ignore-scripts --registry https://registry.npmjs.org/".to_owned(),
         "npx npm@11.20.0 publish \"./dist/$stem.tgz\" --access public --ignore-scripts --registry https://registry.npmjs.org/".to_owned(),
         // Something before or after the allowed line.
@@ -1300,7 +1303,7 @@ fn an_npmrc_named_in_the_workflow_is_refused() {
     )));
     assert_refused(
         &out,
-        "the workflow names .NPMRC, which redirects a registry",
+        "the workflow names .npmrc, which redirects a registry",
     );
 }
 
@@ -1312,7 +1315,7 @@ fn an_environment_write_in_a_job_that_publishes_to_npm_is_refused() {
         )));
         assert_refused(
             &out,
-            &format!("publish-npm writes ${file} in a job that runs npm publish"),
+            &format!("publish-npm: run text names ${file} in a job that runs npm publish"),
         );
         let out = check(&broken(
             &format!("      - name: Build\n        run: {DRY_RUN}\n"),
@@ -1322,7 +1325,7 @@ fn an_environment_write_in_a_job_that_publishes_to_npm_is_refused() {
         ));
         assert_refused(
             &out,
-            &format!("build writes ${file} in a job that runs npm publish"),
+            &format!("build: run text names ${file} in a job that runs npm publish"),
         );
     }
 }

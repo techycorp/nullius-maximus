@@ -2,10 +2,11 @@
 //! suites"): with no CI run on master, a cache a PR saves is seen only by
 //! that PR, so this job saves the mise cache (the tools in mise.toml and the
 //! other Rubies, which macOS and Linux build from source) on master, where
-//! every PR can restore it. It runs on a push to master only when the mise
-//! key's inputs (or the job itself) change, builds nothing else, runs no
-//! gate, and blocks nothing (no PR trigger). The cargo cache stays keyed per
-//! job and saved by each PR's own run, as before.
+//! every PR can restore it. It runs on a push to master that changes the
+//! hashed mise config or the workflow, and by hand; builds nothing else,
+//! runs no gate, and blocks nothing (no PR trigger). A failed or cancelled
+//! run saves no mise cache. The cargo cache isn't shared: each PR's runs
+//! save their own, keyed by job and scope.
 //!
 //! Source claims, from jdx/mise-action at the commit both workflows pin,
 //! 924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 (v5.3.0):

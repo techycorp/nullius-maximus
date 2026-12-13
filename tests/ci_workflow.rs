@@ -7,70 +7,12 @@
 //! so a docs-only PR still gets its required checks, green. Read as text,
 //! line by line: the file is flat enough.
 
-use std::path::Path;
+mod workflow;
+
+use workflow::{block, children, field, lines, steps};
 
 fn workflow() -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(".github/workflows/ci.yml");
-    std::fs::read_to_string(path).unwrap()
-}
-
-/// The workflow's lines without comments or blank lines.
-fn lines(text: &str) -> Vec<&str> {
-    text.lines()
-        .filter(|l| !l.trim_start().starts_with('#') && !l.trim().is_empty())
-        .collect()
-}
-
-fn indent(l: &str) -> usize {
-    l.len() - l.trim_start().len()
-}
-
-/// The lines below the key `key:` at `depth` spaces, up to the next key at
-/// that depth or less; the key must be there once.
-fn block<'a>(ls: &[&'a str], key: &str, depth: usize) -> Vec<&'a str> {
-    let head = format!("{}{key}:", " ".repeat(depth));
-    let starts: Vec<usize> = ls
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| l.trim_end() == head || l.starts_with(&format!("{head} ")))
-        .map(|(i, _)| i)
-        .collect();
-    assert_eq!(starts.len(), 1, "{key:?} at depth {depth}: {starts:?}");
-    let mut out = vec![ls[starts[0]]];
-    out.extend(ls[starts[0] + 1..].iter().take_while(|l| indent(l) > depth));
-    out
-}
-
-/// The keys one level below `key:` (at depth `depth`).
-fn children(ls: &[&str], key: &str, depth: usize) -> Vec<String> {
-    block(ls, key, depth)[1..]
-        .iter()
-        .filter(|l| indent(l) == depth + 2 && !l.trim_start().starts_with('-'))
-        .map(|l| l.trim().split(':').next().unwrap().to_owned())
-        .collect()
-}
-
-/// A job's steps, each as its lines.
-fn steps<'a>(job: &[&'a str]) -> Vec<Vec<&'a str>> {
-    let ls = block(job, "steps", 4);
-    let mut out: Vec<Vec<&str>> = Vec::new();
-    for l in &ls[1..] {
-        if l.starts_with("      - ") {
-            out.push(vec![l]);
-        } else {
-            out.last_mut().expect("a step").push(l);
-        }
-    }
-    assert!(!out.is_empty(), "no steps");
-    out
-}
-
-/// The value of `key:` on the step's own level.
-fn field<'a>(step: &[&'a str], key: &str) -> Option<&'a str> {
-    step.iter().find_map(|l| {
-        let t = l.trim_start().trim_start_matches("- ");
-        t.strip_prefix(&format!("{key}:")).map(str::trim)
-    })
+    workflow::read("ci.yml")
 }
 
 const ON_SUITES: &str = "needs.scope.outputs.suites != ''";

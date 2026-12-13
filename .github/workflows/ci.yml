@@ -118,6 +118,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: needs.scope.outputs.suites != ''
         with:
+          # One key for this job and cache-warm.yml's, which warms it on master.
+          shared-key: gate
           workspaces: |
             . -> target
             bindings/ruby -> target

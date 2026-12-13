@@ -14,7 +14,8 @@ fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-const GATES: [&str; 12] = [
+const GATES: [&str; 13] = [
+    "cache-warm",
     "check",
     "check-all",
     "gate",

@@ -139,7 +139,7 @@ section 3.
 ## Developing the wrapper
 
 From the repository root: `just py-check` (the fast loop, in-process tests only), `just py-integration` (every fast
-test, child processes included, under the coverage gate; both are part of `just check`) and `just py-real` (run by
+test, child processes included, under the coverage gate; both run in `just check` when the python suite is in scope) and `just py-real` (run by
 `just real`: nmax's own Python claims in `tests/claims`, the tokio source claim and the install route's claim, under
 `nmax-real-guard`; `HEAD` must be on GitHub).
 

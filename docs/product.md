@@ -1321,7 +1321,7 @@ a perturbation-only clause). A three-clause `needs` chain is covered in Lean by 
 | Platforms | darwin-arm64 only; nothing built or run on Linux yet; Windows not supported |
 | Packages | not on public registries yet; install as the [README](../README.md) says |
 | Old CLI (`nmax check` over `vendor-claims.toml`) | still ships, until repositories have moved off it ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md)) |
-| CI | none yet: `just check` runs the gate locally ([building.md](building.md)) |
+| CI | pull requests run the gate's suites they need on GitHub-hosted Linux (x86_64, arm64) and macOS; `just check` runs it locally ([building.md](building.md)) |
 | TLA+ | not scheduled |
 
 Each release is in [CHANGELOG.md](../CHANGELOG.md).

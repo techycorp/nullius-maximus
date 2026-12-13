@@ -1,33 +1,77 @@
-# The gate (`just check`) on GitHub-hosted Linux, x86_64 and arm64, and
-# macOS. No secrets, read-only token, no real-tier, publish or token steps.
+# The gate on GitHub-hosted Linux, x86_64 and arm64, and macOS, for the
+# suites a pull request's changes need (scripts/gate-scope; AGENTS.md, "CI
+# and the gate's suites"). Only pull requests run it: the ruleset keeps a PR
+# up to date with master before it merges, so its run covered the merged
+# tree. No secrets, read-only token, no real-tier, publish or token steps.
 name: CI
 
 on:
   pull_request:
-  push:
-    branches: [master]
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  # A PR's newer commit replaces its run; every master commit keeps its own.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
+  # The suites the PR's changes need, from the merge base with its base.
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      suites: ${{ steps.scope.outputs.suites }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          suites=$(scripts/gate-scope --base "$BASE")
+          echo "suites: ${suites:-none}"
+          echo "suites=$suites" >>"$GITHUB_OUTPUT"
+
+  # The ruleset requires these three job names. They always report: with
+  # nothing in scope (an empty scope; `always` still runs the gate's
+  # always-run checks) every step after the first is skipped and the job is
+  # green; if scope failed, the first step fails it.
   check:
     name: check (${{ matrix.os }})
+    needs: scope
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
+        # mise 2026.11.14's binary for each runner (linux-x64, linux-arm64,
+        # macos-arm64), as its release's SHASUMS256.txt publishes it.
+        include:
+          - os: ubuntu-24.04
+            mise_sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+          - os: ubuntu-24.04-arm
+            mise_sha256: 7bd3b2d5ffff077a7662ba186c09600e5b40c1eee9df0c264ed67642ce0a8698
+          - os: macos-latest
+            mise_sha256: ad39dddb61236cc546ecbd0294aa3fc72a5ae7f1f8c7e6dc6fd4211f99eb3b79
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
       NMAX_GATE_FORCE: "1"
     steps:
+      - name: Scope
+        env:
+          RESULT: ${{ needs.scope.result }}
+          SUITES: ${{ needs.scope.outputs.suites }}
+        run: |
+          echo "scope: $RESULT; suites: ${SUITES:-none}"
+          [ "$RESULT" = success ] || exit 1
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.scope.outputs.suites != ''
         with:
           persist-credentials: false
 
@@ -35,7 +79,7 @@ jobs:
       # rustup's own installer gives the proxies tests/claim_rust_toolchain.rs
       # checks (one file, rustup), as the Linux images have.
       - name: rustup (macOS)
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && needs.scope.outputs.suites != ''
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
             sh -s -- -y --no-modify-path --default-toolchain none --profile minimal
@@ -44,6 +88,7 @@ jobs:
       # rust-toolchain.toml's channel, installed before anything runs cargo,
       # with the two Linux targets `just linux-targets` checks.
       - name: Rust
+        if: needs.scope.outputs.suites != ''
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
           rustup toolchain install "$channel" --profile minimal --component rustfmt,clippy \
@@ -51,23 +96,36 @@ jobs:
           rustc --version
 
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        if: needs.scope.outputs.suites != ''
         with:
           just-version: "1.59.0"
 
       # mise.toml's tools; the post step saves the other Rubies too.
       # v5.3.0 (2026-11-21): the newest release two weeks old (ci-runners.md).
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        if: needs.scope.outputs.suites != ''
         with:
+          # mise 2026.11.14 (2026-11-24), the newest release two weeks old; the
+          # binary it installs must match the matrix's SHA-256.
+          version: 2026.11.14
+          sha256: ${{ matrix.mise_sha256 }}
           cache_save_post: true
           # v2: drops the macOS Ruby 3.1.7 built without socket (see Other Rubies).
           cache_key_prefix: mise-v2
+          # No date in the key: cache-warm.yml re-warms it on master when its
+          # files change, and only then.
+          cache_max_age_days: 0
 
-      # The Rubies `rb-check`'s other_rubies.rb runs.
+      # The Rubies `rb-check`'s other_rubies.rb runs. Installed for every
+      # scope, so the mise cache a run saves always holds them. They aren't
+      # in the mise key: changing them needs a cache_key_prefix bump here
+      # and in cache-warm.yml.
       # The macOS image's clang 21 adds -Wdefault-const-init-field-unsafe, which
       # Ruby 3.1.7's headers trip; its socket extension's configure checks run
       # with -Werror, fail, and leave socket unbuilt (ext/socket/mkmf.log). So
       # 3.1.7 is built without that warning there, and must load socket.
       - name: Other Rubies
+        if: needs.scope.outputs.suites != ''
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
             CFLAGS=-Wno-default-const-init-field-unsafe mise install ruby@3.1.7
@@ -75,14 +133,28 @@ jobs:
           mise install ruby@3.1.7 ruby@4.0.9
           mise exec ruby@3.1.7 -- ruby -e 'require "socket"'
 
+      # mise-action's post step saves the cache whatever the job's result,
+      # and an exact hit never saves again: a failed or cancelled run's data
+      # (a Ruby built without socket, half an install) would stick for every
+      # PR. So it's removed, and the post step finds nothing to save.
+      - name: Drop a failed run's mise data
+        if: failure() || cancelled()
+        run: rm -rf "${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
+
+      # Keyed by job and scope: an exact hit never saves, so each scope saves
+      # its own once instead of a narrow run's partial target/ sticking for
+      # every wider one.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: needs.scope.outputs.suites != ''
         with:
+          key: ${{ needs.scope.outputs.suites }}
           workspaces: |
             . -> target
             bindings/ruby -> target
 
       # The runner image's versions, for the claims' scopes.
       - name: Runner
+        if: needs.scope.outputs.suites != ''
         run: |
           uname -a
           git --version
@@ -91,4 +163,7 @@ jobs:
           rustup --version
 
       - name: Gate
-        run: just check
+        if: needs.scope.outputs.suites != ''
+        env:
+          SUITES: ${{ needs.scope.outputs.suites }}
+        run: just gate $SUITES

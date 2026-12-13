@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Usage: scripts/conflict-check
+#
+# Refuses a tracked text file in the current repo that holds a merge-conflict
+# marker line: `<<<<<<< `, `||||||| `, `>>>>>>> ` (or the bare marker), or a
+# bare `=======`. Names each <file>:<line> on stderr and exits 1; exits 0 when
+# there is none. Tested by tests/conflict_check.rs.
+set -euo pipefail
+
+pattern='^(<<<<<<<|>>>>>>>|\|\|\|\|\|\|\|)( |$)|^=======$'
+if found=$(git grep -n -I -E "$pattern"); then
+  printf 'conflict-check: a merge-conflict marker is committed:\n%s\n' "$found" >&2
+  exit 1
+fi

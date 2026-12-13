@@ -114,10 +114,13 @@ const REDIRECTS = ["RUBYGEMS_HOST", "NPM_CONFIG_", ".NPMRC", "CARGO_REGISTRIES_"
 const TRACKED = /(^|\/)(\.npmrc|\.cargo\/config(\.toml)?)$/;
 const CACHE_ACTIONS = /^(actions\/cache|Swatinem\/rust-cache)(\/|@)/;
 const CREDENTIAL_ACTIONS = /^(rust-lang\/crates-io-auth-action|rubygems\/configure-rubygems-credentials|pypa\/gh-action-pypi-publish)@/;
-// Actions that install unchecked downloads inside the build, with why
-// (PyO3/maturin-action e83996d, src/index.ts:711,722,725).
+// Actions that pipe downloaded installers into sh, with why. Source claim,
+// PyO3/maturin-action e83996d129638aa358a18fbd1dfb82f0b0fb5d3b, src/index.ts,
+// on its docker path, each when the tool is missing:
+//   L711 "curl --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal"
+//   L725 "which uv > /dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh"
 const REFUSED_ACTIONS: Readonly<Record<string, string>> = {
-  "PyO3/maturin-action": "pipes downloaded installers into sh in the build",
+  "PyO3/maturin-action": "pipes downloaded installers into sh in its container",
 };
 const INSTALL_ACTIONS = /^([^/]+\/setup-[^@]*|jdx\/mise-action)@/i;
 const MISE_ACTION = /^jdx\/mise-action@/i;

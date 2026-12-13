@@ -608,7 +608,7 @@ fn maturin_action_is_refused() {
     ));
     assert_refused(
         &out,
-        "artifact-check uses PyO3/maturin-action, which pipes downloaded installers into sh in the build",
+        "artifact-check uses PyO3/maturin-action, which pipes downloaded installers into sh in its container",
     );
 }
 

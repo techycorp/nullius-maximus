@@ -1301,8 +1301,7 @@ fn fetch_served_refuses_a_file_name_that_leaves_the_served_dir() {
         "{}",
         text(&o)
     );
-    // Nothing was asked, so nothing could be written: the stub answers 404
-    // for the escaped path, so a file check here couldn't fail.
+    // Refused before any request.
     assert!(stub.targets().is_empty(), "{:?}", stub.targets());
 }
 

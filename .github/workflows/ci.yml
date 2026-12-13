@@ -141,9 +141,13 @@ jobs:
         if: failure() || cancelled()
         run: rm -rf "${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
 
+      # Keyed by job and scope: an exact hit never saves, so each scope saves
+      # its own once instead of a narrow run's partial target/ sticking for
+      # every wider one.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: needs.scope.outputs.suites != ''
         with:
+          key: ${{ needs.scope.outputs.suites }}
           workspaces: |
             . -> target
             bindings/ruby -> target

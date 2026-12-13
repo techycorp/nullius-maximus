@@ -184,10 +184,22 @@ fn it_warms_only_the_mise_cache_and_runs_no_gate() {
 #[test]
 fn the_cargo_cache_stays_keyed_per_job() {
     let ci = workflow::read("ci.yml");
-    assert!(ci.contains("Swatinem/rust-cache@"));
     assert!(
         !ci.contains("shared-key"),
         "ci.yml's rust-cache has a shared-key"
+    );
+    // Keyed by the scope as well: an exact hit never saves (rust-cache
+    // v2.9.3), so without it a narrow scope's partial target/ would be
+    // restored, and never replaced, by every wider run.
+    let ls = lines(&ci);
+    let cargo = steps(&block(&ls, "check", 2))
+        .into_iter()
+        .find(|s| field(s, "uses").is_some_and(|u| u.starts_with("Swatinem/rust-cache@")))
+        .expect("a rust-cache step");
+    assert_eq!(
+        field(&cargo, "key"),
+        Some("${{ needs.scope.outputs.suites }}"),
+        "{cargo:?}"
     );
 }
 

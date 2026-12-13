@@ -705,6 +705,20 @@ fn mise_action_without_a_sha256_is_refused() {
     assert_refused(&out, "build: jdx/mise-action needs version: and sha256:");
 }
 
+// 17. rustup toolchain install never updates rustup itself.
+
+#[test]
+fn rustup_toolchain_install_without_no_self_update_is_refused() {
+    let out = check(&broken(
+        "rustup toolchain install 1.99.1 --profile minimal --no-self-update",
+        "rustup toolchain install 1.99.1 --profile minimal",
+    ));
+    assert_refused(
+        &out,
+        "build: rustup toolchain install without --no-self-update: rustup toolchain install 1.99.1 --profile minimal",
+    );
+}
+
 // 13. Every run step's shell is bash -eo pipefail (GitHub's `shell: bash`);
 // the default, bash -e, lets a failing command before a pipe pass.
 

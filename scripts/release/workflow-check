@@ -60,6 +60,9 @@
 // 16. every jdx/mise-action names version: and sha256:, so it installs one
 //     mise, checked against our hash of its binary (without sha256 it checks
 //     the download against mise's signed packslip; version pins which).
+// 17. every `rustup toolchain install` carries --no-self-update, so a job's
+//     rustup stays the one installed (target add and component add take no
+//     such flag).
 // Names every problem on stderr and exits 1; prints `<file>: N jobs, every
 // rule holds` and exits 0 when there is none; exits 2 on bad usage or a file
 // that isn't a workflow.
@@ -422,6 +425,9 @@ for (const name of names) {
       }
     }
     for (const c of cmds) {
+      if (/\brustup\s+toolchain\s+install\b/.test(c) && !/(^|\s)--no-self-update(\s|$)/.test(c)) {
+        say(`${name}: rustup toolchain install without --no-self-update: ${c}`);
+      }
       const publishArgs = npmPublishArgs(c);
       if (publishArgs) {
         npmPublishes++;

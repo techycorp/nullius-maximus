@@ -35,6 +35,7 @@ jobs:
           version: 2026.11.14
           sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
           cache: false
+      - run: rustup toolchain install 1.99.1 --profile minimal --no-self-update
       - name: Build
         run: npm install --ignore-scripts && npm publish ./dist/x.tgz --dry-run --ignore-scripts --registry https://registry.npmjs.org/
 

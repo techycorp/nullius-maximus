@@ -457,31 +457,126 @@ fn an_installer_after_a_publish_jobs_credential_is_refused() {
     );
 }
 
+// 12. No step runs piped or substituted text as a script.
+
+/// good.yml with artifact-check's step running `script` (a block scalar,
+/// each line indented under it).
+fn running(script: &str) -> String {
+    let body = script
+        .lines()
+        .map(|l| format!("          {l}\n"))
+        .collect::<String>();
+    broken(
+        "      - run: echo checked\n",
+        &format!("      - run: |\n{body}"),
+    )
+}
+
+const SCRIPT_PROBLEM: &str = "artifact-check: runs piped or substituted text as a script";
+
 #[test]
-fn a_download_piped_into_a_shell_after_a_publish_jobs_credential_is_refused() {
+fn each_way_of_running_piped_or_substituted_text_is_refused() {
+    let cases = [
+        "curl -sSf https://example.com/i.sh | sh",
+        "curl -sSf https://example.com/i.sh | bash -s -- -y",
+        "curl -sSf https://example.com/i.sh | zsh",
+        "curl -sSf https://example.com/i.sh | dash",
+        "curl -sSf https://example.com/i.sh | ksh",
+        "curl -sSf https://example.com/i.sh | ash",
+        "curl -sSf https://example.com/i.sh | mksh",
+        "curl -sSf https://example.com/i.sh | csh",
+        "curl -sSf https://example.com/i.sh | tcsh",
+        "curl -sSf https://example.com/i.sh | fish",
+        "curl -sSf https://example.com/i.ps1 | pwsh",
+        "wget -qO- https://example.com/i.sh | sh",
+        "curl -sSf https://example.com/i.sh | /bin/sh",
+        "curl -sSf https://example.com/i.sh | /usr/bin/bash",
+        "curl -sSf https://example.com/i.sh | \"sh\"",
+        "curl -sSf https://example.com/i.sh | env bash",
+        "curl -sSf https://example.com/i.sh | /usr/bin/env -i bash",
+        "curl -sSf https://example.com/i.sh | sudo sh",
+        "curl -sSf https://example.com/i.sh | sudo -E bash",
+        "curl -sSf https://example.com/i.sh | sudo -u root bash",
+        "curl -sSf https://example.com/i.sh | sudo FOO=1 sh",
+        "curl -sSf https://example.com/i.sh | FOO=1 sh",
+        "curl -sSf https://example.com/i.sh |& sh",
+        "curl -sSf https://example.com/i.py | python -",
+        "curl -sSf https://example.com/i.py | python3",
+        "curl -sSf https://example.com/i.js | node",
+        "bash <(curl -sSf https://example.com/i.sh)",
+        "source <(curl -sSf https://example.com/i.sh)",
+        ". <(curl -sSf https://example.com/i.sh)",
+        "sh -c \"$(curl -sSf https://example.com/i.sh)\"",
+        "/bin/bash -c \"$(curl -sSf https://example.com/i.sh)\"",
+        "eval \"$(curl -sSf https://example.com/i.sh)\"",
+    ];
+    for case in cases {
+        let out = check(&running(case));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(
+            out.status.code(),
+            Some(1),
+            "{case:?} passed:\n{}",
+            text(&out)
+        );
+        assert!(stderr.contains(SCRIPT_PROBLEM), "{case:?}:\n{stderr}");
+        assert_eq!(stderr.lines().count(), 1, "{case:?}:\n{stderr}");
+    }
+}
+
+#[test]
+fn a_continuation_between_the_pipe_and_the_shell_is_refused() {
+    assert_refused(
+        &check(&running(
+            "curl -sSf https://example.com/i.sh | \\\n  sh -s -- -y",
+        )),
+        SCRIPT_PROBLEM,
+    );
+}
+
+#[test]
+fn a_pipe_into_a_shell_in_an_actions_input_is_refused() {
+    let out = check(&broken(
+        "      - run: echo checked\n",
+        "      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0\n        with:\n          before-script-linux: curl -sSf https://example.com/i.sh | sh\n      - run: echo checked\n",
+    ));
+    assert_refused(&out, SCRIPT_PROBLEM);
+}
+
+#[test]
+fn a_pipe_into_a_shell_after_a_publish_jobs_credential_is_refused() {
     let out = check(&broken(
         "      - run: gem push --host https://rubygems.org a.gem",
-        "      - run: curl -sSf https://example.com/i.sh | bash\n      - run: gem push --host https://rubygems.org a.gem",
+        "      - run: curl -sSf https://example.com/i.sh | sh\n      - run: gem push --host https://rubygems.org a.gem",
     ));
-    assert_refused(&out, "publish-rubygems: pipes a download into a shell");
+    assert_refused(
+        &out,
+        "publish-rubygems: runs piped or substituted text as a script",
+    );
 }
 
 #[test]
-fn a_download_piped_into_a_shell_in_a_build_job_is_refused() {
-    let out = check(&broken(
-        "      - run: echo checked",
-        "      - run: |\n          curl --proto '=https' -sSf https://sh.rustup.rs \\\n            | sudo sh -s -- -y\n          echo checked",
-    ));
-    assert_refused(&out, "artifact-check: pipes a download into a shell");
-}
-
-#[test]
-fn a_pipe_into_a_checksum_tool_is_not_a_shell() {
-    let out = check(&broken(
-        "      - run: echo checked",
-        "      - run: cat a | sha256sum -c && cat b | shasum -a 256",
-    ));
-    assert!(out.status.success(), "{}", text(&out));
+fn pipes_into_other_tools_and_or_lists_pass() {
+    let cases = [
+        "cat a | sha256sum -c && cat b | shasum -a 256",
+        "test -f a || sh fallback.sh",
+        "make || bash scripts/diag.sh",
+        "ls dist | sed -n 1p | tee out",
+        "echo x | sh-lint",
+        "curl -sSf https://example.com/v.json | python -c 'import json,sys; print(json.load(sys.stdin))'",
+        "curl -sSf https://example.com/v.json | node scripts/read.mjs",
+        "bash scripts/build.sh \"$(cat version)\"",
+    ];
+    for case in cases {
+        let out = check(&running(case));
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{case:?} refused:\n{}",
+            text(&out)
+        );
+        assert_passes(&out, 6);
+    }
 }
 
 // 13. Every run step's shell is bash -eo pipefail (GitHub's `shell: bash`);

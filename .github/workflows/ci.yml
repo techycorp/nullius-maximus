@@ -36,8 +36,9 @@ jobs:
           echo "suites: ${suites:-none}"
           echo "suites=$suites" >>"$GITHUB_OUTPUT"
 
-  # The ruleset requires these three job names. They always report: with no
-  # suite in scope every step after the first is skipped and the job is
+  # The ruleset requires these three job names. They always report: with
+  # nothing in scope (an empty scope; `always` still runs the gate's
+  # always-run checks) every step after the first is skipped and the job is
   # green; if scope failed, the first step fails it.
   check:
     name: check (${{ matrix.os }})

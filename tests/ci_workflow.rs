@@ -181,15 +181,19 @@ fn the_check_jobs_first_step_fails_unless_scope_succeeded() {
     );
 }
 
+/// Any non-empty scope runs them, `always` (the always-run checks, no
+/// suite) included; only an empty one skips them. Nothing else in the
+/// condition can widen it.
 #[test]
-fn every_other_check_step_runs_only_when_a_suite_is_in_scope() {
+fn every_other_check_step_runs_exactly_when_the_scope_is_not_empty() {
     let text = workflow();
     let ls = lines(&text);
     let steps = steps(&block(&ls, "check", 2));
     assert!(steps.len() > 5, "{steps:?}");
+    let macos = format!("runner.os == 'macOS' && {ON_SUITES}");
     for s in &steps[1..] {
         let cond = field(s, "if").unwrap_or_else(|| panic!("no if: {s:?}"));
-        assert!(cond.contains(ON_SUITES), "{s:?}");
+        assert!(cond == ON_SUITES || cond == macos, "{s:?}");
     }
 }
 

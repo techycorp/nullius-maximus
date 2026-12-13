@@ -2,7 +2,9 @@
 # Usage: scripts/gate-scope [--base <rev>] | --paths [<path>...]
 #
 # The gate's suites a change needs: `rust`, `node`, `python`, `ruby`, in that
-# order, space-separated on one line; an empty line for none. `just check`
+# order, space-separated on one line; `always` when no suite is needed but
+# the always-run checks are (they run with every suite anyway); an empty
+# line for nothing at all. `just check`
 # and CI's scope job run it; `just gate` runs the suites (AGENTS.md, "CI and
 # the gate's suites"). Tested by tests/gate_scope.rs.
 #
@@ -12,8 +14,8 @@
 # --paths: the paths given.
 #
 # Per path, first match wins:
-#   docs/**, and *.md at the root except README.md: none (CHANGELOG.md is
-#   read only by always-run checks, which every gate runs)
+#   CHANGELOG.md: always (scripts/version-check reads it)
+#   docs/**, and *.md at the root except README.md: nothing
 #   Cargo.toml, Cargo.lock or THIRD-PARTY-NOTICES anywhere: all
 #   bindings/node/**: node; bindings/python/**: python; bindings/ruby/**: ruby
 #   src/**, tests/**, nmax-assumptions, package-files.txt: rust
@@ -28,10 +30,11 @@ usage() {
     exit 2
 }
 
-# The suite one path needs: rust, node, python, ruby, all, or nothing.
+# The suite one path needs: rust, node, python, ruby, all, always, or nothing.
 suite_of() {
     case $1 in
     README.md) echo all ;;
+    CHANGELOG.md) echo always ;;
     docs/*) ;;
     */*.md) suite_of_code "$1" ;;
     *.md) ;;
@@ -81,10 +84,11 @@ if [[ -n $base ]]; then
     done <"$list"
 fi
 
-rust= node= python= ruby=
+rust= node= python= ruby= always=
 for p in "$@"; do
     case $(suite_of "$p") in
     all) rust=1 node=1 python=1 ruby=1 ;;
+    always) always=1 ;;
     rust) rust=1 ;;
     node) node=1 ;;
     python) python=1 ;;
@@ -97,4 +101,5 @@ out=
 [[ -z $node ]] || out="$out node"
 [[ -z $python ]] || out="$out python"
 [[ -z $ruby ]] || out="$out ruby"
+[[ -n $out || -z $always ]] || out=" always"
 echo "${out# }"

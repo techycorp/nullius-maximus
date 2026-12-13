@@ -43,8 +43,14 @@ const ALWAYS: [&str; 2] = ["gate-always", "gate-repo-tests"];
 
 #[test]
 fn gate_runs_the_always_run_checks_and_each_named_suite() {
-    let cases: [(&[&str], &[&str]); 7] = [
+    let cases: [(&[&str], &[&str]); 9] = [
         (&[], &ALWAYS),
+        // gate-scope's `always`: the always-run checks and no suite.
+        (&["always"], &ALWAYS),
+        (
+            &["always", "ruby"],
+            &["gate-always", "gate-repo-tests", "rb-check"],
+        ),
         (&["ruby"], &["gate-always", "gate-repo-tests", "rb-check"]),
         (
             &["node"],
@@ -189,6 +195,12 @@ fn check_with_no_suite_runs_only_the_always_run_checks() {
     let (script, calls) = scope_stub("none", Some(""));
     assert_eq!(plan(&just(&["check"], Some(&script))), ALWAYS);
     assert_eq!(std::fs::read_to_string(&calls).unwrap(), "args:\n");
+}
+
+#[test]
+fn check_with_always_runs_only_the_always_run_checks() {
+    let (script, _) = scope_stub("always", Some("always"));
+    assert_eq!(plan(&just(&["check"], Some(&script))), ALWAYS);
 }
 
 #[test]

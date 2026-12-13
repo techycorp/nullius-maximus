@@ -33,7 +33,8 @@ check-all:
     just gate rust node python ruby
 
 # The always-run checks, then each suite named (rust, node, python, ruby), in
-# the whole gate's order. Without the rust suite, the root crate's tests and
+# the whole gate's order; `always` (gate-scope's word for no suite but the
+# always-run checks) adds nothing. Without the rust suite, the root crate's tests and
 # the node and python crates' clippy and tests run on their own; with it, its
 # workspace-wide clippy and tests cover them. A suite set already passed on
 # this tree is skipped (scripts/gate-memo.sh, keyed by the suites;
@@ -47,8 +48,9 @@ gate *suites:
     for s in {{suites}}; do
         case $s in
         rust | node | python | ruby) printf -v "$s" 1 ;;
+        always) ;;
         *)
-            echo "gate: unknown suite $s (rust, node, python, ruby)" >&2
+            echo "gate: unknown suite $s (rust, node, python, ruby, always)" >&2
             exit 2
             ;;
         esac

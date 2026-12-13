@@ -47,13 +47,28 @@ fn docs_only_gives_no_suite() {
         &["docs/product.md"][..],
         &["docs/decisions/0002-x.md", "docs/glossary.md"],
         &["AGENTS.md"],
-        // Read only by always-run checks (version-check, the root crate's
-        // version_agree), which every gate runs.
-        &["CHANGELOG.md"],
         &["docs/building.md", "AGENTS.md", "docs/open-questions.md"],
     ] {
         assert_eq!(scope(paths), "", "{paths:?}");
     }
+}
+
+/// `always`: no suite, but the always-run checks must run (`just gate` with
+/// no suite); CI runs the gate for it, unlike for none.
+#[test]
+fn a_file_only_the_always_run_checks_read_gives_always() {
+    // scripts/version-check reads its "## [V]" section.
+    assert_eq!(scope(&["CHANGELOG.md"]), "always");
+    assert_eq!(
+        scope(&["CHANGELOG.md", "docs/building.md", "AGENTS.md"]),
+        "always"
+    );
+    // A suite runs the always-run checks anyway.
+    assert_eq!(
+        scope(&["CHANGELOG.md", "bindings/ruby/lib/nmax.rb"]),
+        "ruby"
+    );
+    assert_eq!(scope(&["CHANGELOG.md", "Cargo.lock"]), ALL);
 }
 
 #[test]

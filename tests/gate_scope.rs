@@ -483,18 +483,22 @@ fn is_reader(path: &str) -> bool {
         && path != "tests/gate_scope.rs"
 }
 
-/// Whether `line` of file `path` names `name` as a whole file name (not
-/// inside a longer one), outside a comment line.
-fn names(path: &str, line: &str, name: &str) -> bool {
+/// Whether `line` of file `path`, whose first line is `first`, names
+/// `name` as a whole file name (not inside a longer one), outside a comment
+/// line.
+fn names(path: &str, first: &str, line: &str, name: &str) -> bool {
     let t = line.trim_start();
     let file = path.rsplit('/').next().unwrap();
+    let js_shebang =
+        first.starts_with("#!") && first.split(['/', ' ']).any(|w| w == "bun" || w == "node");
     let c_like = [".rs", ".ts", ".js", ".mjs", ".cjs"]
         .iter()
-        .any(|e| file.ends_with(e));
+        .any(|e| file.ends_with(e))
+        || (!file.contains('.') && js_shebang);
     let hash = [".py", ".rb", ".sh", ".toml", ".yml", ".yaml"]
         .iter()
         .any(|e| file.ends_with(e))
-        || !file.contains('.');
+        || (!file.contains('.') && !js_shebang);
     if (c_like && ["//", "*", "/*"].iter().any(|c| t.starts_with(c)))
         || (hash && t.starts_with('#'))
     {
@@ -560,31 +564,68 @@ fn the_guard_scans_what_could_read_a_doc() {
 #[test]
 fn a_comment_is_a_comment_only_in_its_own_language() {
     let rs_doc = "#![doc = include_str!(\"../README.md\")]";
-    assert!(names("crates/x/src/lib.rs", rs_doc, "README.md"));
+    assert!(names("crates/x/src/lib.rs", "", rs_doc, "README.md"));
     assert!(names(
         "bindings/node/ts/x.ts",
+        "",
         "const p = \"docs/product.md\";",
         "product.md"
     ));
     assert!(!names(
         "crates/x/src/lib.rs",
+        "",
         "// see docs/python.md",
         "python.md"
     ));
     assert!(!names(
         "bindings/node/ts/x.ts",
+        "",
         " * docs/product.md",
         "product.md"
     ));
     assert!(!names(
         "bindings/python/x.py",
+        "",
         "# docs/python.md",
         "python.md"
     ));
-    assert!(!names("bindings/ruby/x.rb", "  # docs/ruby.md", "ruby.md"));
-    assert!(!names("scripts/x", "# docs/rust.md", "rust.md"));
+    assert!(!names(
+        "bindings/ruby/x.rb",
+        "",
+        "  # docs/ruby.md",
+        "ruby.md"
+    ));
+    assert!(!names(
+        "scripts/x",
+        "#!/usr/bin/env bash",
+        "# docs/rust.md",
+        "rust.md"
+    ));
+    // An extensionless script's language is its shebang's: `//` is a
+    // comment under bun or node, not under bash.
+    for js in ["#!/usr/bin/env bun", "#!/usr/bin/env node"] {
+        assert!(
+            !names("scripts/x", js, "// docs/rust.md", "rust.md"),
+            "{js}"
+        );
+        assert!(
+            !names("scripts/x", js, " * docs/rust.md", "rust.md"),
+            "{js}"
+        );
+        assert!(
+            names("scripts/x", js, "read(\"docs/rust.md\")", "rust.md"),
+            "{js}"
+        );
+    }
+    assert!(names(
+        "scripts/x",
+        "#!/usr/bin/env bash",
+        "// docs/rust.md",
+        "rust.md"
+    ));
     assert!(!names(
         "crates/x/src/lib.rs",
+        "",
         "let p = \"xpython.md\";",
         "python.md"
     ));
@@ -597,7 +638,8 @@ fn a_comment_is_a_comment_only_in_its_own_language() {
 /// it rather than being skipped. What it can't see: a doc named other than
 /// by its literal base name (`python.md`), such as a glob over `docs/` or a
 /// built path (`format!("{lang}.md")`); a mention on a comment line (`//`,
-/// `*`, `/*` or `#`, per language), even a doctest's read; and a README.md
+/// `*`, `/*` or `#`, per language, an extensionless file's from its
+/// shebang), even a doctest's read; and a README.md
 /// under a binding, which is that binding's code anyway.
 #[test]
 fn every_doc_the_code_names_gives_what_its_reader_needs() {
@@ -620,7 +662,8 @@ fn every_doc_the_code_names_gives_what_its_reader_needs() {
         };
         for doc in &docs {
             let base = doc.rsplit('/').next().unwrap();
-            if text.lines().any(|l| names(reader, l, base)) {
+            let first = text.lines().next().unwrap_or("");
+            if text.lines().any(|l| names(reader, first, l, base)) {
                 found.push((doc, reader, reader_needs(reader)));
             }
         }

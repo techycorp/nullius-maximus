@@ -690,6 +690,54 @@ fn every_native_build_job_checks_the_tree_after_its_build() {
     }
 }
 
+const PACKAGE_AGAIN: &str = "cargo package --locked --no-verify -p nmax-core -p nmax-html -p nmax-fetch -p nmax-source -p nmax-macros -p nmax -p nullius-maximus";
+const SAME_CRATES: &str = "scripts/release/same-crates manifest.json target/package";
+
+/// The index of the first line of `job`'s lines that `find` accepts.
+fn line_of(job: &str, lines: &[String], what: &str, find: impl Fn(&str) -> bool) -> usize {
+    lines
+        .iter()
+        .position(|l| find(l))
+        .unwrap_or_else(|| panic!("{job} has no {what}"))
+}
+
+// cargo publish packages the crates again: publish-crates checks those
+// bytes against the manifest before its auth step, and artifact-check
+// checks a repackage on another runner (macOS, not crates-package's
+// ubuntu) in every dry run.
+#[test]
+fn the_crates_are_packaged_again_and_checked_against_the_manifest() {
+    let lines = release_job("publish-crates");
+    let manifest = line_of("publish-crates", &lines, "manifest download", |l| {
+        l == "name: manifest"
+    });
+    let package = line_of("publish-crates", &lines, "repackage", |l| {
+        l == PACKAGE_AGAIN
+    });
+    let same = line_of("publish-crates", &lines, "same-crates", |l| {
+        l == SAME_CRATES
+    });
+    let auth = line_of("publish-crates", &lines, "auth step", |l| {
+        l.starts_with("- uses: rust-lang/crates-io-auth-action@")
+    });
+    assert!(
+        manifest < same && package < same && same < auth,
+        "{lines:#?}"
+    );
+
+    let lines = release_job("artifact-check");
+    let check = line_of("artifact-check", &lines, "artifact-check", |l| {
+        l.starts_with("scripts/release/artifact-check dist ")
+    });
+    let package = line_of("artifact-check", &lines, "repackage", |l| {
+        l == PACKAGE_AGAIN
+    });
+    let same = line_of("artifact-check", &lines, "same-crates", |l| {
+        l == SAME_CRATES
+    });
+    assert!(check < same && package < same, "{lines:#?}");
+}
+
 // 15. Every container and service image is pinned by digest.
 
 const ARTIFACT_CHECK_JOB: &str = "    runs-on: macos-latest\n    steps:\n      - run: echo checked";

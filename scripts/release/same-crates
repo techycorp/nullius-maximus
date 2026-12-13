@@ -1,0 +1,41 @@
+#!/usr/bin/env bun
+// Usage: scripts/release/same-crates <manifest.json> <package-dir>
+//
+// Checks that the crates packaged again into <package-dir> (`cargo package
+// --locked --no-verify`, target/package) are the bytes artifact-check
+// checked: each crate the manifest lists must be there as its file, with the
+// sha256 the manifest records. publish-crates runs it before its auth step,
+// as `cargo publish` packages the crates again rather than uploading the
+// checked files; artifact-check runs it on another runner in every dry run.
+// Names each problem and exits 1 (also when the manifest lists no crate);
+// exit 0 when there is none, 2 on bad usage.
+
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { sha256 } from "./artifacts.ts";
+
+type Listed = { readonly registry: string; readonly file: string; readonly sha256: string };
+
+const args = process.argv.slice(2);
+const [manifestPath, dir, ...rest] = args;
+if (!manifestPath || !dir || rest.length > 0) {
+  console.error("same-crates: usage: same-crates <manifest.json> <package-dir>");
+  process.exit(2);
+}
+
+const listed = (JSON.parse(readFileSync(manifestPath, "utf8")) as { artifacts: readonly Listed[] }).artifacts;
+const crates = listed.filter((a) => a.registry === "crates");
+
+const problem = (c: Listed): string | undefined => {
+  const path = join(dir, c.file);
+  if (!existsSync(path)) return `${c.file}: not packaged`;
+  const got = sha256(readFileSync(path));
+  return got === c.sha256 ? undefined : `${c.file}: packaged with sha256 ${got}, not the checked ${c.sha256}`;
+};
+
+const problems = crates.length === 0 ? ["the manifest lists no crate"] : crates.flatMap((c) => problem(c) ?? []);
+if (problems.length > 0) {
+  for (const p of problems) console.error(`same-crates: ${p}`);
+  process.exit(1);
+}
+console.log(`same-crates: ${crates.length} crates have the checked sha256`);

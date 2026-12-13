@@ -117,7 +117,9 @@ jobs:
           cache_max_age_days: 0
 
       # The Rubies `rb-check`'s other_rubies.rb runs. Installed for every
-      # scope, so the mise cache a run saves always holds them.
+      # scope, so the mise cache a run saves always holds them. They aren't
+      # in the mise key: changing them needs a cache_key_prefix bump here
+      # and in cache-warm.yml.
       # The macOS image's clang 21 adds -Wdefault-const-init-field-unsafe, which
       # Ruby 3.1.7's headers trip; its socket extension's configure checks run
       # with -Werror, fail, and leave socket unbuilt (ext/socket/mkmf.log). So
@@ -130,6 +132,14 @@ jobs:
           fi
           mise install ruby@3.1.7 ruby@4.0.9
           mise exec ruby@3.1.7 -- ruby -e 'require "socket"'
+
+      # mise-action's post step saves the cache whatever the job's result,
+      # and an exact hit never saves again: a failed or cancelled run's data
+      # (a Ruby built without socket, half an install) would stick for every
+      # PR. So it's removed, and the post step finds nothing to save.
+      - name: Drop a failed run's mise data
+        if: failure() || cancelled()
+        run: rm -rf "${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: needs.scope.outputs.suites != ''

@@ -1,12 +1,20 @@
 # Saves the mise cache (mise.toml's tools and the other Rubies, which are
 # built from source) on master, where every PR's run can restore it: with no
 # CI run on master, a cache a PR saves is seen only by that PR. Runs on a
-# push to master only when the mise key's inputs change (the root config
-# files mise-action hashes; tests/cache_warm_workflow.rs) or this job does
-# (a cache_key_prefix bump, new other Rubies). Not a test run: it runs no
-# gate, builds nothing else, and no PR waits on it. Its mise steps are
-# ci.yml's check job's, line for line, so the keys match. The cargo cache
-# isn't warmed here: each PR's run saves its own, keyed by its job.
+# push to master that changes the root config files mise-action hashes
+# (tests/cache_warm_workflow.rs) or this file, and by hand
+# (workflow_dispatch). Not a test run: it runs no gate, builds nothing
+# else, and no PR waits on it. Its mise steps are ci.yml's check job's,
+# line for line, so the keys match. The cargo cache isn't warmed here.
+#
+# The key holds the prefix, the platform (with the runner image, ImageOS),
+# the mise version and the config files' hash; not the other Rubies, and no
+# date. So:
+# - a change to the other Rubies, or a red warm run, needs a
+#   cache_key_prefix bump in both workflows (the push then re-warms);
+# - a new runner image, or the cache evicted after 7 days unused, isn't
+#   re-warmed on its own: PRs then save their own, as before this job, until
+#   it is run by hand.
 name: Cache warm
 
 on:
@@ -49,6 +57,7 @@ on:
       - 'mise.*.lock'
       - '.tool-versions'
       - '.github/workflows/cache-warm.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -95,3 +104,11 @@ jobs:
           fi
           mise install ruby@3.1.7 ruby@4.0.9
           mise exec ruby@3.1.7 -- ruby -e 'require "socket"'
+
+      # mise-action's post step saves the cache whatever the job's result,
+      # and an exact hit never saves again: a failed or cancelled run's data
+      # (a Ruby built without socket, half an install) would stick for every
+      # PR. So it's removed, and the post step finds nothing to save.
+      - name: Drop a failed run's mise data
+        if: failure() || cancelled()
+        run: rm -rf "${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"

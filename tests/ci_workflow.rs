@@ -141,9 +141,17 @@ fn every_other_check_step_runs_exactly_when_the_scope_is_not_empty() {
     let steps = steps(&block(&ls, "check", 2));
     assert!(steps.len() > 5, "{steps:?}");
     let macos = format!("runner.os == 'macOS' && {ON_SUITES}");
+    // The one exception drops a failed run's mise data and changes no
+    // result (tests/cache_warm_workflow.rs pins it whole).
+    let guard = "Drop a failed run's mise data";
     for s in &steps[1..] {
         let cond = field(s, "if").unwrap_or_else(|| panic!("no if: {s:?}"));
-        assert!(cond == ON_SUITES || cond == macos, "{s:?}");
+        if field(s, "name") == Some(guard) {
+            assert_eq!(cond, "failure() || cancelled()", "{s:?}");
+            assert_eq!(s.len(), 3, "{s:?}");
+        } else {
+            assert!(cond == ON_SUITES || cond == macos, "{s:?}");
+        }
     }
 }
 

@@ -87,7 +87,9 @@ fn trigger_paths(text: &str) -> Vec<String> {
 fn it_runs_only_on_a_push_to_master_that_changes_the_mise_key() {
     let text = warm();
     let ls = lines(&text);
-    assert_eq!(children(&ls, "on", 0), ["push"]);
+    // A push, or by hand (workflow_dispatch) to re-warm after an image
+    // change, an eviction or a cache_key_prefix bump.
+    assert_eq!(children(&ls, "on", 0), ["push", "workflow_dispatch"]);
     let on = block(&ls, "on", 0);
     let push = block(&on, "push", 2);
     assert!(push.contains(&"    branches: [master]"), "{push:?}");
@@ -163,7 +165,12 @@ fn it_warms_only_the_mise_cache_and_runs_no_gate() {
         .collect();
     assert_eq!(
         kinds,
-        ["actions/checkout", "jdx/mise-action", "Other Rubies"]
+        [
+            "actions/checkout",
+            "jdx/mise-action",
+            "Other Rubies",
+            "Drop a failed run's mise data",
+        ]
     );
     let code = ls.join("\n");
     for word in ["just ", "cargo ", "rust-cache"] {
@@ -171,8 +178,9 @@ fn it_warms_only_the_mise_cache_and_runs_no_gate() {
     }
 }
 
-/// The cargo cache stays keyed by the job id, so each PR saves its own full
-/// cache instead of sharing one nothing on master fills.
+/// The cargo cache isn't shared: it stays keyed by the job (and the scope,
+/// tests/ci_workflow.rs), saved by each PR's own runs, instead of one
+/// shared key nothing on master fills.
 #[test]
 fn the_cargo_cache_stays_keyed_per_job() {
     let ci = workflow::read("ci.yml");
@@ -211,4 +219,56 @@ fn it_reads_the_repo_and_nothing_more() {
         assert!(!text.contains(word), "the workflow names {word}");
     }
     workflow::assert_pinned(&text);
+}
+
+/// The guard that keeps a failed or cancelled run's mise data out of the
+/// cache: mise-action's post step saves whatever the job's result
+/// (src/index.ts at the pinned commit: `post()` saves whenever a save key
+/// was recorded), so a Ruby built without socket, or half an install, would
+/// be saved under the key every PR restores, and an exact hit never saves
+/// again. The step right after Other Rubies removes mise's data directory
+/// when anything up to there failed or the run was cancelled; the post
+/// step then finds no directory and saves nothing (it only warns).
+const GUARD: [&str; 3] = [
+    "      - name: Drop a failed run's mise data",
+    "        if: failure() || cancelled()",
+    "        run: rm -rf \"${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}\"",
+];
+
+#[test]
+fn a_failed_or_cancelled_run_saves_no_mise_cache() {
+    for (name, job_key) in [("ci.yml", "check"), ("cache-warm.yml", "warm")] {
+        let text = workflow::read(name);
+        let ls = lines(&text);
+        let all = steps(&block(&ls, job_key, 2));
+        let rubies = all
+            .iter()
+            .position(|s| field(s, "name") == Some("Other Rubies"))
+            .unwrap_or_else(|| panic!("{name}: no Other Rubies"));
+        assert_eq!(
+            all.get(rubies + 1).map(|s| s.as_slice()),
+            Some(&GUARD[..]),
+            "{name}"
+        );
+    }
+}
+
+/// Neither workflow nor either job sets anything that enters mise's key or
+/// its install (MISE_ENV, MISE_DATA_DIR, ...): the check job's only setting
+/// is NMAX_GATE_FORCE, and the warm job has none.
+#[test]
+fn nothing_outside_the_steps_changes_one_mise_key() {
+    let ci = workflow::read("ci.yml");
+    let ci_ls = lines(&ci);
+    let text = warm();
+    let ls = lines(&text);
+    for (name, file) in [("ci.yml", &ci_ls), ("cache-warm.yml", &ls)] {
+        assert!(!file.contains(&"env:"), "{name} has a workflow-level env");
+    }
+    assert_eq!(
+        children(&block(&ci_ls, "check", 2), "env", 4),
+        ["NMAX_GATE_FORCE"]
+    );
+    let job = block(&ls, "warm", 2);
+    assert!(!job.contains(&"    env:"), "{job:?}");
 }

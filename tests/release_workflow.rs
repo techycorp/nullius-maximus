@@ -635,6 +635,58 @@ fn every_rustup_init_install_names_the_same_version_and_sums() {
     }
 }
 
+/// `job`'s lines in release.yml: from its key to the next job's.
+fn release_job(job: &str) -> Vec<String> {
+    let workflow = std::fs::read_to_string(root().join(".github/workflows/release.yml")).unwrap();
+    let is_job_key = |l: &str| {
+        l.len() > 3
+            && l.starts_with("  ")
+            && !l.starts_with("   ")
+            && !l.starts_with("  #")
+            && l.ends_with(':')
+    };
+    let lines: Vec<&str> = workflow.lines().collect();
+    let start = lines
+        .iter()
+        .position(|l| *l == format!("  {job}:"))
+        .unwrap_or_else(|| panic!("release.yml has no job {job}"));
+    let end = lines[start + 1..]
+        .iter()
+        .position(|l| is_job_key(l))
+        .map_or(lines.len(), |i| start + 1 + i);
+    lines[start..end]
+        .iter()
+        .map(|l| l.trim().to_owned())
+        .collect()
+}
+
+// The addon and wheel builds stamp a bare commit, never `-dirty`: each job
+// fails when the tree is dirty after its build.
+#[test]
+fn every_addon_and_wheel_build_job_checks_the_tree_after_its_build() {
+    for job in [
+        "node-build-darwin",
+        "node-build-linux",
+        "py-wheels-darwin",
+        "py-wheels-linux",
+    ] {
+        let lines = release_job(job);
+        let build = lines
+            .iter()
+            .position(|l| l == "- name: Build")
+            .unwrap_or_else(|| panic!("{job} has no Build step"));
+        let guard = lines
+            .iter()
+            .position(|l| l.starts_with("dirty=$(git status --porcelain"))
+            .unwrap_or_else(|| panic!("{job} doesn't check the tree"));
+        assert!(guard > build, "{job} checks the tree before its build");
+        assert!(
+            lines[guard..].iter().any(|l| l == "exit 1"),
+            "{job}'s check never fails"
+        );
+    }
+}
+
 // 15. Every container and service image is pinned by digest.
 
 const ARTIFACT_CHECK_JOB: &str = "    runs-on: macos-latest\n    steps:\n      - run: echo checked";

@@ -1043,8 +1043,9 @@ fn artifact_check_must_pass_a_wheel_extension_holding_the_commit_before_hex_lett
     assert_eq!(stdout(&out), "artifact-check: ok (18 artifacts)\n");
 }
 
-// The literal after the commit may start with `-`; only `-dirty` marks a
-// dirty tree.
+// The literal after the commit may start with `-`; only `-dirty` is the
+// mark the addon and gem builds add for a dirty tree (the wheel build adds
+// none; its release jobs refuse a dirty tree).
 #[test]
 fn artifact_check_must_pass_a_wheel_extension_holding_the_commit_before_a_dash_literal() {
     let dir = artifacts("wheel-commit-dash");

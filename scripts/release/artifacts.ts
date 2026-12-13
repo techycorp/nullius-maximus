@@ -279,10 +279,11 @@ const jsonMember = (members: readonly Member[], path: string): Json | undefined 
 const recorded = (entry: Entry, where: string, field: string, got: unknown, want: unknown): readonly string[] =>
   got === want ? [] : [`${entry.file}: ${where} records ${field} ${got === undefined ? "none" : String(got)}, not ${String(want)}`];
 
-/** Whether `bytes` hold `commit` not followed by `-dirty`. Any other byte
- * may follow: the darwin wheel of dry run 3 (run 49044963170) held
- * `<commit>features`, its literals laid end to end, and which literal
- * follows depends on rustc and the linker. */
+/** Whether `bytes` hold `commit` not followed by `-dirty`, the mark the
+ * addon and gem builds add for a dirty tree (scripts/build-addon.mjs,
+ * bindings/ruby/scripts/build-gem.rb). The wheel build adds no mark: its
+ * release jobs fail on a dirty tree instead. Any other byte may follow: the
+ * darwin wheel of dry run 3 (run 49044963170) held `<commit>features`. */
 const holdsCommit = (bytes: Uint8Array, commit: string): boolean =>
   new RegExp(`${commit}(?!-dirty)`).test(Buffer.from(bytes).toString("latin1"));
 

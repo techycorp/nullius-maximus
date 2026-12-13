@@ -355,6 +355,16 @@ jobs:
         run: uv sync --locked --no-install-project --only-group build --python python3
       - name: Build
         run: scripts/build-wheel "$GITHUB_WORKSPACE/bindings/python/.venv/bin/python" --out "$GITHUB_WORKSPACE/dist"
+      - name: Clean tree
+        # The wheel stamps a bare commit, never -dirty: the tree must match
+        # it. dist/ holds the wheel this job just built.
+        run: |
+          dirty=$(git status --porcelain -- ':!dist')
+          if [ -n "$dirty" ]; then
+            echo "::error::the build left the tree dirty:"
+            echo "$dirty"
+            exit 1
+          fi
       - name: Wheel
         env:
           WHEEL: nmax-${{ needs.verify-version.outputs.version }}-cp310-abi3-macosx_11_0_arm64.whl
@@ -428,6 +438,16 @@ jobs:
         run: uv sync --locked --no-install-project --only-group build --python /opt/python/cp310-cp310/bin/python
       - name: Build
         run: scripts/build-wheel "$GITHUB_WORKSPACE/bindings/python/.venv/bin/python" --out "$GITHUB_WORKSPACE/dist" --compatibility manylinux_2_28
+      - name: Clean tree
+        # The wheel stamps a bare commit, never -dirty: the tree must match
+        # it. dist/ holds the wheel this job just built.
+        run: |
+          dirty=$(git status --porcelain -- ':!dist')
+          if [ -n "$dirty" ]; then
+            echo "::error::the build left the tree dirty:"
+            echo "$dirty"
+            exit 1
+          fi
       - name: Wheel
         env:
           WHEEL: nmax-${{ needs.verify-version.outputs.version }}-cp310-abi3-${{ matrix.platform }}.whl

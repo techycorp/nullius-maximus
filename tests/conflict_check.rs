@@ -36,15 +36,14 @@ const LOCATING_VARS: [&str; 11] = [
 ];
 
 /// `cmd` with none of `LOCATING_VARS`, so under a pre-commit hook its git
-/// never writes to the hook's repo or index. The user's and the system's
-/// config files still apply (setting GIT_CONFIG_GLOBAL here is refused by
-/// this machine's safety hook): color.grep is overridden by the script's
-/// --no-color, and a core.autocrlf with core.safecrlf setting would fail
-/// `repo()`'s `git add`, loudly.
+/// never writes to the hook's repo or index, and with neither the user's
+/// nor the system's git config, as crates/nmax/tests/tempgit does.
 fn isolated(mut cmd: Command) -> Command {
     for v in LOCATING_VARS {
         cmd.env_remove(v);
     }
+    cmd.env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1");
     cmd
 }
 

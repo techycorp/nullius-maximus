@@ -17,8 +17,10 @@
 #
 # Per path, first match wins:
 #   CHANGELOG.md: always (scripts/version-check reads it)
-#   docs/python.md: python; docs/product.md: node python ruby (each suite's
-#   example tests read them; tests/gate_scope.rs finds every doc code reads)
+#   docs/python.md: python, whose example tests read it
+#   docs/product.md: python reads it; node and ruby, whose product examples
+#   name it, are included to be safe (tests/gate_scope.rs finds every doc
+#   the code names)
 #   docs/**, and *.md at the root except README.md: nothing
 #   Cargo.toml, Cargo.lock or THIRD-PARTY-NOTICES anywhere: all
 #   bindings/node/**: node; bindings/python/**: python; bindings/ruby/**: ruby

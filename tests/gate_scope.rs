@@ -313,7 +313,10 @@ fn a_missing_origin_master_runs_everything_with_a_warning() {
     assert!(o.status.success(), "{o:?}");
     assert_eq!(String::from_utf8_lossy(&o.stdout), format!("{ALL}\n"));
     let err = String::from_utf8_lossy(&o.stderr);
-    assert!(err.contains("origin/master") && err.contains("every suite"), "{err}");
+    assert!(
+        err.contains("origin/master") && err.contains("every suite"),
+        "{err}"
+    );
 }
 
 #[test]

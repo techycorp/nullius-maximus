@@ -70,10 +70,10 @@
 //     refused. Not seen: images a step or an action pulls (`docker run`,
 //     rb-sys-dock, Docker-container actions).
 // 16. every jdx/mise-action (any case) names version: X.Y.Z and sha256: of
-//     64 hex digits, each a literal or `${{ env.X }}` naming a workflow env
-//     value of that form; sha256 may also be `${{ <c> && env.A || ... ||
-//     env.Z }}`, each condition `runner.os` or `runner.arch` == '<word>' and
-//     every env value 64 hex digits, so no branch is empty. Then it installs
+//     64 lowercase hex digits, each a literal, `${{ env.X }}` naming a
+//     workflow env value of that form, or `${{ <c> && env.A || ... || env.Z
+//     }}`, each condition `runner.os` or `runner.arch` == '<word>' and every
+//     env value of that form, so no branch is empty. Then it installs
 //     one mise, checked against our hash of its binary (an empty sha256
 //     makes it check the download against mise's signed packslip instead).
 // 17. rustup runs only as release.yml's exact lines: every line of a
@@ -450,7 +450,7 @@ for (const name of names) {
     const refusedWhy = REFUSED_ACTIONS[uses.split("@")[0]];
     if (refusedWhy) say(`${name} uses ${uses.split("@")[0]}, which ${refusedWhy}`);
     if (MISE_ACTION.test(uses) && !(pinnedTo(inputs.version, MISE_VERSION, workflowEnv) && pinnedTo(inputs.sha256, SHA256, workflowEnv))) {
-      say(`${name}: jdx/mise-action needs version: X.Y.Z and sha256: 64 hex digits, as literals or workflow env values`);
+      say(`${name}: jdx/mise-action needs version: X.Y.Z and sha256: 64 hex digits, as literals, workflow env values or per-runner branches of them`);
     }
     if (MISE_ACTION.test(uses) && inputs.cache !== false) {
       say(`${name}: jdx/mise-action caches unless given cache: false`);

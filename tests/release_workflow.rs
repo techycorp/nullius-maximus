@@ -854,7 +854,7 @@ fn a_matrix_image_pinned_by_digest_passes() {
 // 16. mise-action installs a pinned mise, checked by sha256.
 
 const MISE_SUM: &str = "6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6";
-const MISE_PROBLEM: &str = "build: jdx/mise-action needs version: X.Y.Z and sha256: 64 hex digits, as literals or workflow env values";
+const MISE_PROBLEM: &str = "build: jdx/mise-action needs version: X.Y.Z and sha256: 64 hex digits, as literals, workflow env values or per-runner branches of them";
 const MISE_EXPR: &str = "${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}";
 
 /// good.yml with mise-action given `version` and `sha256`, and the workflow `env` lines.

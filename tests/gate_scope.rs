@@ -611,8 +611,12 @@ fn every_doc_the_code_names_gives_what_its_reader_needs() {
     // (doc, reader, what the reader needs)
     let mut found: Vec<(&str, &str, &str)> = Vec::new();
     for reader in files.iter().copied().filter(|f| is_reader(f)) {
-        let text = std::fs::read_to_string(root().join(reader))
-            .unwrap_or_else(|e| panic!("{reader}: {e}; a binary file needs a skip here"));
+        // A tracked file deleted from the working tree reads nothing; one
+        // that isn't UTF-8 still fails.
+        let text = match std::fs::read_to_string(root().join(reader)) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            r => r.unwrap_or_else(|e| panic!("{reader}: {e}")),
+        };
         for doc in &docs {
             let base = doc.rsplit('/').next().unwrap();
             if text.lines().any(|l| names(reader, l, base)) {
@@ -621,7 +625,8 @@ fn every_doc_the_code_names_gives_what_its_reader_needs() {
         }
     }
     // Known reads, each by the file that reads it, so the scan provably
-    // covers each kind of reader: a binding, an always-run script, crates/.
+    // covers each kind of reader: a binding, an always-run script, the root
+    // tests, crates/.
     for want in [
         (
             "docs/python.md",
@@ -629,6 +634,7 @@ fn every_doc_the_code_names_gives_what_its_reader_needs() {
             "python",
         ),
         ("CHANGELOG.md", "scripts/version-check", "always"),
+        ("CHANGELOG.md", "tests/version_agree.rs", "always"),
         ("README.md", "crates/nmax/tests/readme_example.rs", "all"),
     ] {
         assert!(found.contains(&want), "the scan missed {want:?}: {found:?}");

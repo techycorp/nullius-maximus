@@ -782,6 +782,27 @@ fn an_image_not_given_as_a_literal_map_string_or_matrix_list_is_refused() {
             FROM_MATRIX.to_owned(),
             unresolved.to_owned(),
         ),
+        // a nested reference, its list or include item an expression
+        (
+            format!(
+                "        t: [\"${{{{ fromJSON(vars.T) }}}}\", {{image: \"{pinned}\"}}]\n{INCLUDE}"
+            ),
+            "    container: ${{ matrix.t.image }}\n".to_owned(),
+            "build's image ${{ matrix.t.image }} isn't pinned by @sha256: digest".to_owned(),
+        ),
+        (
+            format!(
+                "        t: [{{image: \"{pinned}\"}}]\n{INCLUDE}          - t: ${{{{ fromJSON(vars.T) }}}}\n"
+            ),
+            "    container: ${{ matrix.t.image }}\n".to_owned(),
+            "build's image ${{ matrix.t.image }} isn't pinned by @sha256: digest".to_owned(),
+        ),
+        // a matrix value that is itself a map holding the image
+        (
+            format!("        c: [{{image: \"{pinned}\"}}]\n{INCLUDE}"),
+            "    container: ${{ matrix.c }}\n".to_owned(),
+            "isn't pinned by @sha256: digest".to_owned(),
+        ),
         // services not a map
         (
             INCLUDE.to_owned(),

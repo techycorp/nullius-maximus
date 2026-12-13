@@ -59,11 +59,12 @@
 //     PyO3/maturin-action, which pipes downloaded installers into sh in its
 //     container. Other actions' insides are not inspected.
 // 15. every job's `container:` and `services:` image is pinned by @sha256:
-//     digest: a literal string or map, or `${{ matrix.<key> }}` resolved from
-//     the job's literal matrix lists; services must be a map. A matrix, key,
-//     include or include item given as an expression leaves the reference
-//     unresolved, so it is refused. Not seen: images a step or an action
-//     pulls (`docker run`, rb-sys-dock, Docker-container actions).
+//     digest: a literal string or map, or `${{ matrix.<key> }}` (one key)
+//     resolved from the job's literal matrix lists to strings; services
+//     must be a map. A matrix, key, include or include item given as an
+//     expression, or a nested reference, stays unresolved, so it is
+//     refused. Not seen: images a step or an action pulls (`docker run`,
+//     rb-sys-dock, Docker-container actions).
 // 16. every jdx/mise-action (any case) names version: X.Y.Z and sha256: of
 //     64 hex digits, each a literal or `${{ env.X }}` naming a workflow env
 //     value of that form; sha256 may also be `${{ <c> && env.A || ... ||
@@ -280,18 +281,18 @@ const matrixValues = (matrix: Map | undefined, path: string[]): unknown[] => {
   return [...listed, ...included].filter((v) => v !== undefined);
 };
 
-/** Every value a job key can take: a literal, or the matrix values a
- * `${{ matrix.<path> }}` refers to. */
+/** Every value an image key can take: a literal, or the matrix values a
+ * one-key `${{ matrix.<key> }}` refers to (rule 15). */
 const resolved = (job: Job, value: unknown): unknown[] => {
-  const ref = typeof value === "string" ? value.match(/^\$\{\{\s*matrix\.([A-Za-z0-9_.-]+)\s*\}\}$/) : null;
+  const ref = typeof value === "string" ? value.match(/^\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}$/) : null;
   if (!ref) return [value];
   const matrix = job.strategy?.matrix;
-  const [head] = ref[1].split(".");
+  const head = ref[1];
   const opaque =
     !isMap(matrix) ||
     (matrix[head] !== undefined && !Array.isArray(matrix[head])) ||
     (matrix.include !== undefined && (!Array.isArray(matrix.include) || !matrix.include.every(isMap)));
-  const values = matrixValues(matrix, ref[1].split("."));
+  const values = matrixValues(matrix, [head]);
   return opaque || values.length === 0 ? [value, ...values] : values;
 };
 
@@ -302,7 +303,7 @@ const imagesOf = (name: string, job: Job): unknown[] => {
   const services = isMap(raw.services) ? Object.values(raw.services) : [];
   if (raw.services !== undefined && !isMap(raw.services)) say(`${name}'s services must be a map of service ids`);
   return [...(raw.container === undefined ? [] : [raw.container]), ...services].flatMap((v) =>
-    resolved(job, named(v)).flatMap((r) => resolved(job, named(r))),
+    resolved(job, named(v)),
   );
 };
 const PINNED_IMAGE = /@sha256:[0-9a-f]{64}$/;

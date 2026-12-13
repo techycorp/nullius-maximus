@@ -37,9 +37,9 @@ check-all:
 
 # The always-run checks, then each suite named (rust, node, python, ruby), in
 # the whole gate's order; `always` (gate-scope's word for no suite but the
-# always-run checks) adds nothing. Without the rust suite, the root crate's tests and
-# the node and python crates' clippy and tests run on their own; with it, its
-# workspace-wide clippy and tests cover them. A suite set already passed on
+# always-run checks) adds nothing. Without the rust suite, the root crate's
+# tests and the node and python crates' clippy and tests run on their own;
+# with it, its workspace-wide clippy and tests cover them. A suite set already passed on
 # this tree is skipped (scripts/gate-memo.sh, keyed by the suites;
 # NMAX_GATE_FORCE=1 runs it anyway). NMAX_GATE_DRY_RUN=1 prints the plan and
 # runs nothing.

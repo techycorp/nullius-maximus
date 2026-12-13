@@ -3,8 +3,8 @@
 //! job maps the PR's changes to the gate's suites (`scripts/gate-scope`
 //! against the merge base with the PR's base); the `check` matrix, whose
 //! three job names are the ruleset's required checks, always reports, runs
-//! `just gate` with those suites, and skips every step when there are none,
-//! so a docs-only PR still gets its required checks, green. Read as text,
+//! `just gate` with that scope, and skips every step when the scope is
+//! empty, so a docs-only PR still gets its required checks, green. Read as text,
 //! line by line: the file is flat enough.
 
 mod workflow;

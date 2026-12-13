@@ -229,6 +229,13 @@ Each quote is from the subject's own docs or code, at a pinned commit and line:
   - [`src/rate_limiter.rs` L27, L35, L52](https://github.com/rust-lang/crates.io/blob/bc85daf65b52117f70b289f191c8585879f0f420/src/rate_limiter.rs#L27-L52):
     `LimitedAction::PublishNew => 10 * 60`, burst `LimitedAction::PublishNew => 5`, and the message "You have
     published too many new crates in a short period of time".
+- mise-action, at `924e7c5`, the commit `release.yml` pins (read through GitHub's contents API on 2026-12-12)
+  - [`src/index.ts` L1059-L1066](https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/src/index.ts#L1059-L1066): `verifyDownloadedMiseAsset` begins
+    `if (core.getInput('sha256')) {` then `return`, so with `sha256` set the downloaded asset gets none of its checks
+    (the signed packslip among them).
+  - [the same file, L736-L744](https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/src/index.ts#L736-L744): `const want = core.getInput('sha256')`,
+    `const fileBuffer = await fs.promises.readFile(miseBinPath)`, and on a different hash "SHA256 mismatch: expected
+    ${want}, got ${got} for ${miseBinPath}".
 - npm
   - [trusted publishers page L37-L53](https://github.com/npm/documentation/blob/98bb17872b276e8bbae8637c62cdcf65e8f63b3b/content/packages-and-modules/securing-your-code/trusted-publishers.mdx#L37-L53):
     the package's settings → "Trusted Publisher", and the GitHub Actions fields "Organization or user", "Repository",
@@ -332,10 +339,8 @@ Observed in the release dry runs on 2026-12-12: run 49042023826 (dry run 1), 490
 - **mise 2026.11.14:** each `MISE_SHA256_*` is the raw binary's line in that release's `SHASUMS256.txt`; our own hash
   of the linux-x64 raw binary agreed, and so did the CI pull request's (2026-12-12). A reviewer checked the file's
   minisign signature against the key in mise-action and hashed the binary extracted from each `.tar.gz` and
-  `.tar.zst` (review batch 6, 2026-12-12). With `sha256` set, mise-action checks the extracted binary instead of
-  mise's signed packslip (source claim, jdx/mise-action 924e7c586e33d7d4bae9c14e26c5d22e2beb6e78, `src/index.ts`:
-  "The signed packslip is the primary assertion.", "A configured `sha256` is verified instead", "SHA256 mismatch:
-  expected ${want}, got ${got} for ${miseBinPath}").
+  `.tar.zst` (review batch 6, 2026-12-12). What mise-action does with `sha256` set is under
+  [Sources](#sources), mise-action.
 - **No `mise.lock`:** tool downloads (bun, node, uv, ruby, cargo-about, actionlint) are pinned by version in
   `mise.toml` and checked only as mise's backends check them. A lock written by the pinned mise is a follow-up.
 - **rustup-init 1.29.3:** the two sha256 values in `release.yml` are the published `.sha256` files'; our own hash of

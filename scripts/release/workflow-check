@@ -74,8 +74,8 @@
 //     workflow env value of that form, or `${{ <c> && env.A || ... || env.Z
 //     }}`, each condition `runner.os` or `runner.arch` == '<word>' and every
 //     env value of that form, so no branch is empty. Then it installs
-//     one mise, checked against our hash of its binary (an empty sha256
-//     makes it check the download against mise's signed packslip instead).
+//     one mise, checked against our hash of its binary, and skips its own
+//     checks of the download (docs/releasing.md, Sources, mise-action).
 // 17. rustup runs only as release.yml's exact lines: every line of a
 //     step's run: text or with: input that names rustup once continued
 //     words are joined as bash joins them and quotes and backslashes are

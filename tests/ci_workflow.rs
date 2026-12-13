@@ -240,7 +240,9 @@ fn mise_is_pinned_and_checked_on_every_runner() {
     // The include block is exactly one two-line entry per runner, in the
     // os list's order: `- os: <runner>`, then `mise_sha256: <64 hex>`. No
     // other item or key, since a later include item would overwrite the
-    // pin.
+    // pin. Which platform's checksum belongs to which runner isn't checked
+    // here (that needs the release's checksums file); a swap fails closed,
+    // with a mismatch on every run.
     let include = &block(&strategy, "include", 8)[1..];
     assert_eq!(include.len(), 2 * runners.len(), "{include:?}");
     for (runner, pair) in runners.iter().zip(include.chunks(2)) {
@@ -249,7 +251,8 @@ fn mise_is_pinned_and_checked_on_every_runner() {
             .strip_prefix("            mise_sha256: ")
             .unwrap_or_else(|| panic!("{runner}: {:?} is not its mise_sha256", pair[1]));
         assert!(
-            sha.len() == 64 && sha.chars().all(|c| c.is_ascii_hexdigit()),
+            // Lowercase: mise-action compares it with a lowercase hex digest.
+            sha.len() == 64 && sha.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')),
             "{runner}: {sha}"
         );
     }

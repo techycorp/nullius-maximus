@@ -326,6 +326,90 @@ fn a_missing_base_fails_and_says_so() {
     assert_eq!(o.status.code(), Some(1), "{o:?}");
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(err.contains("origin/nowhere"), "{err}");
+    // An explicit --base never falls back, origin/master included.
+    let o = run(&r, &["--base", "origin/master"]);
+    assert_eq!(o.status.code(), Some(1), "{o:?}");
+}
+
+/// Git's own reason for a missing merge base reaches stderr.
+#[test]
+fn gits_reason_for_no_merge_base_is_shown() {
+    let r = repo("git-reason");
+    let o = run(&r, &["--base", "nowhere"]);
+    assert_eq!(o.status.code(), Some(1), "{o:?}");
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        err.contains("fatal: Not a valid object name nowhere"),
+        "{err}"
+    );
+}
+
+/// A repo whose `origin` is a real (bare) remote with `master`, on a branch
+/// `topic` cut from it with one committed ruby change.
+fn with_origin(test: &str) -> PathBuf {
+    let d = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("gate-scope-{test}"));
+    let _ = std::fs::remove_dir_all(&d);
+    let r = d.join("repo");
+    std::fs::create_dir_all(&r).unwrap();
+    git(&r, &["init", "-q", "-b", "master"]);
+    for path in ["bindings/ruby/lib/a.rb", "bindings/python/src/a.py"] {
+        write(&r, path, &format!("{path}\n"));
+    }
+    git(&r, &["add", "."]);
+    git(&r, &["commit", "-q", "-m", "test: base"]);
+    let origin = d.join("origin.git");
+    git(
+        &d,
+        &["clone", "-q", "--bare", "repo", origin.to_str().unwrap()],
+    );
+    git(&r, &["remote", "add", "origin", origin.to_str().unwrap()]);
+    git(&r, &["fetch", "-q", "origin"]);
+    git(&r, &["switch", "-q", "-c", "topic"]);
+    write(&r, "bindings/ruby/lib/a.rb", "changed\n");
+    git(&r, &["commit", "-qam", "test: ruby"]);
+    r
+}
+
+/// The control for the fallback: with origin/master there, the no-option
+/// run gives exactly the change's suite and says nothing.
+#[test]
+fn with_origin_master_the_default_run_gives_the_changes_suite() {
+    let r = with_origin("origin");
+    let o = run(&r, &[]);
+    assert!(o.status.success(), "{o:?}");
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "ruby\n");
+    assert_eq!(String::from_utf8_lossy(&o.stderr), "");
+}
+
+/// A local branch named `origin/master` doesn't stand in for the remote's.
+#[test]
+fn a_local_branch_named_origin_master_is_not_the_base() {
+    let r = with_origin("shadow");
+    git(&r, &["branch", "origin/master", "HEAD"]);
+    let o = run(&r, &[]);
+    assert!(o.status.success(), "{o:?}");
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "ruby\n");
+}
+
+/// From a subdirectory, the whole repo's changes count, untracked files
+/// outside that directory and a `diff.relative` config included.
+#[test]
+fn a_run_from_a_subdirectory_sees_the_whole_repo() {
+    let r = with_origin("subdir");
+    write(&r, "bindings/python/src/new.py", "untracked\n");
+    let o = common::output_within(
+        Command::new(root().join("scripts/gate-scope"))
+            .current_dir(r.join("bindings/ruby"))
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("GIT_INDEX_FILE")
+            .env_remove("GIT_COMMON_DIR")
+            .env("GIT_CONFIG_COUNT", "1")
+            .env("GIT_CONFIG_KEY_0", "diff.relative")
+            .env("GIT_CONFIG_VALUE_0", "true"),
+    );
+    assert!(o.status.success(), "{o:?}");
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "python ruby\n");
 }
 
 /// The docs a suite's code reads give that suite: the python suite's

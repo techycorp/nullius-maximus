@@ -71,6 +71,8 @@ just placeholders-publish                          # publishes each placeholder
   - Run `just placeholders-publish` again about 10 minutes after each such failure: twice, if the account published
     no other new crate that day.
 - **npm:** it may ask for a one-time password per package, and tags each placeholder `latest` until 0.6.0 replaces it.
+  - npm puts each package through its staged publishing first: observed 2026-12-13, for 0.6.0, each package showed a
+    "Temporary Holding Version", 0.0.0-stage, before 0.0.0 appeared.
 - **Refusals:** the script refuses under GitHub Actions, and refuses any version but 0.0.0.
 
 **Then log out and revoke:**
@@ -143,6 +145,8 @@ First release only. For each of the four packages: its settings on npmjs.com →
 - the four values;
 - Allowed actions: tick `npm publish`, since the workflow publishes directly. Otherwise a new configuration allows only
   `npm stage publish`.
+  - The form warns that "Allow npm publish" is "not recommended", because staged publishing is the default (observed
+    2026-12-13). Tick it anyway: `release.yml` runs plain `npm publish`, not `npm stage publish`.
 
 A configuration that hasn't published within 2 days expires. An expired one can't be edited: delete it and create it
 again.
@@ -205,18 +209,27 @@ A pending publisher expires 12 hours after it's created. Tag within that window,
    - RubyGems: the `techycorp-nmax` gem page → Trusted publishers;
    - each lists the four values, and the pending lists are empty.
 3. **The GitHub release exists:** `gh release view v0.6.0 --repo techycorp/nullius-maximus`.
-4. **First release only, retire the placeholders.** Log in as in step 1, with a crates.io token scoped `yank`, then:
+4. **First release only, retire the placeholders.**
+   - crates.io: yank 0.0.0 of each of the seven crates from the web, logged in: the crate's versions page
+     (`https://crates.io/crates/<crate>/versions`) → ⋯ → Yank. No yank token is needed (observed 2026-12-13, after
+     0.6.0's release run 49130490007). With a token scoped `yank` instead, `cargo login` as in step 1, then:
 
-   ```sh
-   for c in nmax-core nmax-html nmax-fetch nmax-source nmax-macros nmax nullius-maximus; do cargo yank --registry crates-io --version 0.0.0 "$c"; done
-   for p in nmax-darwin-arm64 nmax-linux-arm64-gnu nmax-linux-x64-gnu nmax; do npm deprecate --registry https://registry.npmjs.org/ "@techycorp/$p@0.0.0" "placeholder; use 0.6.0 or later"; done
-   cargo logout --registry crates-io
-   npm logout --registry https://registry.npmjs.org/
-   ```
+     ```sh
+     for c in nmax-core nmax-html nmax-fetch nmax-source nmax-macros nmax nullius-maximus; do cargo yank --registry crates-io --version 0.0.0 "$c"; done
+     cargo logout --registry crates-io
+     ```
 
-   Revoke the tokens as in step 1.
+   - npm: deprecate both 0.0.0 and staged publishing's 0.0.0-stage (step 1). `npm login` as in step 1, then:
+
+     ```sh
+     for p in nmax-darwin-arm64 nmax-linux-arm64-gnu nmax-linux-x64-gnu nmax; do for v in 0.0.0 0.0.0-stage; do npm deprecate --registry https://registry.npmjs.org/ "@techycorp/$p@$v" "placeholder; use 0.6.0 or later"; done; done
+     npm logout --registry https://registry.npmjs.org/
+     ```
+
+   Revoke any token as in step 1.
 5. **First release only, lock npm to trusted publishing:** for each of the four packages, Settings → Publishing access
    → "Require two-factor authentication and disallow tokens" → Update Package Settings.
+   - Left off for now after 0.6.0, on the maintainer's decision (2026-12-13).
 
 ## Recovery
 
@@ -231,6 +244,7 @@ A pending publisher expires 12 hours after it's created. Tag within that window,
   - If `verify-published` names a crate whose served bytes differ from the checked ones (A16), 0.6.0 can't be
     completed on crates.io. Yank its crates (`cargo yank --version 0.6.0 <crate>`, each of the seven), fix the
     cause, and release the next patch version; npm, PyPI and RubyGems keep what they published.
+  - crates.io also yanks from the web, with no yank token: the crate's versions page → ⋯ → Yank (step 6.4).
 - **`publish-npm`'s Publish step fails to authenticate** (npm exchanges the OIDC token inside `npm publish`; there is
   no separate credential step): check whether the package's trusted publisher has expired (step 3).
   If it has, delete it, create it again, then re-run the job.

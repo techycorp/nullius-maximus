@@ -1,6 +1,7 @@
 //! `scripts/gate-scope`: the changed paths in, the gate's suites out (`rust`,
-//! `node`, `python`, `ruby`, in that order, space-separated on one line; an
-//! empty line for none). Docs only means no suite; a binding's own files mean
+//! `node`, `python`, `ruby`, in that order, space-separated on one line;
+//! `always` for no suite but the always-run checks; an empty line for
+//! nothing). Docs only means no suite; a binding's own files mean
 //! its suite; a shared input or any path the mapping doesn't know means every
 //! suite. With `--paths` it maps the paths given; with `--base <rev>` it maps
 //! what changed from the merge base of `<rev>` and HEAD to the working tree,

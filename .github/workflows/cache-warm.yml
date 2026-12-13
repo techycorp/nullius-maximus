@@ -8,11 +8,12 @@
 # line for line, so the keys match. The cargo cache isn't warmed here.
 #
 # The key holds the prefix, the platform (with ImageOS, the image's OS
-# family, such as macos15), the mise version and the config files' hash;
-# not the other Rubies, and no date. So:
-# - a red warm run saves nothing (see the last step): the fix's push
-#   re-warms if it touches this file or the hashed config, else run it by
-#   hand;
+# family: an assumption, from mise-action's src/index.ts comment at
+# 924e7c5, "(e.g. "macos15", "ubuntu24")"), the mise version and the config
+# files' hash; not the other Rubies, and no date. So:
+# - a red warm run saves no tools cache (see the last step; the mise
+#   binary's own cache may still be saved): the fix's push re-warms if it
+#   touches this file or the hashed config, else run it by hand;
 # - a change to the other Rubies needs a cache_key_prefix bump in both
 #   workflows (the push then re-warms);
 # - a new ImageOS, or the cache evicted after 7 days unused, isn't

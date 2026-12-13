@@ -558,8 +558,8 @@ fn a_tracked_cargo_config_is_refused() {
 #[test]
 fn npm_publish_running_scripts_is_refused() {
     let out = check(&broken(
-        "npm publish ./a.tgz --access public --ignore-scripts \\",
-        "npm publish ./a.tgz --access public \\",
+        "npm publish ./dist/a.tgz --access public --ignore-scripts \\",
+        "npm publish ./dist/a.tgz --access public \\",
     ));
     assert_refused(&out, "publish-npm: npm publish without --ignore-scripts");
 }
@@ -576,16 +576,94 @@ fn npm_publish_to_another_registry_is_refused() {
     );
 }
 
-// npm reads `dist/a.tgz` as the GitHub repo `dist/a.tgz` and fails to fetch it.
+// npm reads `dist/a.tgz` as the GitHub repo `dist/a.tgz` and fails to fetch
+// it; the tarball is always `./dist/<name>.tgz`, wherever it sits among the
+// flags.
+const PUBLISH: &str = "npm publish ./dist/a.tgz --access public --ignore-scripts \\";
+
+#[track_caller]
+fn assert_tarball_refused(publish: &str, problem: &str) {
+    assert_refused(&check(&broken(PUBLISH, publish)), problem);
+}
+
 #[test]
 fn npm_publish_of_a_tarball_without_a_dot_slash_path_is_refused() {
-    let out = check(&broken(
-        "npm publish ./a.tgz --access public --ignore-scripts \\",
+    assert_tarball_refused(
         "npm publish \"dist/$file\" --access public --ignore-scripts \\",
+        "publish-npm: npm publish's tarball \"dist/$file\" must be ./dist/<name>.tgz",
+    );
+}
+
+#[test]
+fn npm_publish_of_the_current_directory_is_refused() {
+    assert_tarball_refused(
+        "npm publish ./ --access public --ignore-scripts \\",
+        "publish-npm: npm publish's tarball ./ must be ./dist/<name>.tgz",
+    );
+}
+
+#[test]
+fn npm_publish_of_a_package_directory_is_refused() {
+    assert_tarball_refused(
+        "npm publish ./bindings/node --access public --ignore-scripts \\",
+        "publish-npm: npm publish's tarball ./bindings/node must be ./dist/<name>.tgz",
+    );
+}
+
+#[test]
+fn npm_publish_of_an_absolute_path_outside_dist_is_refused() {
+    assert_tarball_refused(
+        "npm publish /tmp/a.tgz --access public --ignore-scripts \\",
+        "publish-npm: npm publish's tarball /tmp/a.tgz must be ./dist/<name>.tgz",
+    );
+}
+
+#[test]
+fn npm_publish_of_a_file_that_is_not_a_tgz_is_refused() {
+    assert_tarball_refused(
+        "npm publish ./dist/a.tar --access public --ignore-scripts \\",
+        "publish-npm: npm publish's tarball ./dist/a.tar must be ./dist/<name>.tgz",
+    );
+}
+
+#[test]
+fn npm_publish_reads_a_tarball_named_after_its_flags() {
+    assert_tarball_refused(
+        "npm publish --access public --ignore-scripts dist/a.tgz \\",
+        "publish-npm: npm publish's tarball dist/a.tgz must be ./dist/<name>.tgz",
+    );
+}
+
+#[test]
+fn npm_publish_with_its_tarball_after_its_flags_passes() {
+    let out = check(&broken(
+        PUBLISH,
+        "npm publish --access public --ignore-scripts ./dist/a.tgz \\",
     ));
-    assert_refused(
-        &out,
-        "publish-npm: npm publish's tarball \"dist/$file\" must be a path starting with ./ or /",
+    assert!(out.status.success(), "{}", text(&out));
+}
+
+#[test]
+fn npm_publish_naming_no_tarball_says_so() {
+    assert_tarball_refused(
+        "npm publish --access public --ignore-scripts \\",
+        "publish-npm: npm publish names no tarball",
+    );
+}
+
+#[test]
+fn npm_publish_naming_two_tarballs_is_refused() {
+    assert_tarball_refused(
+        "npm publish ./dist/a.tgz ./dist/b.tgz --access public --ignore-scripts \\",
+        "publish-npm: npm publish names more than one tarball",
+    );
+}
+
+#[test]
+fn npm_publish_through_npx_is_held_to_the_same_rule() {
+    assert_tarball_refused(
+        "npx npm@11.20.0 publish dist/a.tgz --access public --ignore-scripts \\",
+        "publish-npm: npm publish's tarball dist/a.tgz must be ./dist/<name>.tgz",
     );
 }
 

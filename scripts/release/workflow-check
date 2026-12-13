@@ -26,8 +26,9 @@
 //     (any case), and the repo (`git ls-files` in --repo, default this repo)
 //     tracks no .npmrc or .cargo/config*;
 // 11. every npm publish carries --ignore-scripts and --registry
-//     https://registry.npmjs.org/, and names its tarball right after publish
-//     as a ./ or / path (npm reads dist/a.tgz as a GitHub repo); every gem
+//     https://registry.npmjs.org/ and names exactly one tarball, wherever it
+//     sits among the flags, as ./dist/<name>.tgz (npm reads dist/a.tgz as a
+//     GitHub repo), `npx npm@<v> publish` included; every gem
 //     push carries --host https://rubygems.org; the workflow has at least one
 //     of each.
 // 12. no step pipes into a shell (`| sh`, `| bash`, `| sudo sh`, ...): a
@@ -66,6 +67,10 @@ const INSTALLERS = [
   /\bbrew\s+install\b/,
   /\bmise\s+(install|use)\b/,
 ];
+// npm publish's flags that take a value; every other word after publish that
+// isn't a flag is a tarball.
+const NPM_VALUE_FLAGS = new Set(["--access", "--registry", "--tag", "--otp", "--workspace", "-w", "--provenance-file", "--userconfig"]);
+const TARBALL = /^(["']?)\.\/dist\/[^/\s"']+\.tgz\1$/;
 // A pipe into a shell: what was downloaded runs unchecked.
 const PIPE_TO_SHELL = /\|\s*(sudo\s+(-\S+\s+)*)?(ba|z|da|k)?sh\b/;
 
@@ -127,6 +132,25 @@ const commands = (run: unknown): string[] =>
         .map((c) => c.trim().replace(/\s+/g, " "))
         .filter((c) => c !== "")
     : [];
+
+/** The words after `publish` when a command runs npm publish (`npm` or `npx npm@<v>`); undefined otherwise. */
+const npmPublishArgs = (c: string): string[] | undefined => {
+  const words = c.split(" ");
+  const at = words.findIndex((w, i) => w === "publish" && i > 0 && /^npm(@\S+)?$/.test(words[i - 1]));
+  return at < 0 ? undefined : words.slice(at + 1);
+};
+
+/** npm publish's positional arguments: its words that are neither flags nor a flag's value. */
+const tarballsOf = (args: readonly string[]): string[] => {
+  const found: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i];
+    if (word.startsWith("-")) {
+      if (!word.includes("=") && NPM_VALUE_FLAGS.has(word)) i++;
+    } else found.push(word);
+  }
+  return found;
+};
 
 const action = (step: Step): string => (typeof step.uses === "string" ? step.uses : "");
 
@@ -284,21 +308,22 @@ for (const name of names) {
       }
     }
     for (const c of cmds) {
-      if (/\bnpm\s+publish\b/.test(c)) {
+      const publishArgs = npmPublishArgs(c);
+      if (publishArgs) {
         npmPublishes++;
         if (!/(^|\s)--ignore-scripts(\s|$)/.test(c)) say(`${name}: npm publish without --ignore-scripts`);
         if (!` ${c} `.includes(` ${NPM_REGISTRY} `)) say(`${name}: npm publish without ${NPM_REGISTRY}`);
-        const tarball = c.match(/\bnpm\s+publish\s+(\S+)/)?.[1] ?? "";
-        if (!/^["']?(\.\/|\/)/.test(tarball)) {
-          say(`${name}: npm publish's tarball ${tarball} must be a path starting with ./ or /`);
-        }
+        const tarballs = tarballsOf(publishArgs);
+        if (tarballs.length === 0) say(`${name}: npm publish names no tarball`);
+        else if (tarballs.length > 1) say(`${name}: npm publish names more than one tarball`);
+        else if (!TARBALL.test(tarballs[0])) say(`${name}: npm publish's tarball ${tarballs[0]} must be ./dist/<name>.tgz`);
       }
       if (/\bgem\s+push\b/.test(c)) {
         gemPushes++;
         if (!` ${c} `.includes(` ${GEM_HOST} `)) say(`${name}: gem push without ${GEM_HOST}`);
       }
     }
-    if (CREDENTIAL_ACTIONS.test(uses) || cmds.some((c) => /\bnpm\s+publish\b/.test(c) && !/--dry-run\b/.test(c))) {
+    if (CREDENTIAL_ACTIONS.test(uses) || cmds.some((c) => npmPublishArgs(c) !== undefined && !/--dry-run\b/.test(c))) {
       credential = true;
     }
   }

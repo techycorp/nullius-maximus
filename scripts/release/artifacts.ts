@@ -279,9 +279,11 @@ const jsonMember = (members: readonly Member[], path: string): Json | undefined 
 const recorded = (entry: Entry, where: string, field: string, got: unknown, want: unknown): readonly string[] =>
   got === want ? [] : [`${entry.file}: ${where} records ${field} ${got === undefined ? "none" : String(got)}, not ${String(want)}`];
 
-/** Whether `bytes` hold `commit` exactly: not followed by another hex digit or a `-` (as in `-dirty`). */
+/** Whether `bytes` hold `commit` not followed by a `-` (as in `-dirty`).
+ * A hex letter may follow: rustc lays string literals end to end, and the
+ * darwin wheel held `<commit>features`. */
 const holdsCommit = (bytes: Uint8Array, commit: string): boolean =>
-  new RegExp(`${commit}(?![0-9a-f-])`).test(Buffer.from(bytes).toString("latin1"));
+  new RegExp(`${commit}(?!-)`).test(Buffer.from(bytes).toString("latin1"));
 
 const header = (members: readonly Member[], path: string, name: string): string | undefined => {
   const found = member(members, path);

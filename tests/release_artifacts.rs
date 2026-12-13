@@ -1028,6 +1028,22 @@ fn artifact_check_must_name_a_wheel_extension_holding_only_a_dirty_commit() {
     );
 }
 
+// rustc lays string literals end to end: the darwin wheel of dry run 3
+// (run 49044963170) held `0.6.0commit<sha>features`, the commit followed by
+// hex letters.
+#[test]
+fn artifact_check_must_pass_a_wheel_extension_holding_the_commit_before_hex_letters() {
+    let dir = artifacts("wheel-commit-hex");
+    let file = wheel_file("macosx_11_0_arm64");
+    let held = format!("0.6.0commit{COMMIT}features");
+    rebuild(&dir, &file, |s| {
+        s.insert("nmax/_core.abi3.so".into(), macho("11.0", &held));
+    });
+    let out = check(&dir);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stdout(&out), "artifact-check: ok (18 artifacts)\n");
+}
+
 #[test]
 fn artifact_check_must_name_a_wheel_tagged_other_than_cp310_abi3() {
     let dir = artifacts("wheel-tag");

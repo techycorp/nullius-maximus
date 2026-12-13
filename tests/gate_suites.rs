@@ -219,6 +219,37 @@ fn check_warns_when_the_mapping_is_replaced() {
     );
 }
 
+/// On a failing run too, which is when the output is long: the warning
+/// repeats after the failure, whether the mapping or the gate failed.
+#[test]
+fn check_repeats_the_warning_when_it_fails() {
+    for (test, out, failure) in [
+        ("warn-scope-fails", None, "stub: no base"),
+        (
+            "warn-gate-fails",
+            Some("nonsuite"),
+            "error: recipe `gate` failed",
+        ),
+    ] {
+        let (script, _) = scope_stub(test, out);
+        let o = just(&["check"], Some(&script));
+        assert!(!o.status.success(), "{test}: {o:?}");
+        let err = String::from_utf8_lossy(&o.stderr);
+        let warning = format!(
+            "gate: WARNING: NMAX_GATE_SCOPE={} replaces scripts/gate-scope",
+            script.display()
+        );
+        let lines: Vec<&str> = err.lines().collect();
+        let at: Vec<usize> = (0..lines.len()).filter(|&i| lines[i] == warning).collect();
+        assert_eq!(at.len(), 2, "{test}: {err}");
+        let failed = lines
+            .iter()
+            .position(|l| l.starts_with(failure))
+            .unwrap_or_else(|| panic!("{test}: no {failure:?} in {err}"));
+        assert!(at[0] < failed && at[1] > failed, "{test}: {err}");
+    }
+}
+
 #[test]
 fn check_with_no_suite_runs_only_the_always_run_checks() {
     let (script, calls) = scope_stub("none", Some(""));

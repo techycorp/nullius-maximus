@@ -11,7 +11,7 @@ mod workflow;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use common::{output_within, text};
+use common::{output_within, text, write_exec};
 use workflow::{block, lines, steps};
 
 fn root() -> &'static Path {
@@ -161,13 +161,6 @@ impl Setup {
                 .env("PATH", path),
         )
     }
-}
-
-fn write_exec(path: &Path, text: &str) {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
 /// The script with every platform's pin replaced by `sum`.

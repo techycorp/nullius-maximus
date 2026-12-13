@@ -9,14 +9,7 @@ mod common;
 use std::path::Path;
 use std::process::Command;
 
-use common::{output_within, text};
-
-fn write_exec(path: &Path, body: &str) {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, body).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-}
+use common::{output_within, text, write_exec};
 
 /// Runs a copy of the script beside a logging `scripts/mise-pinned`, with
 /// mise settings in the environment; the log, one block per call.

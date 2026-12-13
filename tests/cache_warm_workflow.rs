@@ -4,9 +4,11 @@
 //! other Rubies, which macOS and Linux build from source) on master, where
 //! every PR can restore it. It runs on a push to master that changes the
 //! hashed mise config or the workflow, and by hand; builds nothing else,
-//! runs no gate, and blocks nothing (no PR trigger). A failed or cancelled
-//! run saves no mise cache. The cargo cache isn't shared: each PR's runs
-//! save their own, keyed by job and scope.
+//! runs no gate, and blocks nothing (no PR trigger). A run that fails or is
+//! cancelled up to its other Rubies saves no mise tools cache (the mise
+//! binary's own cache, pinned by sha256, may still be saved). The cargo
+//! cache isn't shared: each PR's runs save their own, keyed by job and
+//! scope.
 //!
 //! Source claims, from jdx/mise-action at the commit both workflows pin,
 //! 924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 (v5.3.0):
@@ -18,6 +20,24 @@
 //! - action.yml, `cache_max_age_days`: "Adds a period number to the default
 //!   cache key. Set 0 to disable." With 0, the key changes only with its
 //!   inputs, never with the date.
+//!
+//! The guard (`GUARD` below) rests on these, from the same commit:
+//! - action.yml: "post-if: always()": the post step runs whatever the
+//!   job's result.
+//! - src/index.ts, `post()`: "if (!cacheKey) return", then a save, whose
+//!   failure becomes "Failed to save mise cache: ${errorMessage(err)}", a
+//!   warning: it saves whenever a save key was recorded.
+//! - src/index.ts, `saveCache()`: "Cache folder path does not exist on
+//!   disk: ${cachePath}" is thrown when the directory is gone.
+//! - src/index.ts, `miseDir()`: "if (MISE_DATA_DIR) return MISE_DATA_DIR",
+//!   then "if (XDG_DATA_HOME) return path.join(XDG_DATA_HOME, 'mise')",
+//!   then "return path.join(os.homedir(), '.local', 'share', 'mise')": the
+//!   directory the guard removes (neither job sets `mise_dir`).
+//!
+//! Assumptions, not run: GitHub runs an `if: cancelled()` step and the post
+//! steps after a cancel, from memory of GitHub's docs on status check
+//! functions (not re-read, 2026-12-12); a `timeout-minutes` stop counting
+//! as cancelled isn't checked.
 
 mod workflow;
 
@@ -85,7 +105,7 @@ fn trigger_paths(text: &str) -> Vec<String> {
 }
 
 #[test]
-fn it_runs_only_on_a_push_to_master_that_changes_the_mise_key() {
+fn it_runs_on_a_push_to_master_that_changes_the_mise_key_or_by_hand() {
     let text = warm();
     let ls = lines(&text);
     // A push, or by hand (workflow_dispatch) to re-warm after an image
@@ -179,11 +199,11 @@ fn it_warms_only_the_mise_cache_and_runs_no_gate() {
     }
 }
 
-/// The cargo cache isn't shared: it stays keyed by the job (and the scope,
-/// tests/ci_workflow.rs), saved by each PR's own runs, instead of one
-/// shared key nothing on master fills.
+/// The cargo cache isn't shared: it is keyed by the job and the scope
+/// (pinned only here), saved by each PR's own runs, instead of one shared
+/// key nothing on master fills.
 #[test]
-fn the_cargo_cache_stays_keyed_per_job() {
+fn the_cargo_cache_is_keyed_by_job_and_scope() {
     let ci = workflow::read("ci.yml");
     assert!(
         !ci.contains("shared-key"),
@@ -235,11 +255,10 @@ fn it_reads_the_repo_and_nothing_more() {
 }
 
 /// The guard that keeps a failed or cancelled run's mise data out of the
-/// cache: mise-action's post step saves whatever the job's result
-/// (src/index.ts at the pinned commit: `post()` saves whenever a save key
-/// was recorded), so a Ruby built without socket, or half an install, would
-/// be saved under the key every PR restores, and an exact hit never saves
-/// again. The step right after Other Rubies removes mise's data directory
+/// cache: mise-action's post step saves whatever the job's result (the
+/// source claims above), so a Ruby built without socket, or half an
+/// install, would be saved under the key every PR restores, and an exact
+/// hit never saves again. The step right after Other Rubies removes mise's data directory
 /// when anything up to there failed or the run was cancelled; the post
 /// step then finds no directory and saves nothing (it only warns).
 const GUARD: [&str; 3] = [
@@ -249,7 +268,7 @@ const GUARD: [&str; 3] = [
 ];
 
 #[test]
-fn a_failed_or_cancelled_run_saves_no_mise_cache() {
+fn a_run_failed_up_to_its_other_rubies_saves_no_mise_tools_cache() {
     for (name, job_key) in [("ci.yml", "check"), ("cache-warm.yml", "warm")] {
         let text = workflow::read(name);
         let ls = lines(&text);

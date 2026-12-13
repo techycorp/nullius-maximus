@@ -37,7 +37,7 @@ jobs:
           cache: false
       - run: rustup toolchain install 1.99.1 --profile minimal --no-self-update
       - name: Build
-        run: npm install --ignore-scripts && npm publish ./dist/x.tgz --dry-run --ignore-scripts --registry https://registry.npmjs.org/
+        run: npm publish "./dist/$stem.tgz" --dry-run --access public --ignore-scripts --registry https://registry.npmjs.org/
 
   artifact-check:
     needs: [build]
@@ -59,8 +59,7 @@ jobs:
           package-manager-cache: false
       - name: Publish
         run: |
-          npm publish ./dist/a.tgz --access public --ignore-scripts \
-            --registry https://registry.npmjs.org/
+          scripts/release/publish-if-missing npm "$name" "$VERSION" -- npm publish "./dist/$stem.tgz" --access public --ignore-scripts --registry https://registry.npmjs.org/
 
   publish-rubygems:
     needs: artifact-check

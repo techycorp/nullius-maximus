@@ -17,11 +17,20 @@ fn text(o: &Output) -> String {
     )
 }
 
+/// `cmd` with no git config passed through the environment. The user's
+/// files still apply; the script's repo guard makes the one setting known
+/// to change its outcome (grep.fallbackToNoIndex, outside a repo) harmless.
+fn isolated(mut cmd: Command) -> Command {
+    cmd.env_remove("GIT_CONFIG_COUNT")
+        .env_remove("GIT_CONFIG_PARAMETERS");
+    cmd
+}
+
 /// A git repo holding `files`, each tracked.
 fn repo(files: &[(&str, &str)]) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let git = |args: &[&str]| {
-        let out = Command::new("git")
+        let out = isolated(Command::new("git"))
             .args(args)
             .current_dir(dir.path())
             .output()
@@ -37,7 +46,10 @@ fn repo(files: &[(&str, &str)]) -> tempfile::TempDir {
 }
 
 fn check(dir: &Path) -> Output {
-    Command::new(script()).current_dir(dir).output().unwrap()
+    isolated(Command::new(script()))
+        .current_dir(dir)
+        .output()
+        .unwrap()
 }
 
 #[test]
@@ -68,7 +80,7 @@ fn an_untracked_file_is_not_read() {
     let out = check(dir.path());
     assert!(out.status.success(), "{}", text(&out));
     // Control: the same file, once tracked, is refused.
-    let add = Command::new("git")
+    let add = isolated(Command::new("git"))
         .args(["add", "scratch.md"])
         .current_dir(dir.path())
         .output()
@@ -105,7 +117,10 @@ fn every_tracked_file_is_read_from_a_subdirectory() {
     let dir = repo(&[("top.md", "<<<<<<< HEAD\n")]);
     let sub = dir.path().join("sub");
     std::fs::create_dir(&sub).unwrap();
-    let out = Command::new(script()).current_dir(&sub).output().unwrap();
+    let out = isolated(Command::new(script()))
+        .current_dir(&sub)
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     assert!(String::from_utf8_lossy(&out.stderr).contains("top.md:1"));
 }
@@ -113,9 +128,29 @@ fn every_tracked_file_is_read_from_a_subdirectory() {
 #[test]
 fn outside_a_repo_it_fails_rather_than_passing() {
     let dir = tempfile::tempdir().unwrap();
-    let out = Command::new(script())
+    let out = isolated(Command::new(script()))
         .current_dir(dir.path())
         .env("GIT_CEILING_DIRECTORIES", dir.path().parent().unwrap())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("conflict-check: git grep failed"),
+        "{}",
+        text(&out)
+    );
+}
+
+#[test]
+fn outside_a_repo_it_fails_even_when_git_grep_would_fall_back_to_no_index() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cmd = isolated(Command::new(script()));
+    let out = cmd
+        .current_dir(dir.path())
+        .env("GIT_CEILING_DIRECTORIES", dir.path().parent().unwrap())
+        .env("GIT_CONFIG_COUNT", "1")
+        .env("GIT_CONFIG_KEY_0", "grep.fallbackToNoIndex")
+        .env("GIT_CONFIG_VALUE_0", "true")
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));

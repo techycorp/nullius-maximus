@@ -688,6 +688,23 @@ fn images_pinned_by_digest_pass() {
     assert_passes(&out, 6);
 }
 
+// 16. mise-action installs a pinned mise, checked by sha256.
+
+#[test]
+fn mise_action_without_a_version_is_refused() {
+    let out = check(&broken("          version: 2026.11.14\n", ""));
+    assert_refused(&out, "build: jdx/mise-action needs version: and sha256:");
+}
+
+#[test]
+fn mise_action_without_a_sha256_is_refused() {
+    let out = check(&broken(
+        "          sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6\n",
+        "",
+    ));
+    assert_refused(&out, "build: jdx/mise-action needs version: and sha256:");
+}
+
 // 13. Every run step's shell is bash -eo pipefail (GitHub's `shell: bash`);
 // the default, bash -e, lets a failing command before a pipe pass.
 

@@ -57,6 +57,9 @@
 //     build (REFUSED_ACTIONS: PyO3/maturin-action).
 // 15. every container and service image, a matrix value included, is pinned
 //     by @sha256: digest.
+// 16. every jdx/mise-action names version: and sha256:, so it installs one
+//     mise, checked against our hash of its binary (without sha256 it checks
+//     the download against mise's signed packslip; version pins which).
 // Names every problem on stderr and exits 1; prints `<file>: N jobs, every
 // rule holds` and exits 0 when there is none; exits 2 on bad usage or a file
 // that isn't a workflow.
@@ -225,6 +228,8 @@ const publishWords = (args: readonly string[]): { tarballs: string[]; refused: s
   return { tarballs, refused };
 };
 
+const nonEmpty = (v: unknown): boolean => (typeof v === "string" && v.trim() !== "") || typeof v === "number";
+
 const action = (step: Step): string => (typeof step.uses === "string" ? step.uses : "");
 
 /** Every value of `matrix.<path>` the job's matrix can give. */
@@ -381,6 +386,9 @@ for (const name of names) {
     if (CACHE_ACTIONS.test(uses)) say(`${name} uses ${uses.split("@")[0]}, a cache`);
     const refusedWhy = REFUSED_ACTIONS[uses.split("@")[0]];
     if (refusedWhy) say(`${name} uses ${uses.split("@")[0]}, which ${refusedWhy}`);
+    if (uses.startsWith("jdx/mise-action@") && !(nonEmpty(inputs.version) && nonEmpty(inputs.sha256))) {
+      say(`${name}: jdx/mise-action needs version: and sha256:`);
+    }
     if (uses.startsWith("jdx/mise-action@") && inputs.cache !== false) {
       say(`${name}: jdx/mise-action caches unless given cache: false`);
     }

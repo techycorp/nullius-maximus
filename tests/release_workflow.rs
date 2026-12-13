@@ -952,7 +952,7 @@ fn every_other_line_invoking_rustup_is_refused() {
     let install = format!("rustup toolchain install {TOOLCHAIN} --profile minimal");
     let cases = [
         // Each self-updates rustup (rustup 1.29.3).
-        format!("{install}"),
+        install.clone(),
         "rustup install 1.99.1".to_owned(),
         "rustup add 1.99.1".to_owned(),
         "rustup toolchain add 1.99.1".to_owned(),

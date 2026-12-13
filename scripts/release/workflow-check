@@ -71,15 +71,15 @@
 //     every env value 64 hex digits, so no branch is empty. Then it installs
 //     one mise, checked against our hash of its binary (an empty sha256
 //     makes it check the download against mise's signed packslip instead).
-// 17. rustup runs only in its allowed shapes: every line of a step's run:
-//     text or with: input, continuations joined, that names rustup once
-//     quotes and backslashes are dropped (any case) is one of RUSTUP_LINES
-//     (the toolchain installs from rust-toolchain.toml with
-//     --no-self-update, and rustup-init's download), or `rustup target add
-//     <triple>` or `rustup component add <names>`. Every other subcommand,
-//     global flag or alias (install, update, up, self, toolchain add) is
-//     refused. Not seen: matrix and env values (rb-sys-dock's setup) and
-//     rustup by a name built from variables.
+// 17. rustup runs only as release.yml's exact lines: every line of a
+//     step's run: text or with: input, continuations joined, that names
+//     rustup once quotes and backslashes are dropped (any case) is one of
+//     RUSTUP_LINES (the toolchain installs from rust-toolchain.toml with
+//     --no-self-update, and rustup-init's three download lines). Every
+//     other subcommand, global flag or alias (install, update, up, self,
+//     toolchain add, target add, component add) is refused. Not seen:
+//     matrix and env values (rb-sys-dock's setup, which runs target add)
+//     and rustup by a name built from variables.
 // Names every problem on stderr and exits 1; prints `<file>: N jobs, every
 // rule holds` and exits 0 when there is none; exits 2 on bad usage or a file
 // that isn't a workflow.
@@ -92,8 +92,7 @@ const SCRIPT = "workflow-check";
 const ROOT = resolve(import.meta.dir, "../..");
 const TAG_IF = "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')";
 const PR_CANCEL = "${{ github.event_name == 'pull_request' }}";
-// The only rustup lines the release may run, verbatim, and the shapes of
-// the others (rule 17).
+// The only rustup lines the release may run, verbatim (rule 17).
 const RUSTUP_TOOLCHAIN = String.raw`"$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"`;
 const RUSTUP_LINES = new Set([
   `rustup toolchain install ${RUSTUP_TOOLCHAIN} --profile minimal --no-self-update`,
@@ -102,7 +101,6 @@ const RUSTUP_LINES = new Set([
   `curl --proto '=https' --tlsv1.2 -sSf -o "$init" "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$triple/rustup-init"`,
   '*) echo "no rustup-init sha256 for $triple" >&2; exit 1 ;;',
 ]);
-const RUSTUP_SHAPES = [/^rustup target add [a-z0-9_]+(-[a-z0-9_]+){2,3}$/, /^rustup component add [a-z0-9-]+( [a-z0-9-]+)*$/];
 // The only npm publish lines the release may run, verbatim.
 const NPM_DRY_RUN = 'npm publish "./dist/$stem.tgz" --dry-run --access public --ignore-scripts --registry https://registry.npmjs.org/';
 const NPM_PUBLISH =
@@ -451,8 +449,8 @@ for (const name of names) {
     const cmds = commands(step.run);
     const mentions = npmMentions(step);
     for (const line of rustupMentions(step)) {
-      if (!RUSTUP_LINES.has(line) && !RUSTUP_SHAPES.some((shape) => shape.test(line))) {
-        say(`${name}: a line invoking rustup isn't one of the allowed shapes: ${line}`);
+      if (!RUSTUP_LINES.has(line)) {
+        say(`${name}: a line invoking rustup isn't one of the allowed lines: ${line}`);
       }
     }
     for (const line of mentions) {

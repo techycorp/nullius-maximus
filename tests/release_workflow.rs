@@ -938,10 +938,10 @@ fn mise_action_named_in_another_case_is_held_to_the_same_rule() {
     assert_refused(&out, MISE_PROBLEM);
 }
 
-// 17. rustup runs only in its allowed shapes.
+// 17. rustup runs only as release.yml's exact lines.
 
 const TOOLCHAIN: &str = r#""$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)""#;
-const RUSTUP_PROBLEM: &str = "build: a line invoking rustup isn't one of the allowed shapes: ";
+const RUSTUP_PROBLEM: &str = "build: a line invoking rustup isn't one of the allowed lines: ";
 
 /// good.yml with build's rustup line replaced by `line`.
 fn rustup_running(line: &str) -> String {
@@ -988,6 +988,10 @@ fn every_other_line_invoking_rustup_is_refused() {
             "rustup toolchain install {TOOLCHAIN} --profile minimal --no-self-update && rustup update"
         ),
         "rustup target add aarch64-unknown-linux-gnu --toolchain nightly".to_owned(),
+        // No step runs these today (rb-sys-dock's target add is matrix text).
+        "rustup target add aarch64-unknown-linux-gnu".to_owned(),
+        "rustup component add rustfmt clippy".to_owned(),
+        "rustup component add --toolchain nightly rustfmt".to_owned(),
     ];
     for line in &cases {
         assert_refused(
@@ -998,14 +1002,12 @@ fn every_other_line_invoking_rustup_is_refused() {
 }
 
 #[test]
-fn the_allowed_rustup_shapes_pass() {
+fn the_allowed_rustup_lines_pass() {
     for line in [
         format!("rustup toolchain install {TOOLCHAIN} --profile minimal --no-self-update"),
         format!(
             "rustup toolchain install {TOOLCHAIN} --profile minimal --component rustfmt,clippy --no-self-update"
         ),
-        "rustup target add aarch64-unknown-linux-gnu".to_owned(),
-        "rustup component add rustfmt clippy".to_owned(),
     ] {
         assert_passes(&check(&rustup_running(&line)), 6);
     }

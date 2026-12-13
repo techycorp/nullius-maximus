@@ -36,16 +36,20 @@
 //     refused (and counts as a credential step for rule 9); every gem
 //     push carries --host https://rubygems.org; the workflow has at least one
 //     of each.
-// 12. no step's run: text or with: input (an action's script input, such as
-//     before-script-linux), continuations joined, runs piped or substituted
-//     text as a script: a pipe (`|` or `|&`, not `||`) into sh, bash, zsh,
-//     dash, ksh, ash, mksh, csh, tcsh, fish or pwsh, by name or path, quoted
-//     or not, after VAR=value words, sudo, doas, env, command, exec, time or
-//     nice (their flags included); a pipe into python, node, ruby, perl, bun
-//     or deno with no script but `-`; such a shell, source or `.` given
-//     `<(...)`; `<shell> -c "$(...)"`; `eval "$(...)"`. Not caught: a
-//     download saved to a file and run from there, text a `${{ }}`
-//     expression expands to, and other ways to run text.
+// 12. a best-effort lint for the common ways a step runs piped or
+//     substituted text as a script, not a guarantee (the control is that
+//     release.yml has none, and review). In each step's run: text and with:
+//     inputs (an action's script input, such as before-script-linux),
+//     continuations joined, it refuses: a pipe (`|` or `|&`, not `||`) into
+//     sh, bash, zsh, dash, ksh, ash, mksh, csh, tcsh, fish or pwsh, by name or
+//     path, quoted or not, after VAR=value words, sudo, doas, env, command,
+//     exec, time or nice and their flags (PREFIX lists which take a value); a
+//     pipe into python, node, ruby, perl, or bun or deno (`run` optional),
+//     with flags but no -c, -e, -m or script, ending there or at `-`; such a
+//     shell, source or `.` given `<(...)`; `<shell> -c "$(...)"`;
+//     `eval "$(...)"`. It misses other forms, among them a download saved to
+//     a file and run, text a `${{ }}` expression expands to, and flags it
+//     doesn't know take a value.
 // 13. every run step's shell is bash (defaults: run: shell: bash, and no
 //     job or step names another), which GitHub runs as bash -eo pipefail:
 //     its default, bash -e, lets a failing command before a pipe pass.
@@ -106,17 +110,22 @@ const NPM_SWITCHES = new Set(["--dry-run", "--ignore-scripts", "--provenance", "
 const TARBALL = /^(["']?)\.\/dist\/[^/\s"'*?[\]{}]+\.tgz\1$/;
 // Rule 12: text from a pipe or a substitution run as a script.
 const SHELL = String.raw`(?:(?:ba|z|da|k|a|mk|tc|c|fi)?sh|pwsh)`;
-// Words that may stand before the shell: VAR=value, sudo and its flags (a
-// value flag with its value), env and its flags, command, exec, time, nice,
-// doas.
-const PREFIX = String.raw`(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*|sudo|doas|command|exec|time|nice|(?:\S*/)?env|-[ugCDhprtTU]\s+\S+|-\S+)\s+)*`;
+// Words that may stand before the shell: VAR=value, sudo, doas, env,
+// command, exec, time and nice, and flags: a short flag (or a cluster)
+// ending in a letter that commonly takes a value (sudo -u/-g/-C/-D/-h/-p/
+// -r/-t/-T/-U/-R, nice -n, exec -a, time -f/-o, env -C/-u) with that value,
+// a long flag with =value or with the next word, or any other flag.
+const PREFIX = String.raw`(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*|sudo|doas|command|exec|time|nice|(?:\S*/)?env|-[A-Za-z]*[ugCDhprtTURnafo]\s+\S+|--[\w-]+=\S*|--[\w-]+\s+\S+|-\S+)\s+)*`;
+// python, node, ruby, perl, bun or deno (bun and deno as `run`) reading its
+// script from stdin: flags but no -c/-e/-m and no script, then the end or `-`.
+const STDIN_INTERPRETER = String.raw`(?:python[0-9.]*|node|ruby|perl|(?:bun|deno)(?:\s+run)?)(?:\s+-(?![cem](?:\s|$))[A-Za-z]+)*(?:\s*(?:$|[;&|)])|\s+-(?:\s|$))`;
 const PIPE = String.raw`(?<!\|)\|&?(?!\|)\s*`;
 const AT_WORD = String.raw`(?:^|[\s;&|(])`;
 const SCRIPT_RUNS = [
   // | [prefix] [path/]"shell"
   new RegExp(String.raw`${PIPE}${PREFIX}(?:\S*/)?["']?${SHELL}["']?(?![\w-])`, "m"),
-  // | [prefix] python|node|ruby|perl|bun|deno reading its script from stdin
-  new RegExp(String.raw`${PIPE}${PREFIX}(?:\S*/)?(?:python[0-9.]*|node|ruby|perl|bun|deno)(?:\s+-)?\s*(?:$|[;&|)])`, "m"),
+  // | [prefix] an interpreter reading its script from stdin
+  new RegExp(String.raw`${PIPE}${PREFIX}(?:\S*/)?${STDIN_INTERPRETER}`, "m"),
   // shell, source or . given <(...)
   new RegExp(String.raw`${AT_WORD}(?:(?:\S*/)?${SHELL}|source|\.)\s+<\(`, "m"),
   // shell -c "$(...)", eval "$(...)"

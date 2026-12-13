@@ -97,13 +97,13 @@ fn a_tracked_file_without_markers_passes() {
 #[test]
 fn each_conflict_marker_line_is_refused_by_file_and_line() {
     let dir = repo(&[
-        ("AGENTS.md", "ok\n>>>>>>> parent of bd06f82\n"),
+        ("guide.md", "ok\n>>>>>>> parent of bd06f82\n"),
         ("a.rs", "<<<<<<< HEAD\nx\n||||||| base\n=======\ny\n"),
     ]);
     let out = check(dir.path());
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     let stderr = String::from_utf8_lossy(&out.stderr);
-    for at in ["AGENTS.md:2", "a.rs:1", "a.rs:3", "a.rs:4"] {
+    for at in ["guide.md:2", "a.rs:1", "a.rs:3", "a.rs:4"] {
         assert!(stderr.contains(at), "stderr doesn't name {at}:\n{stderr}");
     }
 }

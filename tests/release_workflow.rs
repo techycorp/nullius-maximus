@@ -660,16 +660,18 @@ fn release_job(job: &str) -> Vec<String> {
         .collect()
 }
 
-// The wheel build never stamps `-dirty`, and the addon build checks the
-// tree only before it compiles: each job fails when the tree is dirty after
-// its build.
+// The wheel build never stamps `-dirty`, the addon build checks the tree
+// only before it compiles, and gem-linux sets the commit itself: each job
+// fails when the tree is dirty after its build.
 #[test]
-fn every_addon_and_wheel_build_job_checks_the_tree_after_its_build() {
+fn every_native_build_job_checks_the_tree_after_its_build() {
     for job in [
         "node-build-darwin",
         "node-build-linux",
         "py-wheels-darwin",
         "py-wheels-linux",
+        "gem-darwin",
+        "gem-linux",
     ] {
         let lines = release_job(job);
         let build = lines

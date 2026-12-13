@@ -540,6 +540,14 @@ jobs:
           done < bindings/ruby/ruby-abis.txt
       - name: Build
         run: mise exec -- ruby bindings/ruby/scripts/build-gem.rb --out "$GITHUB_WORKSPACE/dist"
+      - name: Clean tree
+        run: |
+          dirty=$(git status --porcelain -- ':!dist')
+          if [ -n "$dirty" ]; then
+            echo "::error::the build left the tree dirty:"
+            echo "$dirty"
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
         with:
           name: release-gem-arm64-darwin
@@ -606,6 +614,14 @@ jobs:
             "export NMAX_COMMIT=$GITHUB_SHA NMAX_PACKAGE_VERSION=$VERSION && $SETUP"
           ruby bindings/ruby/scripts/repack-gem.rb --gem "bindings/ruby/pkg/techycorp-nmax-$VERSION-$PLATFORM.gem" \
             --platform "$PLATFORM" --commit "$GITHUB_SHA" --glibc-floor "$GEM_GLIBC_FLOOR" --out "$GITHUB_WORKSPACE/dist"
+      - name: Clean tree
+        run: |
+          dirty=$(git status --porcelain -- ':!dist')
+          if [ -n "$dirty" ]; then
+            echo "::error::the build left the tree dirty:"
+            echo "$dirty"
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
         with:
           name: release-gem-${{ matrix.platform }}

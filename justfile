@@ -19,13 +19,16 @@ test: py-venv
 # judged from the merge base with origin/master to the working tree
 # (untracked files included); docs only runs just the always-run checks.
 # AGENTS.md, "CI and the gate's suites". NMAX_GATE_SCOPE replaces
-# scripts/gate-scope (tests/gate_suites.rs).
+# scripts/gate-scope (tests/gate_suites.rs), with a warning before the run
+# and again at its end.
 [doc("run the gate for the suites this change needs")]
 check:
     #!/usr/bin/env bash
     set -euo pipefail
     if [[ -n ${NMAX_GATE_SCOPE:-} ]]; then
-        echo "gate: NMAX_GATE_SCOPE=$NMAX_GATE_SCOPE replaces scripts/gate-scope" >&2
+        warning="gate: WARNING: NMAX_GATE_SCOPE=$NMAX_GATE_SCOPE replaces scripts/gate-scope"
+        echo "$warning" >&2
+        trap 'echo "$warning" >&2' EXIT
     fi
     suites=$("${NMAX_GATE_SCOPE:-{{justfile_directory()}}/scripts/gate-scope}")
     just gate $suites

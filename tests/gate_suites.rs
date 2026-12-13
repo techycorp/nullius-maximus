@@ -196,15 +196,23 @@ fn check_runs_exactly_the_suites_the_mapping_returns() {
 fn check_warns_when_the_mapping_is_replaced() {
     let (script, _) = scope_stub("warn", Some("ruby"));
     let o = just(&["check"], Some(&script));
+    assert!(o.status.success(), "{o:?}");
     let err = String::from_utf8_lossy(&o.stderr);
-    assert!(
-        err.contains(&format!(
-            "gate: NMAX_GATE_SCOPE={} replaces scripts/gate-scope",
-            script.display()
-        )),
-        "{err}"
+    let warning = format!(
+        "gate: WARNING: NMAX_GATE_SCOPE={} replaces scripts/gate-scope",
+        script.display()
     );
+    let lines: Vec<&str> = err.lines().collect();
+    let at: Vec<usize> = (0..lines.len()).filter(|&i| lines[i] == warning).collect();
+    // Once before the run and once at its end, after the last plan line.
+    assert_eq!(at.len(), 2, "{err}");
+    let last_plan = lines
+        .iter()
+        .rposition(|l| l.starts_with("gate: just "))
+        .expect("a plan");
+    assert!(at[0] < last_plan && at[1] > last_plan, "{err}");
     let o = just(&["check"], None);
+    assert!(!plan(&o).is_empty(), "{o:?}");
     assert!(
         !String::from_utf8_lossy(&o.stderr).contains("NMAX_GATE_SCOPE"),
         "{o:?}"

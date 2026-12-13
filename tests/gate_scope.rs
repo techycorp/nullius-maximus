@@ -347,26 +347,17 @@ fn reader_needs(path: &str) -> &'static str {
         p if p.starts_with("bindings/python/") => "python",
         p if p.starts_with("bindings/ruby/") => "ruby",
         p if p.starts_with("src/") => "rust",
+        "package-files.txt" | "nmax-assumptions" => "rust",
         p if p.starts_with("tests/") => "always",
         "scripts/version-check" | "scripts/actionlint" => "always",
         _ => "all",
     }
 }
 
-/// The files the guard scans: code that could read a doc. The mapping and
-/// its own test are left out: they name docs as data.
+/// The files the guard scans: every tracked file but the docs, the *.md
+/// files, and the mapping and its own test, which name docs as data.
 fn is_reader(path: &str) -> bool {
-    let dirs = [
-        "bindings/",
-        "crates/",
-        "tests/",
-        "scripts/",
-        "src/",
-        ".github/",
-        "release/",
-        "spec/",
-    ];
-    (dirs.iter().any(|d| path.starts_with(d)) || path == "justfile" || path == "Cargo.toml")
+    !path.starts_with("docs/")
         && !path.ends_with(".md")
         && path != "scripts/gate-scope"
         && path != "tests/gate_scope.rs"
@@ -410,15 +401,20 @@ fn the_guard_scans_what_could_read_a_doc() {
         "release/expected.txt",
         "spec/lean/Nmax.lean",
         "Cargo.toml",
+        "package-files.txt",
+        "nmax-assumptions",
+        "mise.toml",
+        "LICENSE",
     ] {
         assert!(is_reader(path), "{path}");
     }
     for path in [
         "docs/python.md",
+        "docs/decisions/x.txt",
         "README.md",
+        "bindings/ruby/README.md",
         "scripts/gate-scope",
         "tests/gate_scope.rs",
-        "LICENSE",
     ] {
         assert!(!is_reader(path), "{path}");
     }
@@ -430,8 +426,14 @@ fn the_guard_scans_what_could_read_a_doc() {
         "release/expected.txt",
         "spec/lean/Nmax.lean",
         "Cargo.toml",
+        "mise.toml",
+        "about.hbs",
     ] {
         assert_eq!(reader_needs(path), "all", "{path}");
+    }
+    // The root crate's own lists, checked by the rust suite.
+    for path in ["package-files.txt", "nmax-assumptions"] {
+        assert_eq!(reader_needs(path), "rust", "{path}");
     }
 }
 
@@ -468,6 +470,12 @@ fn a_comment_is_a_comment_only_in_its_own_language() {
     ));
 }
 
+/// Every doc (docs/** or a root *.md) that a tracked file names outside a
+/// comment maps to what that file needs, so a new test reading a doc can't
+/// be skipped by its scope. Every tracked file but the docs, the *.md files
+/// and the mapping's own two files is scanned. It finds a doc only by its
+/// literal base name (`python.md`): a glob over `docs/`, or a path the code
+/// builds (`format!("{lang}.md")`), isn't seen.
 #[test]
 fn every_doc_the_code_names_gives_what_its_reader_needs() {
     let files = git(root(), &["ls-files"]);
@@ -492,7 +500,11 @@ fn every_doc_the_code_names_gives_what_its_reader_needs() {
     }
     found.sort();
     found.dedup();
-    for want in [("docs/python.md", "python"), ("CHANGELOG.md", "always")] {
+    for want in [
+        ("docs/python.md", "python"),
+        ("CHANGELOG.md", "always"),
+        ("README.md", "all"),
+    ] {
         assert!(
             found.iter().any(|(d, n)| d == want.0 && *n == want.1),
             "the scan missed {want:?}: {found:?}"

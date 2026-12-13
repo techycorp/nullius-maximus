@@ -66,7 +66,7 @@ Run from this repository's root:
 ## CI and the gate's suites
 
 - The gate has four suites, `rust`, `node`, `python` and `ruby` (the justfile's `gate-rust`, then `ts-check`, `py-check` and `py-integration`, `rb-check`), and always-run checks that every gate runs first: the format check, `scripts/actionlint`, `scripts/version-check`, and the root crate's tests (`tests/*.rs`; inside `rust` when it runs). Without `rust`, a `node` or `python` gate also runs its binding crate's clippy and tests.
-- `scripts/gate-scope` maps changed paths to suites (tested by `tests/gate_scope.rs`, which also checks every doc that code names). Per path, the first rule that matches wins; renames count both paths:
+- `scripts/gate-scope` maps changed paths to suites (tested by `tests/gate_scope.rs`, which also checks each doc a tracked file names by its literal file name). Per path, the first rule that matches wins; renames count both paths:
   1. `README.md`: all (the README example tests and the root crate's package read it).
   2. `CHANGELOG.md`: `always`, no suite but the always-run checks (`scripts/version-check` reads it).
   3. `docs/python.md`: `python`; `docs/product.md`: `node python ruby` (python's example tests read them; node's and ruby's product examples name `product.md`).

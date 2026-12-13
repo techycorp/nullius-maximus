@@ -707,16 +707,86 @@ fn mise_action_without_a_sha256_is_refused() {
 
 // 17. rustup toolchain install never updates rustup itself.
 
+// 17. rustup runs only in its allowed shapes.
+
+const TOOLCHAIN: &str = r#""$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)""#;
+const RUSTUP_PROBLEM: &str = "build: a line invoking rustup isn't one of the allowed shapes: ";
+
+/// good.yml with build's rustup line replaced by `line`.
+fn rustup_running(line: &str) -> String {
+    broken(
+        &format!(
+            "      - run: rustup toolchain install {TOOLCHAIN} --profile minimal --no-self-update\n"
+        ),
+        &format!("      - run: |\n          {line}\n"),
+    )
+}
+
 #[test]
-fn rustup_toolchain_install_without_no_self_update_is_refused() {
+fn every_other_line_invoking_rustup_is_refused() {
+    let install = format!("rustup toolchain install {TOOLCHAIN} --profile minimal");
+    let cases = [
+        // Each self-updates rustup (rustup 1.29.3).
+        format!("{install}"),
+        "rustup install 1.99.1".to_owned(),
+        "rustup add 1.99.1".to_owned(),
+        "rustup toolchain add 1.99.1".to_owned(),
+        "rustup toolchain update 1.99.1".to_owned(),
+        "rustup update".to_owned(),
+        "rustup update 1.99.1".to_owned(),
+        "rustup up".to_owned(),
+        "rustup upgrade".to_owned(),
+        "rustup self update".to_owned(),
+        format!("rustup -q toolchain install {TOOLCHAIN} --profile minimal --no-self-update"),
+        format!(
+            "rustup --verbose toolchain install {TOOLCHAIN} --profile minimal --no-self-update"
+        ),
+        format!("rustup +1.99.1 toolchain install {TOOLCHAIN} --profile minimal --no-self-update"),
+        // The flag where rustup doesn't get it.
+        format!("{install} # --no-self-update"),
+        format!("{install} & echo --no-self-update"),
+        // rustup by path or spelling.
+        format!("\"$HOME/.cargo/bin/rustup\" toolchain install {TOOLCHAIN} --profile minimal"),
+        "ru\\stup update".to_owned(),
+        "RUSTUP update".to_owned(),
+        // A toolchain not from rust-toolchain.toml, and other subcommands.
+        "rustup toolchain install 1.99.1 --profile minimal --no-self-update".to_owned(),
+        "rustup default stable".to_owned(),
+        "rustup set auto-self-update enable".to_owned(),
+        format!(
+            "rustup toolchain install {TOOLCHAIN} --profile minimal --no-self-update && rustup update"
+        ),
+        "rustup target add aarch64-unknown-linux-gnu --toolchain nightly".to_owned(),
+    ];
+    for line in &cases {
+        assert_refused(
+            &check(&rustup_running(line)),
+            &format!("{RUSTUP_PROBLEM}{line}"),
+        );
+    }
+}
+
+#[test]
+fn the_allowed_rustup_shapes_pass() {
+    for line in [
+        format!("rustup toolchain install {TOOLCHAIN} --profile minimal --no-self-update"),
+        format!(
+            "rustup toolchain install {TOOLCHAIN} --profile minimal --component rustfmt,clippy --no-self-update"
+        ),
+        "rustup target add aarch64-unknown-linux-gnu".to_owned(),
+        "rustup component add rustfmt clippy".to_owned(),
+    ] {
+        assert_passes(&check(&rustup_running(&line)), 6);
+    }
+}
+
+#[test]
+fn a_line_invoking_rustup_in_an_actions_input_is_refused() {
     let out = check(&broken(
-        "rustup toolchain install 1.99.1 --profile minimal --no-self-update",
-        "rustup toolchain install 1.99.1 --profile minimal",
+        "          cache: false\n",
+        "          cache: false\n          install_args: rustup update\n",
     ));
-    assert_refused(
-        &out,
-        "build: rustup toolchain install without --no-self-update: rustup toolchain install 1.99.1 --profile minimal",
-    );
+    assert_refused(&out, &format!("{RUSTUP_PROBLEM}rustup update"));
 }
 
 // 13. Every run step's shell is bash -eo pipefail (GitHub's `shell: bash`);

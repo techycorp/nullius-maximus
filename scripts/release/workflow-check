@@ -61,9 +61,15 @@
 // 16. every jdx/mise-action names version: and sha256:, so it installs one
 //     mise, checked against our hash of its binary (without sha256 it checks
 //     the download against mise's signed packslip; version pins which).
-// 17. every `rustup toolchain install` carries --no-self-update, so a job's
-//     rustup stays the one installed (target add and component add take no
-//     such flag).
+// 17. rustup runs only in its allowed shapes: every line of a step's run:
+//     text or with: input, continuations joined, that names rustup once
+//     quotes and backslashes are dropped (any case) is one of RUSTUP_LINES
+//     (the toolchain installs from rust-toolchain.toml with
+//     --no-self-update, and rustup-init's download), or `rustup target add
+//     <triple>` or `rustup component add <names>`. Every other subcommand,
+//     global flag or alias (install, update, up, self, toolchain add) is
+//     refused. Not seen: matrix and env values (rb-sys-dock's setup) and
+//     rustup by a name built from variables.
 // Names every problem on stderr and exits 1; prints `<file>: N jobs, every
 // rule holds` and exits 0 when there is none; exits 2 on bad usage or a file
 // that isn't a workflow.
@@ -76,6 +82,17 @@ const SCRIPT = "workflow-check";
 const ROOT = resolve(import.meta.dir, "../..");
 const TAG_IF = "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')";
 const PR_CANCEL = "${{ github.event_name == 'pull_request' }}";
+// The only rustup lines the release may run, verbatim, and the shapes of
+// the others (rule 17).
+const RUSTUP_TOOLCHAIN = String.raw`"$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"`;
+const RUSTUP_LINES = new Set([
+  `rustup toolchain install ${RUSTUP_TOOLCHAIN} --profile minimal --no-self-update`,
+  `rustup toolchain install ${RUSTUP_TOOLCHAIN} --profile minimal --component rustfmt,clippy --no-self-update`,
+  'init="$RUNNER_TEMP/rustup-init"',
+  `curl --proto '=https' --tlsv1.2 -sSf -o "$init" "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$triple/rustup-init"`,
+  '*) echo "no rustup-init sha256 for $triple" >&2; exit 1 ;;',
+]);
+const RUSTUP_SHAPES = [/^rustup target add [a-z0-9_]+(-[a-z0-9_]+){2,3}$/, /^rustup component add [a-z0-9-]+( [a-z0-9-]+)*$/];
 // The only npm publish lines the release may run, verbatim.
 const NPM_DRY_RUN = 'npm publish "./dist/$stem.tgz" --dry-run --access public --ignore-scripts --registry https://registry.npmjs.org/';
 const NPM_PUBLISH =
@@ -194,18 +211,23 @@ const commands = (run: unknown): string[] =>
         .filter((c) => c !== "")
     : [];
 
-/** A step's lines (run: text and with: inputs, continuations joined) that
- * mention npm publish: npm and publish, any case, once quotes and
- * backslashes are dropped. */
-const npmMentions = (step: Step): string[] =>
+/** A step's lines: its run: text and with: inputs, continuations joined, trimmed. */
+const stepLines = (step: Step): string[] =>
   [step.run, ...Object.values(isMap(step.with) ? step.with : {})]
     .filter((v): v is string => typeof v === "string")
     .flatMap((t) => t.replace(/\\\r?\n/g, " ").split("\n"))
-    .map((l) => l.trim())
-    .filter((l) => {
-      const bare = l.replace(/['"\\]/g, "").toLowerCase();
-      return bare.includes("npm") && bare.includes("publish");
-    });
+    .map((l) => l.trim());
+
+/** A line with quotes and backslashes dropped, in lower case. */
+const bare = (line: string): string => line.replace(/['"\\]/g, "").toLowerCase();
+
+/** A step's lines that mention npm publish: npm and publish, any case, once
+ * quotes and backslashes are dropped. */
+const npmMentions = (step: Step): string[] =>
+  stepLines(step).filter((l) => bare(l).includes("npm") && bare(l).includes("publish"));
+
+/** A step's lines that name rustup, any case, once quotes and backslashes are dropped. */
+const rustupMentions = (step: Step): string[] => stepLines(step).filter((l) => /\brustup\b/.test(bare(l)));
 
 const nonEmpty = (v: unknown): boolean => (typeof v === "string" && v.trim() !== "") || typeof v === "number";
 
@@ -381,6 +403,11 @@ for (const name of names) {
     }
     const cmds = commands(step.run);
     const mentions = npmMentions(step);
+    for (const line of rustupMentions(step)) {
+      if (!RUSTUP_LINES.has(line) && !RUSTUP_SHAPES.some((shape) => shape.test(line))) {
+        say(`${name}: a line invoking rustup isn't one of the allowed shapes: ${line}`);
+      }
+    }
     for (const line of mentions) {
       if (line === NPM_PUBLISH && name === "publish-npm") npmPublishes++;
       else if (line !== NPM_DRY_RUN) say(`${name}: a line mentioning npm publish isn't one of the allowed lines: ${line}`);
@@ -396,9 +423,6 @@ for (const name of names) {
       }
     }
     for (const c of cmds) {
-      if (/\brustup\s+toolchain\s+install\b/.test(c) && !/(^|\s)--no-self-update(\s|$)/.test(c)) {
-        say(`${name}: rustup toolchain install without --no-self-update: ${c}`);
-      }
       if (/\bgem\s+push\b/.test(c)) {
         gemPushes++;
         if (!` ${c} `.includes(` ${GEM_HOST} `)) say(`${name}: gem push without ${GEM_HOST}`);

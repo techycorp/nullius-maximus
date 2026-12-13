@@ -1122,6 +1122,9 @@ dependencies = [
 ]
 
 [package.dev-dependencies]
+build = [
+    { name = "maturin" },
+]
 dev = [
     { name = "basedpyright" },
     { name = "beartype" },
@@ -1145,6 +1148,7 @@ dev = [
 requires-dist = [{ name = "pytest", specifier = ">=9.0.2,<10" }]
 
 [package.metadata.requires-dev]
+build = [{ name = "maturin", specifier = "==1.16.0" }]
 dev = [
     { name = "basedpyright", specifier = ">=1.40.2" },
     { name = "beartype", specifier = ">=0.23.1" },

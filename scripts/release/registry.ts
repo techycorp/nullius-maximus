@@ -70,6 +70,9 @@ const checked = (what: keyof typeof ALLOWED, value: string): Outcome<string> => 
     : fail(`the ${what} ${value} is refused: only ${allowed.says}, no .., and not dots only`);
 };
 
+/** `value` if it is a plain file name: no directory, no `..`. */
+export const checkedFile = (value: string): Outcome<string> => checked("platform or file", value);
+
 /** `args` (registry, name, version, then the platform or file where the
  * registry needs one) as an artifact. */
 export const artifact = (args: readonly string[]): Outcome<Artifact> => {
@@ -95,6 +98,16 @@ export const base = (registry: Registry, environment: Environment): Outcome<stri
   const override = environment[OVERRIDE] ?? "";
   if (override === "") return fail(`${OVERRIDE} is set and empty`);
   return ok(override.replace(/\/+$/, ""));
+};
+
+/** Where a registry's version document may point a file: PyPI's file
+ * host, or under the override the override's origin, each with its
+ * trailing `/` so a longer host or a userinfo can't match. */
+export const DEFAULT_FILE_HOSTS = { pypi: "https://files.pythonhosted.org/" } as const;
+export const fileHost = (registry: keyof typeof DEFAULT_FILE_HOSTS, environment: Environment): Outcome<string> => {
+  if (!Object.hasOwn(environment, OVERRIDE)) return ok(DEFAULT_FILE_HOSTS[registry]);
+  const origin = base(registry, environment);
+  return origin.ok ? ok(`${origin.value}/`) : origin;
 };
 
 const path = (a: Artifact): string => {

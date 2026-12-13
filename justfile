@@ -88,13 +88,15 @@ gate *suites:
     gate_memo_record
 
 # Run by every gate: the format check (the root workspace's crates, the node
-# and python bindings' included), the workflow lint (scripts/actionlint) and
-# every stated version agreeing (scripts/version-check).
+# and python bindings' included), committed conflict markers
+# (scripts/conflict-check), the workflow lint (scripts/actionlint) and every
+# stated version agreeing (scripts/version-check).
 [doc("run the always-run checks")]
 gate-always:
     #!/usr/bin/env bash
     set -euo pipefail
     cargo fmt --all -- --check
+    scripts/conflict-check
     scripts/actionlint
     # The first `version = ` line of Cargo.toml is [workspace.package]'s.
     mise exec -- scripts/version-check "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
@@ -406,3 +408,27 @@ install: check-all release
     mkdir -p ~/.local/bin
     cp target/release/nmax ~/.local/bin/
     @echo "Installed ~/.local/bin/nmax"
+
+# The 0.0.0 placeholders (docs/releasing.md, step 1), built into a temp dir
+# and run through `cargo publish --dry-run` and `npm publish --dry-run`:
+# nothing is uploaded. Needs network for crates.io's index.
+[doc("dry-run the 0.0.0 placeholder publishes (crates.io, npm)")]
+placeholders-dry-run:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out=$(mktemp -d)
+    trap 'rm -rf "$out"' EXIT
+    mise exec -- scripts/release/placeholders build "$out"
+    mise exec -- scripts/release/placeholders publish "$out" --dry-run
+
+# Publishes the 0.0.0 placeholders for real (docs/releasing.md, step 1), with
+# the credentials `cargo login` and `npm login` left. The user runs this, once,
+# by hand; builders and CI never do (the script refuses under GitHub Actions).
+[doc("publish the 0.0.0 placeholders: the user runs this, once")]
+placeholders-publish:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out=$(mktemp -d)
+    trap 'rm -rf "$out"' EXIT
+    mise exec -- scripts/release/placeholders build "$out"
+    mise exec -- scripts/release/placeholders publish "$out"

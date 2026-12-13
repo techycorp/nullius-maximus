@@ -4,7 +4,9 @@
 # with the gem version and the source commit compiled in, then writes
 # lib/nmax/build.json recording the same, this Ruby's minor as its one ABI and
 # the platform (GemBuild.build_record; TS's scripts/build-addon.mjs). A dirty tree's commit ends in "-dirty".
-# NMAX_COMMIT, when set, replaces the commit: only the fixture builds use it.
+# NMAX_COMMIT, when set, replaces the commit: scripts/build-gem.rb sets it to
+# the commit it read once (with "-dirty" on a dirty tree, unless NMAX_COMMIT
+# was set for it), so each Ruby's bundle records the same one.
 # Run from anywhere: `mise exec -- ruby bindings/ruby/scripts/compile.rb`.
 
 require "json"

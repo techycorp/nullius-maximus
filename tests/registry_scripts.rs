@@ -997,3 +997,413 @@ fn wait_until_published_reads_the_committed_list() {
     assert!(targets.iter().all(|t| t.contains("0.6.0")), "{targets:?}");
     assert!(!targets.iter().any(|t| t.contains("{version}")));
 }
+
+// fetch-served: what verify-published hands verify-served.
+
+const WHL: &str = "nmax-0.6.0-cp310-abi3-macosx_11_0_arm64.whl";
+
+fn served_manifest(dir: &Path) -> PathBuf {
+    let manifest = dir.join("manifest.json");
+    let entry = |registry: &str, name: &str, key: Option<&str>, file: &str| {
+        serde_json::json!({
+            "registry": registry, "name": name, "version": "0.6.0", "key": key,
+            "file": file, "sha256": "0", "integrity": "sha512-0"
+        })
+    };
+    let doc = serde_json::json!({
+        "version": "0.6.0",
+        "commit": "c",
+        "artifacts": [
+            entry("crates", "nmax-core", None, "nmax-core-0.6.0.crate"),
+            entry("npm", "@techycorp/nmax", None, "techycorp-nmax-0.6.0.tgz"),
+            entry("pypi", "nmax", Some(WHL), WHL),
+            entry("rubygems", "techycorp-nmax", Some("ruby"), "techycorp-nmax-0.6.0.gem"),
+        ]
+    });
+    std::fs::write(&manifest, doc.to_string()).unwrap();
+    manifest
+}
+
+/// A registry serving the manifest's four artifacts, each body naming its path.
+fn serving(missing: &'static str) -> Stub {
+    serving_with(missing, "")
+}
+
+/// `serving`, with `moved` answering 302 to /elsewhere, which serves its own
+/// bytes.
+fn serving_with(missing: &'static str, moved: &'static str) -> Stub {
+    serving_listing(missing, moved, None)
+}
+
+/// `serving_with`, PyPI listing the wheel at `wheel_url(<stub base>)` when
+/// given (by default the stub's own /files/<wheel>).
+fn serving_listing(
+    missing: &'static str,
+    moved: &'static str,
+    wheel_url: Option<fn(&str) -> String>,
+) -> Stub {
+    let base: Arc<Mutex<String>> = Arc::default();
+    let at = Arc::clone(&base);
+    let stub = Stub::new(move |target, _| {
+        let base = at.lock().unwrap().clone();
+        if target == missing {
+            return (404, "{}".to_owned());
+        }
+        if target == moved {
+            return (302, "{}".to_owned());
+        }
+        match target {
+            "/elsewhere" => (200, "bytes of /elsewhere".to_owned()),
+            "/api/v1/crates/nmax-core/0.6.0" => (
+                200,
+                r#"{"version":{"num":"0.6.0","checksum":"c1"}}"#.to_owned(),
+            ),
+            "/@techycorp%2fnmax/0.6.0" => (200, r#"{"dist":{"integrity":"sha512-n"}}"#.to_owned()),
+            "/pypi/nmax/0.6.0/json" => (
+                200,
+                format!(
+                    r#"{{"urls":[{{"filename":"{WHL}","url":"{}","digests":{{"sha256":"w"}}}}]}}"#,
+                    wheel_url.map_or(format!("{base}/files/{WHL}"), |u| u(&base))
+                ),
+            ),
+            "/api/v1/versions/techycorp-nmax.json" => (
+                200,
+                r#"[{"number":"0.6.0","platform":"ruby","sha":"g"}]"#.to_owned(),
+            ),
+            t if t == "/api/v1/crates/nmax-core/0.6.0/download"
+                || t == "/@techycorp/nmax/-/nmax-0.6.0.tgz"
+                || t == format!("/files/{WHL}")
+                || t == "/downloads/techycorp-nmax-0.6.0.gem" =>
+            {
+                (200, format!("bytes of {t}"))
+            }
+            _ => (404, "{}".to_owned()),
+        }
+    });
+    *base.lock().unwrap() = stub.base.clone();
+    stub
+}
+
+// A wheel url not under the file host (the stub's origin, under the
+// override; docs/releasing.md, Download URLs) is refused before it is asked.
+#[test]
+fn fetch_served_refuses_a_wheel_url_off_pypis_file_host() {
+    let urls: [fn(&str) -> String; 6] = [
+        |_| "file:///etc/passwd".to_owned(),
+        |_| "https://evil.example/files/nmax.whl".to_owned(),
+        // Under the override this is off-host too; the scheme is
+        // the_wheel_file_host_is_pypis_over_https's.
+        |_| "http://files.pythonhosted.org/packages/nmax.whl".to_owned(),
+        // The host's own text, then not its `/`.
+        |b| format!("{b}.evil.example/files/nmax.whl"),
+        |b| format!("{b}@evil.example/nmax.whl"),
+        |b| format!("{b}0/nmax.whl"),
+    ];
+    for wheel_url in urls {
+        let stub = serving_listing("", "", Some(wheel_url));
+        let url = wheel_url(&stub.base);
+        let url = url.as_str();
+        let dir = tempfile::tempdir().unwrap();
+        let served = dir.path().join("served");
+        let manifest = served_manifest(dir.path());
+        let o = against(
+            &stub,
+            "fetch-served",
+            &[manifest.to_str().unwrap(), served.to_str().unwrap()],
+        );
+        assert_eq!(o.status.code(), Some(1), "{url}: {}", text(&o));
+        assert!(
+            text(&o).contains(&format!("PyPI lists {WHL} at {url}, not under ")),
+            "{url}: {}",
+            text(&o)
+        );
+        assert!(
+            !served.join(format!("files/{WHL}")).exists(),
+            "{url}: the wheel was written"
+        );
+        assert!(
+            served.join("files/nmax-core-0.6.0.crate").exists(),
+            "{url}: the crate before it wasn't fetched"
+        );
+    }
+}
+
+/// `fileHost("pypi", <environment>)` from registry.ts, as JSON.
+fn file_host(environment: &[(&str, &str)]) -> String {
+    let mut cmd = Command::new("bun");
+    cmd.arg("-e").arg(format!(
+        "import {{ fileHost }} from {:?}; console.log(JSON.stringify(fileHost(\"pypi\", Object.fromEntries({}))))",
+        script("registry.ts").to_str().unwrap(),
+        serde_json::to_string(environment).unwrap()
+    ));
+    let o = run(cmd);
+    assert!(o.status.success(), "{}", text(&o));
+    stdout(&o)
+}
+
+#[test]
+fn the_wheel_file_host_is_pypis_over_https() {
+    assert_eq!(
+        file_host(&[]),
+        r#"{"ok":true,"value":"https://files.pythonhosted.org/"}"#
+    );
+    assert_eq!(
+        file_host(&[(OVERRIDE, "http://127.0.0.1:9/")]),
+        r#"{"ok":true,"value":"http://127.0.0.1:9/"}"#
+    );
+}
+
+#[test]
+fn fetch_served_writes_each_served_file_and_registry_document() {
+    let stub = serving("");
+    let dir = tempfile::tempdir().unwrap();
+    let served = dir.path().join("served");
+    let manifest = served_manifest(dir.path());
+    let o = against(
+        &stub,
+        "fetch-served",
+        &[manifest.to_str().unwrap(), served.to_str().unwrap()],
+    );
+    assert!(o.status.success(), "{}", text(&o));
+    let read =
+        |p: &str| std::fs::read_to_string(served.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
+    assert_eq!(
+        read("files/nmax-core-0.6.0.crate"),
+        "bytes of /api/v1/crates/nmax-core/0.6.0/download"
+    );
+    assert_eq!(
+        read("files/techycorp-nmax-0.6.0.tgz"),
+        "bytes of /@techycorp/nmax/-/nmax-0.6.0.tgz"
+    );
+    assert_eq!(
+        read(&format!("files/{WHL}")),
+        format!("bytes of /files/{WHL}")
+    );
+    assert_eq!(
+        read("files/techycorp-nmax-0.6.0.gem"),
+        "bytes of /downloads/techycorp-nmax-0.6.0.gem"
+    );
+    assert_eq!(
+        read("crates/nmax-core.json"),
+        r#"{"version":{"num":"0.6.0","checksum":"c1"}}"#
+    );
+    assert_eq!(
+        read("npm/techycorp-nmax-0.6.0.json"),
+        r#"{"dist":{"integrity":"sha512-n"}}"#
+    );
+    assert!(read("pypi.json").contains(WHL));
+    assert_eq!(
+        read("rubygems.json"),
+        r#"[{"number":"0.6.0","platform":"ruby","sha":"g"}]"#
+    );
+    assert_user_agent(&stub);
+}
+
+#[test]
+fn fetch_served_fails_naming_a_file_the_registry_doesnt_serve() {
+    let stub = serving("/downloads/techycorp-nmax-0.6.0.gem");
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = served_manifest(dir.path());
+    let served = dir.path().join("served");
+    let o = against(
+        &stub,
+        "fetch-served",
+        &[manifest.to_str().unwrap(), served.to_str().unwrap()],
+    );
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    let wanted = format!(
+        "{}/downloads/techycorp-nmax-0.6.0.gem answered 404",
+        stub.base
+    );
+    assert!(text(&o).contains(&wanted), "{}", text(&o));
+}
+
+#[test]
+fn fetch_served_fails_on_a_wheel_pypi_doesnt_list() {
+    let stub = serving("");
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = served_manifest(dir.path());
+    let text_of = std::fs::read_to_string(&manifest)
+        .unwrap()
+        .replace(WHL, "nmax-0.6.0-cp310-abi3-other.whl");
+    std::fs::write(&manifest, text_of).unwrap();
+    let served = dir.path().join("served");
+    let o = against(
+        &stub,
+        "fetch-served",
+        &[manifest.to_str().unwrap(), served.to_str().unwrap()],
+    );
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(
+        text(&o).contains("PyPI lists no nmax-0.6.0-cp310-abi3-other.whl for nmax 0.6.0"),
+        "{}",
+        text(&o)
+    );
+}
+
+fn fetch(stub: &Stub, edit: impl Fn(String) -> String) -> (Output, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = served_manifest(dir.path());
+    let edited = edit(std::fs::read_to_string(&manifest).unwrap());
+    std::fs::write(&manifest, edited).unwrap();
+    let served = dir.path().join("served");
+    let o = against(
+        stub,
+        "fetch-served",
+        &[manifest.to_str().unwrap(), served.to_str().unwrap()],
+    );
+    (o, dir)
+}
+
+#[test]
+fn fetch_served_follows_a_files_redirect() {
+    let stub = serving_with("", "/downloads/techycorp-nmax-0.6.0.gem");
+    let (o, dir) = fetch(&stub, |m| m);
+    assert!(o.status.success(), "{}", text(&o));
+    let gem = dir.path().join("served/files/techycorp-nmax-0.6.0.gem");
+    assert_eq!(std::fs::read_to_string(gem).unwrap(), "bytes of /elsewhere");
+}
+
+#[test]
+fn fetch_served_fails_on_a_documents_redirect() {
+    let stub = serving_with("", "/api/v1/versions/techycorp-nmax.json");
+    let (o, _dir) = fetch(&stub, |m| m);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    let wanted = format!(
+        "{}/api/v1/versions/techycorp-nmax.json answered 302",
+        stub.base
+    );
+    assert!(text(&o).contains(&wanted), "{}", text(&o));
+    assert!(!stub.targets().contains(&"/elsewhere".to_owned()));
+}
+
+#[test]
+fn fetch_served_fails_on_a_document_answering_404() {
+    let stub = serving("/api/v1/crates/nmax-core/0.6.0");
+    let (o, _dir) = fetch(&stub, |m| m);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    let wanted = format!("{}/api/v1/crates/nmax-core/0.6.0 answered 404", stub.base);
+    assert!(text(&o).contains(&wanted), "{}", text(&o));
+}
+
+#[test]
+fn fetch_served_refuses_a_file_name_that_leaves_the_served_dir() {
+    let stub = serving("");
+    let (o, _dir) = fetch(&stub, |m| {
+        m.replace(
+            r#""file":"techycorp-nmax-0.6.0.gem""#,
+            r#""file":"../../escaped.gem""#,
+        )
+    });
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(
+        text(&o).contains("the platform or file ../../escaped.gem is refused"),
+        "{}",
+        text(&o)
+    );
+    // Refused before any request.
+    assert!(stub.targets().is_empty(), "{:?}", stub.targets());
+}
+
+#[test]
+fn fetch_served_refuses_a_name_that_leaves_the_served_dir() {
+    let stub = serving("");
+    let (o, _dir) = fetch(&stub, |m| {
+        m.replace(r#""name":"nmax-core""#, r#""name":"../nmax-core""#)
+    });
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(
+        text(&o).contains("the name ../nmax-core is refused"),
+        "{}",
+        text(&o)
+    );
+    assert!(stub.targets().is_empty(), "{:?}", stub.targets());
+}
+
+// pre-state: each artifact's state before a publish job's first push.
+
+#[test]
+fn pre_state_prints_each_of_a_registrys_files_as_published_or_missing() {
+    let stub = Stub::new(|target, _| {
+        if target.starts_with("/api/v1/crates/nmax-core/") {
+            (200, "{}".to_owned())
+        } else {
+            (404, "{}".to_owned())
+        }
+    });
+    let o = against(&stub, "pre-state", &["crates", "0.6.0"]);
+    assert!(o.status.success(), "{}", text(&o));
+    let lines: Vec<String> = stdout(&o).lines().map(str::to_owned).collect();
+    assert_eq!(lines.len(), 7, "{lines:?}");
+    assert_eq!(lines[0], "nmax-core-0.6.0.crate published");
+    assert_eq!(lines[6], "nullius-maximus-0.6.0.crate missing");
+    assert!(
+        lines[1..].iter().all(|l| l.ends_with(".crate missing")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn pre_state_asks_each_wheel_and_gem_by_its_key() {
+    let stub = Stub::new(|target, _| {
+        if target.contains("platform=ruby") {
+            (200, "{}".to_owned())
+        } else {
+            (404, "{}".to_owned())
+        }
+    });
+    let o = against(&stub, "pre-state", &["rubygems", "0.6.0"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(
+        stdout(&o),
+        "techycorp-nmax-0.6.0-arm64-darwin.gem missing\n\
+         techycorp-nmax-0.6.0-x86_64-linux.gem missing\n\
+         techycorp-nmax-0.6.0-aarch64-linux.gem missing\n\
+         techycorp-nmax-0.6.0.gem published"
+    );
+}
+
+#[test]
+fn pre_state_asks_each_wheel_by_its_file_name() {
+    let listed = "nmax-0.6.0-cp310-abi3-manylinux_2_28_x86_64.whl";
+    let stub = Stub::new(move |target, _| {
+        if target == "/pypi/nmax/0.6.0/json" {
+            (
+                200,
+                format!(
+                    r#"{{"urls":[{{"filename":"{listed}","url":"x","digests":{{"sha256":"w"}}}}]}}"#
+                ),
+            )
+        } else {
+            (404, "{}".to_owned())
+        }
+    });
+    let o = against(&stub, "pre-state", &["pypi", "0.6.0"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(
+        stdout(&o),
+        "nmax-0.6.0-cp310-abi3-macosx_11_0_arm64.whl missing\n\
+         nmax-0.6.0-cp310-abi3-manylinux_2_28_x86_64.whl published\n\
+         nmax-0.6.0-cp310-abi3-manylinux_2_28_aarch64.whl missing"
+    );
+}
+
+// The 500 comes last, after three answers pre-state could print, so a
+// pre-state that printed line by line would leave them on stdout.
+#[test]
+fn pre_state_fails_on_an_answer_that_is_neither_published_nor_missing() {
+    let stub = Stub::new(|target, _| {
+        if target == "/@techycorp%2fnmax/0.6.0" {
+            (500, "{}".to_owned())
+        } else {
+            (404, "{}".to_owned())
+        }
+    });
+    let o = against(&stub, "pre-state", &["npm", "0.6.0"]);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(text(&o).contains("answered 500"), "{}", text(&o));
+    let targets = stub.targets();
+    assert_eq!(targets.len(), 4, "{targets:?}");
+    assert_eq!(targets[3], "/@techycorp%2fnmax/0.6.0", "{targets:?}");
+    assert_eq!(stdout(&o), "", "no partial pre-state");
+}

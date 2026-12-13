@@ -1,0 +1,559 @@
+#!/usr/bin/env bun
+// Usage: scripts/release/workflow-check [<workflow.yml>] [--repo <dir>]
+//
+// Holds the release workflow (default .github/workflows/release.yml) to its
+// rules (P2's plan, part 7, "7c: workflow graph"), parsed with Bun.YAML:
+//  1. every publish-* job needs artifact-check;
+//  2. every publish-* job, verify-published and github-release has exactly
+//     the tag-push `if:` (TAG_IF), and no `if:` anywhere holds always() or
+//     !cancelled();
+//  3. only publish-* jobs have an environment, and each has exactly
+//     `release`; only they have id-token: write;
+//  4. the top-level permissions are exactly contents: read, and no job asks
+//     for any other write than github-release's contents: write (and the
+//     publish jobs' id-token: write, rule 3);
+//  5. github-release needs verify-published, which needs every publish-* job;
+//  6. every `uses:` is owner/repo[/path]@<40-hex SHA> with a `# v<version>`
+//     comment, read from the raw lines (YAML drops comments), each on a line
+//     of its own;
+//  7. every actions/checkout has persist-credentials: false;
+//  8. every runs-on is a GitHub-hosted label, a matrix value included;
+//  9. concurrency never cancels a tag run; no cache action, mise-action has
+//     cache: false and setup-node package-manager-cache: false, no other
+//     cache input is on; no publish job installs anything after its first
+//     credential step (a registry auth or publish action, or npm publish);
+// 10. nothing names RUBYGEMS_HOST, NPM_CONFIG_ (any npm config variable),
+//     .npmrc or CARGO_REGISTRIES_* (any case); in a job that runs npm
+//     publish, no step's run: text names $GITHUB_ENV or $GITHUB_PATH
+//     (actions' own writes aren't seen); the repo (`git ls-files` in
+//     --repo, default this repo) tracks no .npmrc or .cargo/config*;
+// 11. npm publish runs only as one of two exact lines (NPM_DRY_RUN, in any
+//     job, and NPM_PUBLISH, only in publish-npm): every line of a step's
+//     run: text or with: input that holds npm and publish once continued
+//     words are joined as bash joins them and quotes and backslashes are
+//     dropped (any case) must equal one of them, trimmed; a continued
+//     line never does (its continuations read as `\ `). NPM_PUBLISH is a credential step (rule 9) and
+//     the workflow has it at least once. Not seen: npm or publish built
+//     from variables, an alias or function, npm's command abbreviations,
+//     npm run, other clients (pnpm, bun) and scripts in files; release.yml's
+//     publish lines are reviewed instead. Every gem push carries --host
+//     https://rubygems.org, and the workflow has at least one.
+// 12. a best-effort lint, not a guarantee (the control is that release.yml
+//     has none, and review), for some ways a step runs piped or substituted
+//     text as a script. In each step's run: text and with: inputs (an
+//     action's script input, such as before-script-linux), continuations
+//     joined, it refuses: a pipe (`|` or `|&`, not `||`) into sh, bash, zsh,
+//     dash, ksh, ash, mksh, csh, tcsh, fish or pwsh, by name or path, quoted
+//     or not, after VAR=value words, sudo, doas, env, command, exec, time or
+//     nice and their flags (PREFIX lists which take a value); a pipe into
+//     python (any version suffix), node, ruby, perl, or bun or deno (`run`
+//     optional), by name or path, after the same prefixes, with only
+//     letter flags (`-u`, not `--x`, `-0777` or `-W ignore`) and no -c, -e,
+//     -m or script, ending at the end of the line, `;`, `&`, `|`, `)` or a
+//     lone `-`; such a shell, unquoted, or source or `.` given `<(...)`;
+//     `<shell> -c "$(...)"`; `eval "$(...)"`. It misses other forms, among
+//     them an interpreter's long, digit or value flags, `--`, or a
+//     redirection (but `&>`) or comment after it, `env -`, `bash -lc
+//     "$(...)"`, a download saved to a file and run, text a `${{ }}`
+//     expression expands to, and flags it doesn't know take a value.
+// 13. every run step's shell is bash (defaults: run: shell: bash, and no
+//     job or step names another), which GitHub runs as bash -eo pipefail:
+//     its default, bash -e, lets a failing command before a pipe pass.
+// 14. no step uses an action on REFUSED_ACTIONS: today only
+//     PyO3/maturin-action, which pipes downloaded installers into sh in its
+//     container. Other actions' insides are not inspected.
+// 15. every job's `container:` and `services:` image is pinned by @sha256:
+//     digest: a literal string or map, or `${{ matrix.<key> }}` (one key)
+//     resolved from the job's literal matrix lists to strings; services
+//     must be a map. A matrix, key, include or include item given as an
+//     expression, or a nested reference, stays unresolved, so it is
+//     refused. Not seen: images a step or an action pulls (`docker run`,
+//     rb-sys-dock, Docker-container actions).
+// 16. every jdx/mise-action (any case) names version: X.Y.Z and sha256: of
+//     64 lowercase hex digits, each a literal, `${{ env.X }}` naming a
+//     workflow env value of that form, or `${{ <c> && env.A || ... || env.Z
+//     }}`, each condition `runner.os` or `runner.arch` == '<word>' and every
+//     env value of that form, so no branch is empty. Then it installs
+//     one mise, checked against our hash of its binary, and skips its own
+//     checks of the download (docs/releasing.md, Sources, mise-action).
+// 17. rustup runs only as release.yml's exact lines: every line of a
+//     step's run: text or with: input that names rustup once continued
+//     words are joined as bash joins them and quotes and backslashes are
+//     dropped (any case) is one of RUSTUP_LINES, so is never continued (the toolchain installs from rust-toolchain.toml with
+//     --no-self-update, and rustup-init's three download lines). Every
+//     other subcommand, global flag or alias (install, update, up, self,
+//     toolchain add, target add, component add) is refused. Not seen:
+//     matrix and env values (rb-sys-dock's setup, which runs target add)
+//     and rustup by a name built from variables.
+// Names every problem on stderr and exits 1; prints `<file>: N jobs, every
+// rule holds` and exits 0 when there is none; exits 2 on bad usage or a file
+// that isn't a workflow.
+
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+const SCRIPT = "workflow-check";
+const ROOT = resolve(import.meta.dir, "../..");
+const TAG_IF = "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')";
+const PR_CANCEL = "${{ github.event_name == 'pull_request' }}";
+// The only rustup lines the release may run, verbatim (rule 17).
+const RUSTUP_TOOLCHAIN = String.raw`"$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"`;
+const RUSTUP_LINES = new Set([
+  `rustup toolchain install ${RUSTUP_TOOLCHAIN} --profile minimal --no-self-update`,
+  `rustup toolchain install ${RUSTUP_TOOLCHAIN} --profile minimal --component rustfmt,clippy --no-self-update`,
+  'init="$RUNNER_TEMP/rustup-init"',
+  `curl --proto '=https' --tlsv1.2 -sSf -o "$init" "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$triple/rustup-init"`,
+  '*) echo "no rustup-init sha256 for $triple" >&2; exit 1 ;;',
+]);
+// The only npm publish lines the release may run, verbatim.
+const NPM_DRY_RUN = 'npm publish "./dist/$stem.tgz" --dry-run --access public --ignore-scripts --registry https://registry.npmjs.org/';
+const NPM_PUBLISH =
+  'scripts/release/publish-if-missing npm "$name" "$VERSION" -- npm publish "./dist/$stem.tgz" --access public --ignore-scripts --registry https://registry.npmjs.org/';
+const GEM_HOST = "--host https://rubygems.org";
+const HOSTED = /^(ubuntu-(latest|\d\d\.\d\d(-arm)?)|macos-(latest|\d+(-(large|xlarge|intel))?)|windows-(latest|\d+(-arm)?))$/;
+const PINNED = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(\/[^@\s]+)?@[0-9a-f]{40}$/;
+const REDIRECTS = ["RUBYGEMS_HOST", "NPM_CONFIG_", ".npmrc", "CARGO_REGISTRIES_"];
+const TRACKED = /(^|\/)(\.npmrc|\.cargo\/config(\.toml)?)$/;
+const CACHE_ACTIONS = /^(actions\/cache|Swatinem\/rust-cache)(\/|@)/;
+const CREDENTIAL_ACTIONS = /^(rust-lang\/crates-io-auth-action|rubygems\/configure-rubygems-credentials|pypa\/gh-action-pypi-publish)@/;
+// Actions that pipe downloaded installers into sh, with why. Source claim,
+// PyO3/maturin-action e83996d129638aa358a18fbd1dfb82f0b0fb5d3b, src/index.ts,
+// on its docker path, each when the tool is missing (L711: or its
+// toolchain install fails):
+//   L711 "curl --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal"
+//   L725 "which uv > /dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh"
+const REFUSED_ACTIONS: Readonly<Record<string, string>> = {
+  "PyO3/maturin-action": "pipes downloaded installers into sh in its container",
+};
+const INSTALL_ACTIONS = /^([^/]+\/setup-[^@]*|jdx\/mise-action)@/i;
+const MISE_ACTION = /^jdx\/mise-action@/i;
+const MISE_VERSION = /^\d+\.\d+\.\d+$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+const RUNNER_CONDITION = /^runner\.(os|arch) == '[A-Za-z0-9]+'$/;
+const INSTALLERS = [
+  /\b(npm|pnpm|yarn|bun)\s+(install|i|ci|add)\b/,
+  /\bnpx\b/,
+  /\bpip3?\s+install\b/,
+  /\buv\s+(pip|tool|sync|add)\b/,
+  /\bgem\s+install\b/,
+  /\bbundle\b/,
+  /\bcargo\s+(install|binstall)\b/,
+  /\brustup\b/,
+  /\bapt(-get)?\s+install\b/,
+  /\bbrew\s+install\b/,
+  /\bmise\s+(install|use)\b/,
+];
+// Rule 12: text from a pipe or a substitution run as a script.
+const SHELL = String.raw`(?:(?:ba|z|da|k|a|mk|tc|c|fi)?sh|pwsh)`;
+// Words that may stand before the shell: VAR=value, sudo, doas, env,
+// command, exec, time and nice, and flags: a short flag (or a cluster)
+// ending in a letter that commonly takes a value (sudo -u/-g/-C/-D/-h/-p/
+// -r/-t/-T/-U/-R, nice -n, exec -a, time -f/-o, env -C/-u) with that value,
+// a long flag with =value or with the next word, or any other flag.
+const PREFIX = String.raw`(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*|sudo|doas|command|exec|time|nice|(?:\S*/)?env|-[A-Za-z]*[ugCDhprtTURnafo]\s+\S+|--[\w-]+=\S*|--[\w-]+\s+\S+|-\S+)\s+)*`;
+// python, node, ruby, perl, bun or deno (bun and deno `run` optional)
+// reading its script from stdin: letter flags but no -c/-e/-m and no
+// script, then the end of the line, `;`, `&`, `|`, `)` or a lone `-`.
+const STDIN_INTERPRETER = String.raw`(?:python[0-9.]*|node|ruby|perl|(?:bun|deno)(?:\s+run)?)(?:\s+-(?![cem](?:\s|$))[A-Za-z]+)*(?:\s*(?:$|[;&|)])|\s+-(?:\s|$))`;
+const PIPE = String.raw`(?<!\|)\|&?(?!\|)\s*`;
+const AT_WORD = String.raw`(?:^|[\s;&|(])`;
+const SCRIPT_RUNS = [
+  // | [prefix] [path/]"shell"
+  new RegExp(String.raw`${PIPE}${PREFIX}(?:\S*/)?["']?${SHELL}["']?(?![\w-])`, "m"),
+  // | [prefix] an interpreter reading its script from stdin
+  new RegExp(String.raw`${PIPE}${PREFIX}(?:\S*/)?${STDIN_INTERPRETER}`, "m"),
+  // shell, source or . given <(...)
+  new RegExp(String.raw`${AT_WORD}(?:(?:\S*/)?${SHELL}|source|\.)\s+<\(`, "m"),
+  // shell -c "$(...)", eval "$(...)"
+  new RegExp(String.raw`${AT_WORD}(?:(?:\S*/)?${SHELL}\s+-c|eval)\s+["']?\$\(`, "m"),
+];
+/** Whether shell text runs piped or substituted text as a script; continuations joined. */
+const runsScript = (text: string): boolean => {
+  const joined = text.replace(/\\\r?\n/g, " ");
+  return SCRIPT_RUNS.some((re) => re.test(joined));
+};
+
+type Map = Record<string, unknown>;
+type Step = { uses?: unknown; run?: unknown; if?: unknown; with?: Map };
+type Job = {
+  needs?: unknown;
+  if?: unknown;
+  environment?: unknown;
+  permissions?: unknown;
+  "runs-on"?: unknown;
+  strategy?: { matrix?: Map };
+  steps?: Step[];
+};
+
+const usage = (message: string): never => {
+  console.error(`${SCRIPT}: ${message}`);
+  process.exit(2);
+};
+
+const isMap = (v: unknown): v is Map => typeof v === "object" && v !== null && !Array.isArray(v);
+
+const options = (args: readonly string[]): { file: string; repo: string } => {
+  let file: string | undefined;
+  let repo = ROOT;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--repo") {
+      const dir = args[++i];
+      if (!dir) usage("--repo takes a directory");
+      repo = resolve(dir as string);
+    } else if (file === undefined && !args[i].startsWith("--")) file = resolve(args[i]);
+    else usage(`unknown argument ${args[i]}; usage: workflow-check [<workflow.yml>] [--repo <dir>]`);
+  }
+  return { file: file ?? join(ROOT, ".github/workflows/release.yml"), repo };
+};
+
+const parse = (raw: string): Map => {
+  let doc: unknown;
+  try {
+    doc = Bun.YAML.parse(raw);
+  } catch (e) {
+    usage(`not YAML: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  if (!isMap(doc) || !isMap(doc.jobs)) usage("not a workflow: no jobs");
+  return doc as Map;
+};
+
+const needsOf = (job: Job): string[] =>
+  typeof job.needs === "string" ? [job.needs] : Array.isArray(job.needs) ? job.needs.map(String) : [];
+
+const stepsOf = (job: Job): Step[] => (Array.isArray(job.steps) ? job.steps.filter(isMap) : []) as Step[];
+
+/** A step's run text as commands: continuations joined, split on newlines, &&, ||, ; and |. */
+const commands = (run: unknown): string[] =>
+  typeof run === "string"
+    ? run
+        .replace(/\\\n/g, " ")
+        .split(/\n|&&|\|\||;|\|/)
+        .map((c) => c.trim().replace(/\s+/g, " "))
+        .filter((c) => c !== "")
+    : [];
+
+/** A step's lines: its run: text and with: inputs, trimmed, each continuation
+ * read as `\ ` in `text` (so no continued line equals an allowed line) and
+ * removed in `seen`. */
+type Line = { readonly text: string; readonly seen: string };
+const CONTINUED = "\u0000";
+const stepLines = (step: Step): Line[] =>
+  [step.run, ...Object.values(isMap(step.with) ? step.with : {})]
+    .filter((v): v is string => typeof v === "string")
+    .flatMap((t) => t.replace(/\\\r?\n/g, CONTINUED).split("\n"))
+    .map((l) => ({ text: l.replaceAll(CONTINUED, "\\ ").trim(), seen: bare(l.replaceAll(CONTINUED, "")) }));
+
+/** A line as detection reads it: continued words joined as bash joins
+ * them, quotes and backslashes dropped, in lower case. */
+function bare(line: string): string {
+  return line.replace(/['"\\]/g, "").toLowerCase();
+}
+
+/** A step's lines that mention npm publish: npm and publish in the
+ * detection text. */
+const npmMentions = (step: Step): string[] =>
+  stepLines(step)
+    .filter((l) => l.seen.includes("npm") && l.seen.includes("publish"))
+    .map((l) => l.text);
+
+/** A step's lines that name rustup in the detection text. */
+const rustupMentions = (step: Step): string[] =>
+  stepLines(step)
+    .filter((l) => /\brustup\b/.test(l.seen))
+    .map((l) => l.text);
+
+/** Whether `value` is a literal matching `form`, or an expression whose
+ * every result is a workflow env value matching it: `${{ env.X }}`, or
+ * branches `<runner condition> && env.X` joined by `||`, the last a bare
+ * `env.X`. */
+const pinnedTo = (value: unknown, form: RegExp, env: Map): boolean => {
+  if (typeof value !== "string") return false;
+  if (form.test(value)) return true;
+  const expr = value.match(/^\$\{\{\s*(.*?)\s*\}\}$/);
+  if (!expr) return false;
+  const named = (term: string | undefined): boolean => {
+    const ref = term?.match(/^env\.([A-Za-z_][A-Za-z0-9_]*)$/);
+    const resolved = ref ? env[ref[1]] : undefined;
+    return typeof resolved === "string" && form.test(resolved);
+  };
+  const branches = expr[1].split(/\s*\|\|\s*/);
+  return branches.every((branch, i) => {
+    const terms = branch.split(/\s*&&\s*/);
+    const conditions = terms.slice(0, -1);
+    const last = i === branches.length - 1;
+    return named(terms.at(-1)) && (last ? conditions.length === 0 : conditions.length > 0) && conditions.every((c) => RUNNER_CONDITION.test(c));
+  });
+};
+
+
+const action = (step: Step): string => (typeof step.uses === "string" ? step.uses : "");
+
+/** Every value of `matrix.<path>` the job's matrix can give. */
+const matrixValues = (matrix: Map | undefined, path: string[]): unknown[] => {
+  if (!matrix) return [];
+  const dig = (v: unknown, keys: string[]): unknown => keys.reduce<unknown>((at, k) => (isMap(at) ? at[k] : undefined), v);
+  const [head, ...rest] = path;
+  const listed = Array.isArray(matrix[head]) ? (matrix[head] as unknown[]).map((item) => dig(item, rest)) : [];
+  const included = Array.isArray(matrix.include) ? matrix.include.map((item) => dig(item, path)) : [];
+  return [...listed, ...included].filter((v) => v !== undefined);
+};
+
+/** Every value an image key can take: a literal, or the matrix values a
+ * one-key `${{ matrix.<key> }}` refers to (rule 15). */
+const resolved = (job: Job, value: unknown): unknown[] => {
+  const ref = typeof value === "string" ? value.match(/^\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}$/) : null;
+  if (!ref) return [value];
+  const matrix = job.strategy?.matrix;
+  const head = ref[1];
+  const opaque =
+    !isMap(matrix) ||
+    (matrix[head] !== undefined && !Array.isArray(matrix[head])) ||
+    (matrix.include !== undefined && (!Array.isArray(matrix.include) || !matrix.include.every(isMap)));
+  const values = matrixValues(matrix, [head]);
+  return opaque || values.length === 0 ? [value, ...values] : values;
+};
+
+/** Every image a job runs: its container's and its services'. */
+const imagesOf = (name: string, job: Job): unknown[] => {
+  const raw = job as Map;
+  const named = (v: unknown): unknown => (isMap(v) ? v.image : v);
+  const services = isMap(raw.services) ? Object.values(raw.services) : [];
+  if (raw.services !== undefined && !isMap(raw.services)) say(`${name}'s services must be a map of service ids`);
+  return [...(raw.container === undefined ? [] : [raw.container]), ...services].flatMap((v) =>
+    resolved(job, named(v)),
+  );
+};
+const PINNED_IMAGE = /@sha256:[0-9a-f]{64}$/;
+
+/** The labels a runs-on can name: literals, or the matrix values it refers to. */
+const runnerLabels = (job: Job): string[] => {
+  const runsOn = job["runs-on"];
+  if (Array.isArray(runsOn)) return [`[${runsOn.map(String).join(", ")}]`];
+  if (typeof runsOn !== "string") return [JSON.stringify(runsOn ?? null)];
+  const ref = runsOn.match(/^\$\{\{\s*matrix\.([A-Za-z0-9_.-]+)\s*\}\}$/);
+  if (!ref) return [runsOn];
+  const values = matrixValues(job.strategy?.matrix, ref[1].split("."));
+  return values.length === 0 ? [runsOn] : values.map((v) => (typeof v === "string" ? v : JSON.stringify(v)));
+};
+
+const ifs = (job: Job): unknown[] => [job.if, ...stepsOf(job).map((s) => s.if)].filter((v) => v !== undefined);
+
+/** A job's permissions as name → level, `write-all`/`read-all` kept as written. */
+const permissionsOf = (value: unknown): Record<string, string> | string | undefined =>
+  value === undefined ? undefined : isMap(value) ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, String(v)])) : String(value);
+
+const problems: string[] = [];
+const say = (problem: string) => problems.push(problem);
+
+const { file, repo } = options(process.argv.slice(2));
+let raw = "";
+try {
+  raw = readFileSync(file, "utf8");
+} catch (e) {
+  usage(`can't read ${file}: ${e instanceof Error ? e.message : String(e)}`);
+}
+const doc = parse(raw);
+const jobs = doc.jobs as Record<string, Job>;
+const workflowEnv: Map = isMap(doc.env) ? doc.env : {};
+const names = Object.keys(jobs);
+const publishJobs = names.filter((n) => n.startsWith("publish-"));
+const tagOnly = [...publishJobs, "verify-published", "github-release"];
+
+for (const name of ["artifact-check", "verify-published", "github-release"]) {
+  if (!jobs[name]) say(`there is no ${name} job`);
+}
+if (publishJobs.length === 0) say("there is no publish-* job");
+
+// 1, 5: the graph.
+for (const name of publishJobs) {
+  if (!needsOf(jobs[name]).includes("artifact-check")) say(`${name} doesn't need artifact-check`);
+}
+if (jobs["verify-published"]) {
+  for (const name of publishJobs) {
+    if (!needsOf(jobs["verify-published"]).includes(name)) say(`verify-published doesn't need ${name}`);
+  }
+}
+if (jobs["github-release"] && !needsOf(jobs["github-release"]).includes("verify-published")) {
+  say("github-release doesn't need verify-published");
+}
+
+// 2: when they run.
+for (const name of tagOnly.filter((n) => jobs[n])) {
+  if (jobs[name].if !== TAG_IF) say(`${name}'s if: must be exactly ${TAG_IF}`);
+}
+for (const name of names) {
+  if (ifs(jobs[name]).some((v) => /always\(\)|!\s*cancelled\(\)/.test(String(v)))) {
+    say(`${name}: an if: holds always() or !cancelled()`);
+  }
+}
+
+// 3, 4: environments and permissions.
+const top = permissionsOf(doc.permissions);
+if (typeof top !== "object" || Object.keys(top).length !== 1 || top.contents !== "read") {
+  if (typeof top === "object" && top["id-token"] === "write") {
+    say("the workflow has id-token: write, which only publish-* jobs may have");
+  }
+  const rest = typeof top === "object" ? Object.fromEntries(Object.entries(top).filter(([k]) => k !== "id-token")) : top;
+  if (typeof rest !== "object" || Object.keys(rest).length !== 1 || rest.contents !== "read") {
+    say("the top-level permissions must be exactly contents: read");
+  }
+}
+for (const name of names) {
+  const job = jobs[name];
+  const publish = publishJobs.includes(name);
+  if (publish && job.environment !== "release") say(`${name}'s environment must be exactly release`);
+  if (!publish && job.environment !== undefined) say(`${name} has an environment, which only publish-* jobs may have`);
+  const perms = permissionsOf(job.permissions);
+  if (perms === undefined) continue;
+  if (typeof perms === "string") {
+    if (perms !== "read-all") say(`${name} asks for ${perms}; only github-release may write, and only contents`);
+    continue;
+  }
+  for (const [scope, level] of Object.entries(perms)) {
+    if (level !== "write") continue;
+    if (scope === "id-token") {
+      if (!publish) say(`${name} has id-token: write, which only publish-* jobs may have`);
+    } else if (!(scope === "contents" && name === "github-release")) {
+      say(`${name} asks for ${scope}: write; only github-release may write, and only contents`);
+    }
+  }
+}
+
+// 6: pins, from the raw lines.
+const rawUses = raw.split("\n").flatMap((line, i) => {
+  const m = line.match(/^\s*(-\s+)?uses:\s*(\S+)(.*)$/);
+  return m ? [{ line: i + 1, spec: m[2], rest: m[3] }] : [];
+});
+const parsedUses = names.flatMap((n) => stepsOf(jobs[n]).filter((s) => s.uses !== undefined));
+if (parsedUses.length !== rawUses.length) say("a uses: isn't on a line of its own");
+for (const u of rawUses) {
+  if (!PINNED.test(u.spec) || !/^\s+#\s+v\d/.test(u.rest)) {
+    say(`line ${u.line}: uses: ${u.spec}${u.rest} ${"isn't owner/repo@<40-hex SHA> followed by a # v<version> comment"}`);
+  }
+}
+
+// 7, 8, 9 (caches, installers), 11, 12: each job's steps and runner.
+let npmPublishes = 0;
+let gemPushes = 0;
+for (const name of names) {
+  const job = jobs[name];
+  for (const label of runnerLabels(job)) {
+    if (!HOSTED.test(label)) say(`${name} runs on ${label}, not a GitHub-hosted runner`);
+  }
+  let credential = false;
+  for (const step of stepsOf(job)) {
+    const uses = action(step);
+    const inputs = isMap(step.with) ? step.with : {};
+    if (uses.startsWith("actions/checkout@") && inputs["persist-credentials"] !== false) {
+      say(`${name}: actions/checkout needs persist-credentials: false`);
+    }
+    if (CACHE_ACTIONS.test(uses)) say(`${name} uses ${uses.split("@")[0]}, a cache`);
+    const refusedWhy = REFUSED_ACTIONS[uses.split("@")[0]];
+    if (refusedWhy) say(`${name} uses ${uses.split("@")[0]}, which ${refusedWhy}`);
+    if (MISE_ACTION.test(uses) && !(pinnedTo(inputs.version, MISE_VERSION, workflowEnv) && pinnedTo(inputs.sha256, SHA256, workflowEnv))) {
+      say(`${name}: jdx/mise-action needs version: X.Y.Z and sha256: 64 hex digits, as literals, workflow env values or per-runner branches of them`);
+    }
+    if (MISE_ACTION.test(uses) && inputs.cache !== false) {
+      say(`${name}: jdx/mise-action caches unless given cache: false`);
+    }
+    if (uses.startsWith("actions/setup-node@") && inputs["package-manager-cache"] !== false) {
+      say(`${name}: actions/setup-node caches unless given package-manager-cache: false`);
+    }
+    for (const [key, value] of Object.entries(inputs)) {
+      if (/cache/i.test(key) && value !== false && !(key === "cache" && value === "")) {
+        say(`${name}: ${uses.split("@")[0]}'s ${key} must be false`);
+      }
+    }
+    const cmds = commands(step.run);
+    const mentions = npmMentions(step);
+    for (const line of rustupMentions(step)) {
+      if (!RUSTUP_LINES.has(line)) {
+        say(`${name}: a line invoking rustup isn't one of the allowed lines: ${line}`);
+      }
+    }
+    for (const line of mentions) {
+      if (line === NPM_PUBLISH && name === "publish-npm") npmPublishes++;
+      else if (line !== NPM_DRY_RUN) say(`${name}: a line mentioning npm publish isn't one of the allowed lines: ${line}`);
+    }
+    const shellTexts = [step.run, ...Object.values(inputs)].filter((v): v is string => typeof v === "string");
+    if (shellTexts.some(runsScript)) {
+      say(`${name}: runs piped or substituted text as a script (rule 12, a best-effort lint)`);
+    }
+    if (publishJobs.includes(name) && credential) {
+      if (INSTALL_ACTIONS.test(uses)) say(`${name} installs after its credential step: ${uses.split("@")[0]}`);
+      for (const c of cmds.filter((c) => INSTALLERS.some((p) => p.test(c)))) {
+        say(`${name} installs after its credential step: ${c}`);
+      }
+    }
+    for (const c of cmds) {
+      if (/\bgem\s+push\b/.test(c)) {
+        gemPushes++;
+        if (!` ${c} `.includes(` ${GEM_HOST} `)) say(`${name}: gem push without ${GEM_HOST}`);
+      }
+    }
+    if (CREDENTIAL_ACTIONS.test(uses) || mentions.some((l) => l !== NPM_DRY_RUN)) {
+      credential = true;
+    }
+  }
+}
+if (npmPublishes === 0) say("no npm publish: the workflow publishes no npm package");
+if (gemPushes === 0) say("no gem push: the workflow publishes no gem");
+
+// 10: in a job that runs npm publish, no run: text names $GITHUB_ENV or $GITHUB_PATH.
+for (const name of names) {
+  const steps = stepsOf(jobs[name]);
+  if (!steps.some((s) => npmMentions(s).length > 0)) continue;
+  for (const file of ["GITHUB_ENV", "GITHUB_PATH"]) {
+    if (steps.some((s) => typeof s.run === "string" && s.run.includes(file))) {
+      say(`${name}: run text names $${file} in a job that runs npm publish`);
+    }
+  }
+}
+
+// 15: every container and service image is pinned by digest.
+for (const name of names) {
+  for (const image of imagesOf(name, jobs[name])) {
+    if (typeof image !== "string" || !PINNED_IMAGE.test(image)) {
+      say(`${name}'s image ${typeof image === "string" ? image : JSON.stringify(image ?? null)} isn't pinned by @sha256: digest`);
+    }
+  }
+}
+
+// 13: every run step's shell is bash, which GitHub runs as bash -eo pipefail.
+const shellOf = (defaults: unknown): string | undefined =>
+  isMap(defaults) && isMap(defaults.run) && typeof defaults.run.shell === "string" ? defaults.run.shell : undefined;
+if (shellOf(doc.defaults) !== "bash") say("the workflow needs defaults: run: shell: bash, which runs with pipefail");
+for (const name of names) {
+  const own = shellOf((jobs[name] as Map).defaults);
+  if (own !== undefined && own !== "bash") say(`${name}: its default shell is ${own}, not bash`);
+  for (const step of stepsOf(jobs[name])) {
+    const shell = (step as Map).shell;
+    if (shell !== undefined && shell !== "bash") say(`${name}: a step's shell is ${String(shell)}, not bash`);
+  }
+}
+
+// 9: concurrency.
+const concurrency = isMap(doc.concurrency) ? doc.concurrency : {};
+const cancel = concurrency["cancel-in-progress"];
+if (!isMap(doc.concurrency) || (cancel !== false && cancel !== PR_CANCEL)) {
+  say(`concurrency may cancel a tag run: cancel-in-progress must be false or ${PR_CANCEL}`);
+}
+
+// 10: registry redirects.
+for (const name of REDIRECTS) {
+  if (raw.toUpperCase().includes(name.toUpperCase())) say(`the workflow names ${name}, which redirects a registry`);
+}
+let tracked: string[] = [];
+try {
+  tracked = execFileSync("git", ["ls-files", "-z"], { cwd: repo, encoding: "utf8" }).split("\0").filter((f) => f !== "");
+} catch (e) {
+  usage(`git ls-files failed in ${repo}: ${e instanceof Error ? e.message : String(e)}`);
+}
+for (const f of tracked.filter((f) => TRACKED.test(f))) say(`the repo tracks ${f}, which can redirect a registry`);
+
+if (problems.length > 0) {
+  for (const p of problems) console.error(`${SCRIPT}: ${p}`);
+  process.exit(1);
+}
+console.log(`${SCRIPT}: ${file}: ${names.length} jobs, every rule holds`);

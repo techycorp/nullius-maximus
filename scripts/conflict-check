@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Usage: scripts/conflict-check
+#
+# Refuses a tracked text file anywhere in the current repo (read from its
+# root, whatever the working directory) that holds a merge-conflict marker
+# line: `<<<<<<<`, `|||||||` or `>>>>>>>`, bare or followed by a space, or a
+# bare `=======`, CRLF line ends included. Binary files are skipped. A Markdown
+# setext underline of exactly seven `=` is refused too: use eight or more, or
+# an ATX heading. Names each <file>:<line> on stderr and exits 1; exits 0 when
+# there is none; exits 2 outside a git repo (checked first, so a
+# grep.fallbackToNoIndex setting can't turn it into a plain file search) or
+# when git grep fails. Tested by tests/conflict_check.rs.
+set -uo pipefail
+
+if ! git rev-parse --show-toplevel >/dev/null 2>&1; then
+  echo "conflict-check: git grep failed (not in a git repo)" >&2
+  exit 2
+fi
+cr=$'\r'
+pattern="^(<<<<<<<|>>>>>>>|\\|\\|\\|\\|\\|\\|\\|)( |${cr}?\$)|^=======${cr}?\$"
+found=$(git grep --no-color -n -I -E "$pattern" -- ':/')
+status=$?
+case $status in
+  0)
+    printf 'conflict-check: a merge-conflict marker is committed:\n%s\n' "$found" >&2
+    exit 1
+    ;;
+  1) exit 0 ;;
+  *)
+    echo "conflict-check: git grep failed (exit $status)" >&2
+    exit 2
+    ;;
+esac

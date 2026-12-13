@@ -55,13 +55,14 @@ module RepackGem
     end
   end
 
-  # The bundle's machine is the platform's, and it holds the commit exactly
-  # (not followed by another hex digit or a `-dirty`).
+  # The bundle's machine is the platform's, and it holds the commit not
+  # followed by `-dirty`, the mark a dirty tree's build adds; any other
+  # literal may follow it.
   def bundle_problems(bytes, named, platform, commit)
     wanted = platform.split("-").first
     built = Elf.elf64le?(bytes) ? Elf.machine(bytes) : wanted
     wrong = built == wanted ? [] : ["#{named} is built for #{built}, not #{platform}"]
-    holds = bytes.match?(/#{commit}(?![0-9a-f-])/n)
+    holds = bytes.match?(/#{commit}(?!-dirty)/n)
     holds ? wrong : wrong + ["#{named} doesn't hold the commit #{commit}"]
   end
 

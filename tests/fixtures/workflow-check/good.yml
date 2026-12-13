@@ -1,0 +1,92 @@
+# A release workflow that passes scripts/release/workflow-check: each test in
+# tests/release_workflow.rs breaks one of its rules in a copy of this file.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        include:
+          - os: macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.11.14
+          sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+          cache: false
+      - run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --no-self-update
+      - name: Build
+        run: npm publish "./dist/$stem.tgz" --dry-run --access public --ignore-scripts --registry https://registry.npmjs.org/
+
+  artifact-check:
+    needs: [build]
+    runs-on: macos-latest
+    steps:
+      - run: echo checked
+
+  publish-npm:
+    needs: [artifact-check]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          package-manager-cache: false
+      - name: Publish
+        run: |
+          scripts/release/publish-if-missing npm "$name" "$VERSION" -- npm publish "./dist/$stem.tgz" --access public --ignore-scripts --registry https://registry.npmjs.org/
+
+  publish-rubygems:
+    needs: artifact-check
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+        with:
+          owner: "255136"
+      - run: gem push --host https://rubygems.org a.gem
+
+  verify-published:
+    needs: [publish-npm, publish-rubygems]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-latest
+    steps:
+      - run: echo verified
+
+  github-release:
+    needs: [verify-published]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - run: echo released

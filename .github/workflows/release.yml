@@ -1,38 +1,1010 @@
-# The release workflow, inert (P2's plan, part 7): it lands on master first
-# so that later dry runs can be dispatched against a branch (GitHub's docs:
-# crates/nmax/tests/github_actions.rs). For now it only checks that every
-# place stating nmax's version agrees. It publishes nothing: manual dispatch
-# only, a read-only token, no environment, no id-token, no secrets.
-# tests/release_workflow_inert.rs holds it to that.
+# The release (P2's plan, part 7): builds every artifact release/expected.txt
+# lists, smokes each on its platform, checks them all (artifact-check), and
+# only on a v* tag push publishes them, checks what the registries serve and
+# makes the GitHub release. A pull request touching a build input, or a
+# manual dispatch, runs everything up to artifact-check: a dry run, which
+# publishes nothing and never enters the `release` environment.
+# scripts/release/workflow-check holds this file to its rules
+# (tests/release_workflow.rs).
+# [A<n>] marks an assumption, recorded with how it was formed in
+# docs/releasing.md#assumptions. [Q<n>] is a quote id from P2's plan, each
+# quoted in docs/releasing.md: [Q6] and [Q9] under Sources, [Q14]
+# (outpunch's gcc 9.4 note) under A8.
+#
+# Action pins: each a release at least 14 days old on 2026-12-12, its
+# publication date beside it.
 name: Release
 
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "crates/**"
+      - "bindings/**"
+      - "src/**"
+      - "scripts/**"
+      - "release/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/release.yml"
+      - "mise.toml"
+      - "rust-toolchain.toml"
+      - "package-files.txt"
+      - "LICENSE"
+      - "THIRD-PARTY-NOTICES"
 
 permissions:
   contents: read
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  # A pull request's newer commit replaces its dry run; a tag run is never cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Every root a build ran under, for artifact-check's path scan: the Linux
+  # and macOS runners' checkouts. rb-sys-dock mounts $(pwd) at $(pwd), so its
+  # builds ran under these roots too. A job in a container (the Linux addons
+  # and wheels) has the checkout at /__w.
+  BUILD_ROOTS: >-
+    /home/runner/work/nullius-maximus/nullius-maximus
+    /Users/runner/work/nullius-maximus/nullius-maximus
+    /__w/nullius-maximus/nullius-maximus
+  NODE_GLIBC_FLOOR: "2.28"
+  WHEEL_GLIBC_FLOOR: "2.28"
+  # The rb-sys-dock images' glibc (rb_sys 0.9.126) [A14]: settled by dry run 4
+  # (49049796676).
+  GEM_GLIBC_FLOOR: "2.31"
+  MACOS_MINOS: "11.0"
+  MACOSX_DEPLOYMENT_TARGET: "11.0"
+  # The mise every jdx/mise-action installs: 2026.11.14 (2026-11-24, the
+  # newest release two weeks old), checked against the sha256 of its
+  # extracted binary per runner (the raw binaries' lines in v2026.11.14's
+  # SHASUMS256.txt; our own hash agreed, 2026-12-12). Without sha256 the
+  # action checks the download against mise's signed packslip instead, but
+  # installs the newest release; version pins which.
+  MISE_VERSION: "2026.11.14"
+  MISE_SHA256_LINUX_X64: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+  MISE_SHA256_LINUX_ARM64: 7bd3b2d5ffff077a7662ba186c09600e5b40c1eee9df0c264ed67642ce0a8698
+  MISE_SHA256_MACOS_ARM64: ad39dddb61236cc546ecbd0294aa3fc72a5ae7f1f8c7e6dc6fd4211f99eb3b79
+
+# GitHub runs `shell: bash` as bash -eo pipefail; its default, bash -e, lets
+# a failing command before a pipe pass (workflow-check's rule 13).
+defaults:
+  run:
+    shell: bash
 
 jobs:
   verify-version:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
         with:
           persist-credentials: false
-
-      # Bun alone, for scripts/version-check; no cache in the release workflow.
-      # v5.3.0 (2026-11-21): ci.yml's pin.
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
         with:
+          version: ${{ env.MISE_VERSION }}
+          sha256: ${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}
           install_args: bun
           cache: false
-
       - name: Version
+        id: version
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | sed -n 1p)
           scripts/version-check "$version"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::the tag $GITHUB_REF_NAME isn't v$version, the version every manifest states"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  crates-package:
+    needs: verify-version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: |
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy --no-self-update
+          cargo --version
+      # Packages and verifies the seven published crates together, each
+      # against its unpublished siblings [A15].
+      - name: Package
+        run: |
+          cargo package --locked -p nmax-core -p nmax-html -p nmax-fetch -p nmax-source -p nmax-macros -p nmax -p nullius-maximus
+          mkdir dist
+          for c in nmax-core nmax-html nmax-fetch nmax-source nmax-macros nmax nullius-maximus; do
+            cp "target/package/$c-${{ needs.verify-version.outputs.version }}.crate" dist/
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
+        with:
+          name: release-crates
+          path: dist/*.crate
+          if-no-files-found: error
+
+  node-build-darwin:
+    needs: verify-version
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
+        with:
+          version: ${{ env.MISE_VERSION }}
+          sha256: ${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}
+          install_args: bun node
+          cache: false
+      - name: Rust
+        run: |
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy --no-self-update
+          cargo --version
+      - name: Install
+        working-directory: bindings/node
+        run: bun install --frozen-lockfile
+      - name: Build
+        run: node scripts/build-addon.mjs --target darwin-arm64
+      - name: Clean tree
+        run: |
+          dirty=$(git status --porcelain)
+          if [ -n "$dirty" ]; then
+            echo "::error::the build left the tree dirty:"
+            echo "$dirty"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
+        with:
+          name: addon-darwin-arm64
+          path: bindings/node/npm/darwin-arm64/
+          if-no-files-found: error
+
+  # The Linux addons build natively in the manylinux_2_28 image, glibc 2.28,
+  # as the wheels do: ADR 0001's fallback, taken because napi's aarch64 cross
+  # toolchain (gcc 4.8.5) can't build ring (dry run 49042023826). Each image
+  # pinned by digest, a tag at least 14 days old beside it.
+  node-build-linux:
+    needs: verify-version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - key: linux-x64-gnu
+            os: ubuntu-24.04
+            image: quay.io/pypa/manylinux_2_28_x86_64@sha256:138aa47510791068def4919c447e639cbcf5b40ccd70950015782bfda3f0503f # 2026.11.27-1
+          - key: linux-arm64-gnu
+            os: ubuntu-24.04-arm
+            image: quay.io/pypa/manylinux_2_28_aarch64@sha256:e54f92a88be36c7a085264875afa7d21251f20dd9dccc9e2fbddaa554f45ba82 # 2026.11.27-1
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.image }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      # build-addon reads the commit with git, in a checkout the container
+      # doesn't own.
+      - name: Git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
+        with:
+          version: ${{ env.MISE_VERSION }}
+          sha256: ${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}
+          install_args: bun node
+          cache: false
+      # The image has no Rust: rustup-init at a pinned version, checked against
+      # its sha256 (static.rust-lang.org's published .sha256 and our own hash
+      # of the download agreed, 2026-12-12; 1.29.3 is from 2026-11-03), then
+      # the repo's toolchain.
+      - name: rustup
+        env:
+          RUSTUP_VERSION: 1.29.3
+        run: |
+          triple="$(uname -m)-unknown-linux-gnu"
+          case "$triple" in
+            x86_64-unknown-linux-gnu) sum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;;
+            aarch64-unknown-linux-gnu) sum=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;;
+            *) echo "no rustup-init sha256 for $triple" >&2; exit 1 ;;
+          esac
+          init="$RUNNER_TEMP/rustup-init"
+          curl --proto '=https' --tlsv1.2 -sSf -o "$init" "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$triple/rustup-init"
+          echo "$sum  $init" | sha256sum -c -
+          chmod +x "$init"
+          "$init" -y --no-modify-path --default-toolchain none --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Rust
+        run: |
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy --no-self-update
+          cargo --version
+          ldd --version | sed -n 1p
+      - name: Install
+        working-directory: bindings/node
+        run: bun install --frozen-lockfile
+      - name: Build
+        run: node scripts/build-addon.mjs --target "${{ matrix.key }}"
+      - name: Clean tree
+        run: |
+          dirty=$(git status --porcelain)
+          if [ -n "$dirty" ]; then
+            echo "::error::the build left the tree dirty:"
+            echo "$dirty"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
+        with:
+          name: addon-${{ matrix.key }}
+          path: bindings/node/npm/${{ matrix.key }}/
+          if-no-files-found: error
+
+  node-pack:
+    needs: [verify-version, node-build-darwin, node-build-linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
+        with:
+          version: ${{ env.MISE_VERSION }}
+          sha256: ${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}
+          install_args: bun node
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (2026-10-07)
+        with:
+          pattern: addon-*
+          path: addons
+      # The four tarballs a tag publishes: each platform package, then the
+      # main package with its staged package.json (scripts/npm-assemble.mjs).
+      - name: Pack
+        run: |
+          mkdir dist
+          for key in darwin-arm64 linux-x64-gnu linux-arm64-gnu; do
+            cp -R "addons/addon-$key/." "bindings/node/npm/$key/"
+            (cd "bindings/node/npm/$key" && npm pack --ignore-scripts --pack-destination "$GITHUB_WORKSPACE/dist")
+          done
+          node scripts/npm-assemble.mjs bindings/node/package.json
+          (cd bindings/node && npm pack --ignore-scripts --pack-destination "$GITHUB_WORKSPACE/dist")
+          ls -l dist
+      - name: Publish, dry run
+        run: |
+          for tgz in dist/*.tgz; do
+            stem=$(basename "$tgz" .tgz)
+            npm publish "./dist/$stem.tgz" --dry-run --access public --ignore-scripts --registry https://registry.npmjs.org/
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
+        with:
+          name: release-npm
+          path: dist/*.tgz
+          if-no-files-found: error
+
+  node-smoke:
+    needs: [verify-version, node-pack]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - key: darwin-arm64
+            os: macos-latest
+          - key: linux-x64-gnu
+            os: ubuntu-24.04
+          - key: linux-arm64-gnu
+            os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
+        with:
+          version: ${{ env.MISE_VERSION }}
+          sha256: ${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}
+          install_args: node
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (2026-10-07)
+        with:
+          name: release-npm
+          path: dist
+      # The main package and this platform's, installed in a scratch project;
+      # importing it loads the addon, which refuses another version or
+      # commit than its build.json's (bindings/node/ts/src/native.ts).
+      - name: Smoke
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+          KEY: ${{ matrix.key }}
+        run: |
+          app="$RUNNER_TEMP/app"
+          mkdir "$app"
+          cd "$app"
+          npm init -y >/dev/null
+          npm install --ignore-scripts "$GITHUB_WORKSPACE/dist/techycorp-nmax-$VERSION.tgz" \
+            "$GITHUB_WORKSPACE/dist/techycorp-nmax-$KEY-$VERSION.tgz"
+          npm ls "@techycorp/nmax-$KEY"
+          node --input-type=module -e '
+            const nmax = await import("@techycorp/nmax");
+            if (typeof nmax.claim !== "function") throw new Error("@techycorp/nmax exports no claim");
+            console.log("node-smoke: @techycorp/nmax loads its addon");
+          '
+
+  # Wheels build as scripts/build-wheel builds them locally, with the maturin
+  # uv.lock pins (the `build` group, hash-checked), never a downloaded one.
+  py-wheels-darwin:
+    needs: verify-version
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
+        with:
+          version: ${{ env.MISE_VERSION }}
+          sha256: ${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}
+          install_args: uv
+          cache: false
+      - name: Rust
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --no-self-update
+      - name: maturin
+        working-directory: bindings/python
+        env:
+          UV_PYTHON_DOWNLOADS: never
+        run: uv sync --locked --no-install-project --only-group build --python python3
+      - name: Build
+        run: scripts/build-wheel "$GITHUB_WORKSPACE/bindings/python/.venv/bin/python" --out "$GITHUB_WORKSPACE/dist"
+      - name: Clean tree
+        # The wheel stamps a bare commit, never -dirty: the tree must match
+        # it. dist/ holds the wheel this job just built.
+        run: |
+          dirty=$(git status --porcelain -- ':!dist')
+          if [ -n "$dirty" ]; then
+            echo "::error::the build left the tree dirty:"
+            echo "$dirty"
+            exit 1
+          fi
+      - name: Wheel
+        env:
+          WHEEL: nmax-${{ needs.verify-version.outputs.version }}-cp310-abi3-macosx_11_0_arm64.whl
+        run: |
+          ls -l dist
+          test -f "dist/$WHEEL"
+          test "$(ls dist | wc -l)" -eq 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
+        with:
+          name: release-wheel-macosx_11_0_arm64
+          path: dist/*.whl
+          if-no-files-found: error
+
+  # In the manylinux_2_28 image node-build-linux uses, pinned by digest: the
+  # remap flags are computed in the container (its cargo home and sysroot),
+  # and git, for the commit compiled in, needs the checkout marked safe.
+  py-wheels-linux:
+    needs: verify-version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: manylinux_2_28_x86_64
+            image: quay.io/pypa/manylinux_2_28_x86_64@sha256:138aa47510791068def4919c447e639cbcf5b40ccd70950015782bfda3f0503f # 2026.11.27-1
+          - os: ubuntu-24.04-arm
+            platform: manylinux_2_28_aarch64
+            image: quay.io/pypa/manylinux_2_28_aarch64@sha256:e54f92a88be36c7a085264875afa7d21251f20dd9dccc9e2fbddaa554f45ba82 # 2026.11.27-1
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.image }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      - name: Git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
+        with:
+          version: ${{ env.MISE_VERSION }}
+          sha256: ${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}
+          install_args: uv
+          cache: false
+      # As node-build-linux: rustup-init pinned and checked by sha256.
+      - name: rustup
+        env:
+          RUSTUP_VERSION: 1.29.3
+        run: |
+          triple="$(uname -m)-unknown-linux-gnu"
+          case "$triple" in
+            x86_64-unknown-linux-gnu) sum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;;
+            aarch64-unknown-linux-gnu) sum=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;;
+            *) echo "no rustup-init sha256 for $triple" >&2; exit 1 ;;
+          esac
+          init="$RUNNER_TEMP/rustup-init"
+          curl --proto '=https' --tlsv1.2 -sSf -o "$init" "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$triple/rustup-init"
+          echo "$sum  $init" | sha256sum -c -
+          chmod +x "$init"
+          "$init" -y --no-modify-path --default-toolchain none --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Rust
+        run: |
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --no-self-update
+          cargo --version
+          ldd --version | sed -n 1p
+      # The image's CPython 3.10 runs maturin; uv downloads no Python.
+      - name: maturin
+        working-directory: bindings/python
+        env:
+          UV_PYTHON_DOWNLOADS: never
+        run: uv sync --locked --no-install-project --only-group build --python /opt/python/cp310-cp310/bin/python
+      - name: Build
+        run: scripts/build-wheel "$GITHUB_WORKSPACE/bindings/python/.venv/bin/python" --out "$GITHUB_WORKSPACE/dist" --compatibility manylinux_2_28
+      - name: Clean tree
+        # The wheel stamps a bare commit, never -dirty: the tree must match
+        # it. dist/ holds the wheel this job just built.
+        run: |
+          dirty=$(git status --porcelain -- ':!dist')
+          if [ -n "$dirty" ]; then
+            echo "::error::the build left the tree dirty:"
+            echo "$dirty"
+            exit 1
+          fi
+      - name: Wheel
+        env:
+          WHEEL: nmax-${{ needs.verify-version.outputs.version }}-cp310-abi3-${{ matrix.platform }}.whl
+        run: |
+          ls -l dist
+          test -f "dist/$WHEEL"
+          test "$(ls dist | wc -l)" -eq 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
+        with:
+          name: release-wheel-${{ matrix.platform }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  py-smoke:
+    needs: [verify-version, py-wheels-darwin, py-wheels-linux]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04, ubuntu-24.04-arm]
+        python: ["3.10", "3.14"]
+        include:
+          - os: macos-latest
+            platform: macosx_11_0_arm64
+          - os: ubuntu-24.04
+            platform: manylinux_2_28_x86_64
+          - os: ubuntu-24.04-arm
+            platform: manylinux_2_28_aarch64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 (2026-10-22)
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (2026-10-07)
+        with:
+          name: release-wheel-${{ matrix.platform }}
+          path: dist
+      - name: Smoke
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+          WHEEL: nmax-${{ needs.verify-version.outputs.version }}-cp310-abi3-${{ matrix.platform }}.whl
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install "dist/$WHEEL"
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/venv/bin/python" -c '
+          import os
+          import nmax
+          from nmax import _core
+          v = _core.version()
+          assert v["version"] == os.environ["VERSION"], v
+          assert v["commit"] == os.environ["GITHUB_SHA"], v
+          assert _core.__file__.endswith("_core.abi3.so"), _core.__file__
+          print("py-smoke:", nmax.__version__, v["commit"], _core.__file__)
+          '
+
+  gem-darwin:
+    needs: verify-version
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
+        with:
+          version: ${{ env.MISE_VERSION }}
+          sha256: ${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}
+          install: false
+          cache: false
+      - name: Rust
+        run: |
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy --no-self-update
+          cargo --version
+      # Every Ruby in ruby-abis.txt. The macOS image's clang trips Ruby
+      # 3.1.7's socket configure checks without this warning off (ci.yml).
+      - name: Rubies
+        run: |
+          mise install ruby@3.3.5
+          while read -r v; do
+            if [ "$v" = 3.1.7 ]; then
+              CFLAGS=-Wno-default-const-init-field-unsafe mise install "ruby@$v"
+            else
+              mise install "ruby@$v"
+            fi
+          done < bindings/ruby/ruby-abis.txt
+      - name: Build
+        run: mise exec -- ruby bindings/ruby/scripts/build-gem.rb --out "$GITHUB_WORKSPACE/dist"
+      - name: Clean tree
+        run: |
+          dirty=$(git status --porcelain -- ':!dist')
+          if [ -n "$dirty" ]; then
+            echo "::error::the build left the tree dirty:"
+            echo "$dirty"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
+        with:
+          name: release-gem-arm64-darwin
+          path: dist/*.gem
+          if-no-files-found: error
+
+  gem-linux:
+    needs: verify-version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The image's gcc 9.4 miscompiles memcmp at -O2 (GCC bug 95189),
+          # which ring refuses [Q14]: its compiler becomes gcc 10.
+          - platform: x86_64-linux
+            setup: >-
+              sudo apt-get update -qq &&
+              sudo apt-get install -y -qq gcc-10 &&
+              sudo ln -sf /usr/bin/x86_64-linux-gnu-gcc-10 /usr/bin/x86_64-linux-gnu-gcc
+          # The same fix for the image's aarch64 cross gcc [A8], unproven. The
+          # repo's rust-toolchain.toml picks the toolchain in the container,
+          # which has only the host's std: the target is added to it.
+          - platform: aarch64-linux
+            setup: >-
+              rustup target add aarch64-unknown-linux-gnu &&
+              sudo apt-get update -qq &&
+              sudo apt-get install -y -qq gcc-10-aarch64-linux-gnu &&
+              sudo ln -sf /usr/bin/aarch64-linux-gnu-gcc-10 /usr/bin/aarch64-linux-gnu-gcc
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0 (2026-11-25)
+        with:
+          ruby-version: "3.3.5"
+      # repack-gem's path check runs scripts/path-check (Bun), which asks
+      # rustc for the sysroot.
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
+        with:
+          version: ${{ env.MISE_VERSION }}
+          sha256: ${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}
+          install_args: bun
+          cache: false
+      - name: Rust
+        run: |
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy --no-self-update
+          cargo --version
+      - name: rb-sys-dock
+        run: gem install rb_sys --version "$(sed -n 's/^    rb_sys (\(.*\))$/\1/p' bindings/ruby/Gemfile.lock)" --no-document
+      # rb-sys-dock runs `<setup> && bundle exec rake native:<platform> gem`
+      # in one shell in its container, so the setup's exports reach the build
+      # (rb_sys 0.9.126, exe/rb-sys-dock, default_command_to_run) [A7].
+      - name: Build
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+          SETUP: ${{ matrix.setup }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          minors=$(sed -E 's/^([0-9]+\.[0-9]+).*/\1/' bindings/ruby/ruby-abis.txt | paste -sd, -)
+          rb-sys-dock --platform "$PLATFORM" --ruby-versions "$minors" \
+            --directory "$GITHUB_WORKSPACE/bindings/ruby" --build -- \
+            "export NMAX_COMMIT=$GITHUB_SHA NMAX_PACKAGE_VERSION=$VERSION && $SETUP"
+          ruby bindings/ruby/scripts/repack-gem.rb --gem "bindings/ruby/pkg/techycorp-nmax-$VERSION-$PLATFORM.gem" \
+            --platform "$PLATFORM" --commit "$GITHUB_SHA" --glibc-floor "$GEM_GLIBC_FLOOR" --out "$GITHUB_WORKSPACE/dist"
+      - name: Clean tree
+        run: |
+          dirty=$(git status --porcelain -- ':!dist')
+          if [ -n "$dirty" ]; then
+            echo "::error::the build left the tree dirty:"
+            echo "$dirty"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
+        with:
+          name: release-gem-${{ matrix.platform }}
+          path: dist/*.gem
+          if-no-files-found: error
+
+  gem-fallback:
+    needs: verify-version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0 (2026-11-25)
+        with:
+          ruby-version: "3.3.5"
+      - name: Build
+        run: ruby bindings/ruby/scripts/build-gem.rb --fallback --out "$GITHUB_WORKSPACE/dist"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
+        with:
+          name: release-gem-ruby
+          path: dist/*.gem
+          if-no-files-found: error
+
+  gem-smoke:
+    needs: [verify-version, gem-darwin, gem-linux, gem-fallback]
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - { os: macos-latest, platform: arm64-darwin }
+          - { os: ubuntu-24.04, platform: x86_64-linux }
+          - { os: ubuntu-24.04-arm, platform: aarch64-linux }
+        ruby: ["3.1.7", "3.2.11", "3.3.5", "3.4.8", "4.0.9"]
+        include:
+          # The fallback gem: installed anywhere, it names what nmax ships.
+          - target: { os: ubuntu-24.04, platform: ruby }
+            ruby: "3.3.5"
+    runs-on: ${{ matrix.target.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0 (2026-11-25)
+        with:
+          ruby-version: ${{ matrix.ruby }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (2026-10-07)
+        with:
+          name: release-gem-${{ matrix.target.platform }}
+          path: dist
+      # `require "nmax"` loads the bundle for this Ruby, which the loader
+      # checks against build.json's version and commit.
+      - name: Smoke
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+          PLATFORM: ${{ matrix.target.platform }}
+        run: |
+          gems="$RUNNER_TEMP/gems"
+          if [ "$PLATFORM" = ruby ]; then gem="dist/techycorp-nmax-$VERSION.gem"; else gem="dist/techycorp-nmax-$VERSION-$PLATFORM.gem"; fi
+          gem install --local --no-document --install-dir "$gems" "$gem"
+          cd "$RUNNER_TEMP"
+          GEM_HOME="$gems" GEM_PATH="$gems" ruby -e '
+            if ENV["PLATFORM"] == "ruby"
+              begin
+                require "nmax"
+              rescue LoadError, StandardError => e
+                abort "gem-smoke: the fallback gem raised: #{e.message}" unless e.message.include?("ships native extensions")
+                puts "gem-smoke: the fallback gem says: #{e.message}"
+                exit 0
+              end
+              abort "gem-smoke: the fallback gem loaded"
+            end
+            require "nmax"
+            v = Nmax::Native.version
+            abort "gem-smoke: #{v.inspect}" unless v[:version] == ENV.fetch("VERSION") && v[:commit] == ENV.fetch("GITHUB_SHA")
+            puts "gem-smoke: #{RUBY_VERSION} #{v.inspect}"
+          '
+
+  artifact-check:
+    needs: [verify-version, crates-package, node-smoke, py-smoke, gem-smoke]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
+        with:
+          version: ${{ env.MISE_VERSION }}
+          sha256: ${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}
+          install_args: bun
+          cache: false
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0 (2026-11-25)
+        with:
+          ruby-version: "3.3.5"
+      - name: Rust
+        run: |
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy --no-self-update
+          cargo --version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (2026-10-07)
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Check
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+        run: |
+          roots=()
+          for root in $BUILD_ROOTS; do roots+=(--build-root "$root"); done
+          scripts/release/artifact-check dist "$VERSION" "$GITHUB_SHA" --manifest manifest.json \
+            --node-glibc-floor "$NODE_GLIBC_FLOOR" --wheel-glibc-floor "$WHEEL_GLIBC_FLOOR" \
+            --gem-glibc-floor "$GEM_GLIBC_FLOOR" --macos-minos "$MACOS_MINOS" "${roots[@]}"
+      # publish-crates' repackage, on another runner than crates-package's:
+      # the same bytes, or the dry run fails [A16].
+      - name: Same crates
+        run: |
+          cargo package --locked --no-verify -p nmax-core -p nmax-html -p nmax-fetch -p nmax-source -p nmax-macros -p nmax -p nullius-maximus
+          scripts/release/same-crates manifest.json target/package
+      - name: What a tag would publish
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+        run: |
+          {
+            echo "### nmax $VERSION: what a tag would publish"
+            echo '```'
+            scripts/release/pre-state all "$VERSION" | sed -e 's/ missing$/ would publish/' -e 's/ published$/ already published, would skip/'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
+        with:
+          name: manifest
+          path: manifest.json
+          if-no-files-found: error
+
+  # Each publish job installs what it needs before its credential step, then
+  # nothing; it records each artifact's state before its first push, and
+  # pushes only what is missing (scripts/release/publish-if-missing).
+
+  publish-crates:
+    needs: [verify-version, artifact-check]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.verify-version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
+        with:
+          version: ${{ env.MISE_VERSION }}
+          sha256: ${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}
+          install_args: bun
+          cache: false
+      - name: Rust
+        run: |
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy --no-self-update
+          cargo --version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (2026-10-07)
+        with:
+          name: manifest
+      # cargo publish packages the crates again: before anything is uploaded,
+      # those bytes must be the ones artifact-check checked [A16].
+      - name: Same crates
+        run: |
+          cargo package --locked --no-verify -p nmax-core -p nmax-html -p nmax-fetch -p nmax-source -p nmax-macros -p nmax -p nullius-maximus
+          scripts/release/same-crates manifest.json target/package
+      - name: Pre-state
+        run: scripts/release/pre-state crates "$VERSION" > "pre-state-crates-attempt-$GITHUB_RUN_ATTEMPT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
+        with:
+          name: pre-state-crates-attempt-${{ github.run_attempt }}
+          path: pre-state-crates-attempt-${{ github.run_attempt }}
+          if-no-files-found: error
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6 (2026-10-21)
+        id: auth
+      # In dependency order; cargo polls until each appears in the index,
+      # and may time out [Q9].
+      # --no-verify: crates-package verified a package of the same bytes
+      # (Same crates), and no build script runs while the token is in the
+      # environment.
+      - name: Publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          for c in nmax-core nmax-html nmax-fetch nmax-source nmax-macros nmax nullius-maximus; do
+            scripts/release/publish-if-missing crates "$c" "$VERSION" -- cargo publish -p "$c" --locked --no-verify
+          done
+
+  publish-npm:
+    needs: [verify-version, artifact-check]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.verify-version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      # Node and npm from mise.toml: npm 11.5.1 or later and Node 22.14 or
+      # later publish with trusted publishing [Q2b].
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
+        with:
+          version: ${{ env.MISE_VERSION }}
+          sha256: ${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}
+          install_args: bun node
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (2026-10-07)
+        with:
+          name: release-npm
+          path: dist
+      - name: Pre-state
+        run: scripts/release/pre-state npm "$VERSION" > "pre-state-npm-attempt-$GITHUB_RUN_ATTEMPT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
+        with:
+          name: pre-state-npm-attempt-${{ github.run_attempt }}
+          path: pre-state-npm-attempt-${{ github.run_attempt }}
+          if-no-files-found: error
+      # The platform packages first, so the main package's optional
+      # dependencies resolve once it is published.
+      - name: Publish
+        run: |
+          for name in @techycorp/nmax-darwin-arm64 @techycorp/nmax-linux-x64-gnu @techycorp/nmax-linux-arm64-gnu @techycorp/nmax; do
+            stem="$(echo "${name#@}" | tr / -)-$VERSION"
+            scripts/release/publish-if-missing npm "$name" "$VERSION" -- npm publish "./dist/$stem.tgz" --access public --ignore-scripts --registry https://registry.npmjs.org/
+          done
+
+  publish-pypi:
+    needs: [verify-version, artifact-check]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.verify-version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
+        with:
+          version: ${{ env.MISE_VERSION }}
+          sha256: ${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}
+          install_args: bun
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (2026-10-07)
+        with:
+          pattern: release-wheel-*
+          path: dist
+          merge-multiple: true
+      - name: Pre-state
+        run: scripts/release/pre-state pypi "$VERSION" > "pre-state-pypi-attempt-$GITHUB_RUN_ATTEMPT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
+        with:
+          name: pre-state-pypi-attempt-${{ github.run_attempt }}
+          path: pre-state-pypi-attempt-${{ github.run_attempt }}
+          if-no-files-found: error
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3 (2026-10-20)
+        with:
+          packages-dir: dist/
+          repository-url: https://upload.pypi.org/legacy/
+          skip-existing: true
+
+  publish-rubygems:
+    needs: [verify-version, artifact-check]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.verify-version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
+        with:
+          version: ${{ env.MISE_VERSION }}
+          sha256: ${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}
+          install_args: bun
+          cache: false
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0 (2026-11-25)
+        with:
+          ruby-version: "3.3.5"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (2026-10-07)
+        with:
+          pattern: release-gem-*
+          path: dist
+          merge-multiple: true
+      - name: Pre-state
+        run: scripts/release/pre-state rubygems "$VERSION" > "pre-state-rubygems-attempt-$GITHUB_RUN_ATTEMPT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
+        with:
+          name: pre-state-rubygems-attempt-${{ github.run_attempt }}
+          path: pre-state-rubygems-attempt-${{ github.run_attempt }}
+          if-no-files-found: error
+      # owner: the RubyGems account the pending trusted publisher names [Q6].
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0 (2026-11-23)
+        with:
+          owner: "255136"
+      # The three platform gems first, then the fallback.
+      - name: Publish
+        run: |
+          for platform in arm64-darwin x86_64-linux aarch64-linux ruby; do
+            if [ "$platform" = ruby ]; then file="techycorp-nmax-$VERSION.gem"; else file="techycorp-nmax-$VERSION-$platform.gem"; fi
+            scripts/release/publish-if-missing rubygems techycorp-nmax "$VERSION" "$platform" -- gem push --host https://rubygems.org "dist/$file"
+          done
+
+  verify-published:
+    needs: [verify-version, publish-crates, publish-npm, publish-pypi, publish-rubygems]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.verify-version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
+        with:
+          version: ${{ env.MISE_VERSION }}
+          sha256: ${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}
+          install_args: bun
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (2026-10-07)
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (2026-10-07)
+        with:
+          pattern: pre-state-*
+          path: pre-state
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (2026-10-07)
+        with:
+          name: manifest
+          path: .
+      - name: Verify
+        run: |
+          scripts/release/wait-until-published release/expected.txt "$VERSION" --attempts 60 --interval-ms 30000
+          scripts/release/fetch-served manifest.json served
+          scripts/release/verify-served manifest.json dist pre-state served
+
+  github-release:
+    needs: [verify-published]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (2026-10-07)
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (2026-10-07)
+        with:
+          name: manifest
+          path: .
+      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4 (2026-11-05)
+        with:
+          tag_name: ${{ github.ref_name }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/*
+            manifest.json

@@ -1,0 +1,42 @@
+#!/usr/bin/env bun
+// Usage: scripts/release/pre-state <registry|all> <version> [--expected release/expected.txt]
+//
+// Prints `<file> published|missing` for each of the registry's entries in
+// the expected list (every entry with `all`), in the list's order (P2's
+// plan, 2.8). A publish job writes it to
+// pre-state-<registry>-attempt-<n> before its first push, for
+// scripts/release/verify-served; the dry run shows it as what a tag would
+// publish and skip. Asks every entry before printing anything: any answer
+// that is neither published nor missing fails, naming it, and prints no
+// pre-state. Registries and the override: scripts/release/registry.ts.
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expectedEntries, ROOT } from "./artifacts.ts";
+import { refuse, status, type Registry } from "./registry.ts";
+
+const SCRIPT = "pre-state";
+const REGISTRIES = ["crates", "npm", "pypi", "rubygems"];
+
+const args = process.argv.slice(2);
+const flag = args.indexOf("--expected");
+const expected = flag === -1 ? join(ROOT, "release/expected.txt") : args[flag + 1];
+const [registry, version, ...rest] = flag === -1 ? args : args.filter((_, i) => i !== flag && i !== flag + 1);
+if (!registry || !version || !expected || rest.length > 0 || !(registry === "all" || REGISTRIES.includes(registry))) {
+  console.error(`${SCRIPT}: usage: pre-state <crates|npm|pypi|rubygems|all> <version> [--expected <file>]`);
+  process.exit(2);
+}
+
+const entries = expectedEntries(readFileSync(expected, "utf8"), version);
+if (!entries.ok) refuse(SCRIPT, entries.error);
+const wanted = entries.ok ? entries.value.filter((e) => registry === "all" || e.registry === registry) : [];
+if (wanted.length === 0) refuse(SCRIPT, `${expected} lists nothing for ${registry} ${version}`);
+
+const lines: string[] = [];
+for (const e of wanted) {
+  const a = { registry: e.registry as Registry, name: e.name, version: e.version, key: e.registry === "pypi" || e.registry === "rubygems" ? (e.key ?? undefined) : undefined };
+  const outcome = await status(a, process.env);
+  if (!outcome.ok) refuse(SCRIPT, outcome.error);
+  if (outcome.ok) lines.push(`${e.file} ${outcome.value}`);
+}
+console.log(lines.join("\n"));

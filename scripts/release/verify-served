@@ -1,0 +1,332 @@
+#!/usr/bin/env bun
+// Usage: scripts/release/verify-served <manifest.json> <artifacts-dir> <pre-state-dir> <served-dir>
+//          [--expected release/expected.txt]
+//
+// Checks what the registries serve after the publish jobs (P2's plan, 2.8),
+// from what verify-published fetched into <served-dir>:
+//   files/<file>           each served artifact
+//   pypi.json              PyPI's JSON for nmax <version> (urls[].filename, digests.sha256)
+//   rubygems.json          RubyGems' versions of techycorp-nmax ([{number, platform, sha}])
+//   npm/<tgz stem>.json    npm's document for each package version (dist.integrity)
+//   crates/<name>.json     crates.io's version document (version.num, version.checksum)
+// against artifact-check's manifest, the built artifacts in <artifacts-dir>,
+// and the publish jobs' pre-states: <pre-state-dir>/pre-state-<registry>-attempt-<n>,
+// lines `<file> published|missing`. A re-run of a job writes a later
+// attempt, which finds its own earlier pushes published: the lowest attempt
+// is the state before this release's first push.
+//
+// Names each problem and exits 1:
+//  - the manifest's files differ from expected.txt's for its version;
+//  - PyPI serves other files for the version, or RubyGems other platforms;
+//  - a registry lists an artifact without its digest field (fails closed),
+//    or a served file's digest isn't the one its registry lists;
+//  - an artifact missing before this release is served with a digest other
+//    than the built one's;
+//  - an artifact already published was built from another commit (a gem's or
+//    npm addon's build.json, the commit compiled into a wheel), or, for the
+//    npm main package and the fallback gem, which record no commit, has other
+//    contents than the built one;
+//  - a crate's contents, outside .cargo_vcs_info.json, differ from the built one's.
+// Exit 0 when there is none, 2 on bad usage.
+
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import {
+  andThen,
+  attempt,
+  differingMembers,
+  type Entry,
+  expectedEntries,
+  fail,
+  integrity,
+  ok,
+  type Outcome,
+  provenance,
+  ROOT,
+  type Registry,
+  sha256,
+  unpack,
+} from "./artifacts.ts";
+
+const USAGE =
+  "verify-served: usage: verify-served <manifest.json> <artifacts-dir> <pre-state-dir> <served-dir> [--expected <file>]";
+
+type Options = {
+  readonly manifest: string;
+  readonly artifacts: string;
+  readonly preState: string;
+  readonly served: string;
+  readonly expected: string;
+};
+
+const parse = (args: readonly string[]): Options => {
+  const at = args.indexOf("--expected");
+  const expected = at === -1 ? join(ROOT, "release/expected.txt") : args[at + 1];
+  const positional = at === -1 ? args : [...args.slice(0, at), ...args.slice(at + 2)];
+  const [manifest, artifacts, preState, served, ...rest] = positional;
+  if (!manifest || !artifacts || !preState || !served || !expected || rest.length > 0) {
+    console.error(USAGE);
+    process.exit(2);
+  }
+  return {
+    manifest: resolve(manifest),
+    artifacts: resolve(artifacts),
+    preState: resolve(preState),
+    served: resolve(served),
+    expected: resolve(expected),
+  };
+};
+
+type Built = { readonly file: string; readonly sha256: string; readonly integrity: string };
+type Manifest = { readonly version: string; readonly commit: string; readonly artifacts: readonly Built[] };
+
+const readJson = (path: string): Outcome<unknown> => attempt((): unknown => JSON.parse(readFileSync(path, "utf8")), path);
+
+const asManifest = (value: unknown): Outcome<Manifest> => {
+  const m = value as Partial<Manifest>;
+  if (typeof m.version !== "string" || typeof m.commit !== "string" || !Array.isArray(m.artifacts)) {
+    return fail("the manifest has no version, commit or artifacts");
+  }
+  return /^[0-9a-f]{40}$/.test(m.commit) ? ok(m as Manifest) : fail(`the manifest's commit ${m.commit} isn't a full commit hash`);
+};
+
+type State = "published" | "missing";
+
+const preStateLine = (line: string): Outcome<readonly [string, State]> => {
+  const [file, state, ...rest] = line.trim().split(/\s+/);
+  return file && (state === "published" || state === "missing") && rest.length === 0
+    ? ok([file, state] as const)
+    : fail(`bad pre-state line "${line}"`);
+};
+
+/** The pre-state of `registry` before this release's first push: its lowest attempt's. */
+const firstPreState = (dir: string, registry: Registry): Outcome<ReadonlyMap<string, State>> => {
+  const prefix = `pre-state-${registry}-attempt-`;
+  const attempts = readdirSync(dir)
+    .filter((f) => f.startsWith(prefix) && /^\d+$/.test(f.slice(prefix.length)))
+    .map((f) => Number(f.slice(prefix.length)))
+    .sort((a, b) => a - b);
+  const first = attempts[0];
+  if (first === undefined) return fail(`${dir} holds no ${prefix}<n>`);
+  const lines = readFileSync(join(dir, `${prefix}${first}`), "utf8")
+    .split("\n")
+    .filter((l) => l.trim() !== "")
+    .map(preStateLine);
+  const bad = lines.find((l) => !l.ok);
+  if (bad && !bad.ok) return fail(`${prefix}${first}: ${bad.error}`);
+  return ok(new Map(lines.flatMap((l) => (l.ok ? [l.value] : []))));
+};
+
+const LABEL: Readonly<Record<Registry, string>> = { crates: "crates.io", npm: "npm", pypi: "PyPI", rubygems: "RubyGems" };
+
+type PypiDoc = { readonly urls?: readonly { readonly filename?: string; readonly digests?: { readonly sha256?: string } }[] };
+type GemVersion = { readonly number?: string; readonly platform?: string; readonly sha?: string };
+type NpmDoc = { readonly version?: string; readonly dist?: { readonly integrity?: string } };
+type CrateDoc = { readonly version?: { readonly num?: string; readonly checksum?: string } };
+
+type Docs = {
+  readonly pypi: PypiDoc;
+  readonly rubygems: readonly GemVersion[];
+  readonly npm: (file: string) => NpmDoc | undefined;
+  readonly crates: (name: string) => CrateDoc | undefined;
+};
+
+// A function declaration: the script has no extension, so Bun reads it as
+// TSX, where an arrow's `<T>(` is JSX.
+function optional<T>(path: string): T | undefined {
+  const doc = existsSync(path) ? readJson(path) : fail<unknown>("absent");
+  return doc.ok ? (doc.value as T) : undefined;
+}
+
+const docs = (served: string): Outcome<Docs> => {
+  return andThen(readJson(join(served, "pypi.json")), (pypi) =>
+    andThen(readJson(join(served, "rubygems.json")), (rubygems) =>
+      Array.isArray(rubygems)
+        ? ok({
+            pypi: pypi as PypiDoc,
+            rubygems: rubygems as readonly GemVersion[],
+            npm: (file) => optional<NpmDoc>(join(served, "npm", `${file.replace(/\.tgz$/, "")}.json`)),
+            crates: (name) => optional<CrateDoc>(join(served, "crates", `${name}.json`)),
+          })
+        : fail("rubygems.json is no list of versions"),
+    ),
+  );
+};
+
+/** The digest the registry lists for `entry`, and which kind it is. */
+type Listed = { readonly kind: "sha256" | "integrity"; readonly digest: string } | { readonly kind: "none"; readonly why: string };
+
+// Fails closed: a record without its digest field is named, never skipped.
+const digest = (kind: "sha256" | "integrity", value: unknown, missing: string): Listed =>
+  typeof value === "string" && value !== "" ? { kind, digest: value } : { kind: "none", why: missing };
+
+const listed = (entry: Entry, d: Docs): Listed => {
+  const f = entry.file;
+  switch (entry.registry) {
+    case "pypi": {
+      const url = (d.pypi.urls ?? []).find((u) => u.filename === f);
+      return url ? digest("sha256", url.digests?.sha256, `${f}: PyPI lists no digests.sha256`) : { kind: "none", why: `${f}: PyPI lists no such file` };
+    }
+    case "rubygems": {
+      const v = d.rubygems.find((g) => g.number === entry.version && g.platform === entry.key);
+      return v
+        ? digest("sha256", v.sha, `${f}: RubyGems lists no sha`)
+        : { kind: "none", why: `${f}: RubyGems lists no ${entry.version} gem for ${entry.key}` };
+    }
+    case "npm": {
+      const doc = d.npm(f);
+      return doc?.version === entry.version
+        ? digest("integrity", doc.dist?.integrity, `${f}: npm lists no dist.integrity`)
+        : { kind: "none", why: `${f}: npm serves no ${entry.name}@${entry.version}` };
+    }
+    case "crates": {
+      const doc = d.crates(entry.name);
+      return doc?.version?.num === entry.version
+        ? digest("sha256", doc.version.checksum, `${f}: crates.io lists no version.checksum`)
+        : { kind: "none", why: `${f}: crates.io serves no ${entry.name} ${entry.version}` };
+    }
+    default: {
+      const exhaustive: never = entry.registry;
+      return exhaustive;
+    }
+  }
+};
+
+const digestOf = (kind: "sha256" | "integrity", bytes: Uint8Array): string => (kind === "sha256" ? sha256(bytes) : integrity(bytes));
+
+const setProblems = (entries: readonly Entry[], d: Docs, version: string): readonly string[] => {
+  const wheels = entries.filter((e) => e.registry === "pypi").map((e) => e.file);
+  const platforms = entries.filter((e) => e.registry === "rubygems").map((e) => e.key ?? "");
+  const gemName = entries.find((e) => e.registry === "rubygems")?.name ?? "techycorp-nmax";
+  const pypiName = entries.find((e) => e.registry === "pypi")?.name ?? "nmax";
+  const servedWheels = (d.pypi.urls ?? []).map((u) => u.filename ?? "");
+  const servedPlatforms = d.rubygems.filter((g) => g.number === version).map((g) => g.platform ?? "");
+  return [
+    ...servedWheels.filter((f) => !wheels.includes(f)).map((f) => `PyPI serves ${f} for ${pypiName} ${version}, which expected.txt doesn't list`),
+    ...wheels.filter((f) => !servedWheels.includes(f)).map((f) => `PyPI serves no ${f} for ${pypiName} ${version}`),
+    ...servedPlatforms
+      .filter((p) => !platforms.includes(p))
+      .map((p) => `RubyGems serves ${gemName} ${version} for ${p}, which expected.txt doesn't list`),
+    ...platforms.filter((p) => !servedPlatforms.includes(p)).map((p) => `RubyGems serves no ${gemName} ${version} for ${p}`),
+  ];
+};
+
+const manifestProblems = (entries: readonly Entry[], manifest: Manifest): readonly string[] => {
+  const files = manifest.artifacts.map((a) => a.file);
+  const expected = entries.map((e) => e.file);
+  return [
+    ...expected.filter((f) => !files.includes(f)).map((f) => `expected.txt lists ${f}, which the manifest lacks`),
+    ...files.filter((f) => !expected.includes(f)).map((f) => `the manifest lists ${f}, which expected.txt doesn't`),
+  ];
+};
+
+type Context = { readonly options: Options; readonly manifest: Manifest; readonly docs: Docs };
+
+const servedDigestProblems = (entry: Entry, list: Listed, served: Uint8Array): readonly string[] => {
+  if (list.kind === "none") return [];
+  const fetched = digestOf(list.kind, served);
+  return fetched === list.digest
+    ? []
+    : [`${entry.file}: the served file's ${list.kind} is ${fetched}, not the ${list.digest} ${LABEL[entry.registry]} lists`];
+};
+
+const publishedNowProblems = (entry: Entry, list: Listed, built: Built): readonly string[] => {
+  if (list.kind === "none") return [];
+  const want = list.kind === "sha256" ? built.sha256 : built.integrity;
+  return list.digest === want ? [] : [`${entry.file}: ${LABEL[entry.registry]} serves ${list.kind} ${list.digest}, not the built ${want}`];
+};
+
+const alreadyThereProblems = (entry: Entry, served: Uint8Array, built: Uint8Array, commit: string): readonly string[] => {
+  const servedArt = unpack(entry, served);
+  if (!servedArt.ok) return [servedArt.error];
+  const origin = provenance(entry, servedArt.value, commit);
+  switch (origin.kind) {
+    case "commit":
+      return origin.commit === commit ? [] : [`${entry.file}: was already published, from commit ${origin.commit ?? "none"}, not ${commit}`];
+    case "holds":
+      return origin.holds ? [] : [`${entry.file}: was already published, and doesn't hold the commit ${commit}`];
+    case "contents":
+      return contentProblems(entry, servedArt.value.members, built, (m) => `was already published, and its ${m} differs from the built one`);
+    case "crate":
+      return [];
+    default: {
+      const exhaustive: never = origin;
+      return exhaustive;
+    }
+  }
+};
+
+const contentProblems = (
+  entry: Entry,
+  served: Parameters<typeof differingMembers>[0],
+  built: Uint8Array,
+  say: (member: string) => string,
+): readonly string[] => {
+  const builtArt = unpack(entry, built);
+  if (!builtArt.ok) return [builtArt.error];
+  const ignore = entry.registry === "crates" ? [".cargo_vcs_info.json"] : [];
+  return differingMembers(served, builtArt.value.members, ignore).map((m) => `${entry.file}: ${say(m)}`);
+};
+
+const crateProblems = (entry: Entry, served: Uint8Array, built: Uint8Array): readonly string[] => {
+  const servedArt = unpack(entry, served);
+  if (!servedArt.ok) return [servedArt.error];
+  return contentProblems(entry, servedArt.value.members, built, (m) => `${m} differs between the served and the built crate`);
+};
+
+const readIf = (path: string): Uint8Array | undefined => (existsSync(path) ? new Uint8Array(readFileSync(path)) : undefined);
+
+const entryProblems = (ctx: Context, entry: Entry, state: State | undefined): readonly string[] => {
+  const built = ctx.manifest.artifacts.find((a) => a.file === entry.file);
+  if (!built) return [];
+  const list = listed(entry, ctx.docs);
+  const served = readIf(join(ctx.options.served, "files", entry.file));
+  const builtBytes = readIf(join(ctx.options.artifacts, entry.file));
+  const missing = [
+    ...(list.kind === "none" ? [list.why] : []),
+    ...(served ? [] : [`the served directory lacks files/${entry.file}`]),
+    ...(builtBytes ? [] : [`the artifacts directory lacks ${entry.file}`]),
+    ...(state ? [] : [`${entry.file}: the ${entry.registry} pre-state doesn't list it`]),
+  ];
+  if (!served || !builtBytes || !state) return missing;
+  return [
+    ...missing,
+    ...servedDigestProblems(entry, list, served),
+    ...(state === "missing" ? publishedNowProblems(entry, list, built) : alreadyThereProblems(entry, served, builtBytes, ctx.manifest.commit)),
+    ...(entry.registry === "crates" ? crateProblems(entry, served, builtBytes) : []),
+  ];
+};
+
+const REGISTRIES: readonly Registry[] = ["crates", "npm", "pypi", "rubygems"];
+
+const check = (options: Options, manifest: Manifest, d: Docs): readonly string[] => {
+  const entries = expectedEntries(readFileSync(options.expected, "utf8"), manifest.version);
+  if (!entries.ok) return [entries.error];
+  const states = REGISTRIES.map((r) => [r, firstPreState(options.preState, r)] as const);
+  const ctx: Context = { options, manifest, docs: d };
+  return [
+    ...manifestProblems(entries.value, manifest),
+    ...setProblems(entries.value, d, manifest.version),
+    ...states.flatMap(([, s]) => (s.ok ? [] : [s.error])),
+    ...entries.value.flatMap((e) => {
+      const s = states.find(([r]) => r === e.registry)?.[1];
+      return s?.ok ? entryProblems(ctx, e, s.value.get(e.file)) : [];
+    }),
+  ];
+};
+
+const main = (options: Options): number => {
+  const loaded = andThen(andThen(readJson(options.manifest), asManifest), (manifest) =>
+    andThen(docs(options.served), (d) => ok({ manifest, d })),
+  );
+  const problems = loaded.ok ? check(options, loaded.value.manifest, loaded.value.d) : [loaded.error];
+  if (problems.length > 0) {
+    problems.forEach((p) => console.error(`verify-served: ${p}`));
+    console.error(`verify-served: ${problems.length} problem${problems.length === 1 ? "" : "s"}`);
+    return 1;
+  }
+  console.log(`verify-served: ok (${loaded.ok ? loaded.value.manifest.artifacts.length : 0} artifacts)`);
+  return 0;
+};
+
+process.exit(main(parse(process.argv.slice(2))));

@@ -78,6 +78,12 @@ RSpec.describe "the gem" do
     expect(spec.metadata["github_repo"]).to eq("ssh://github.com/techycorp/nullius-maximus")
   end
 
+  # `gem push` refuses any other host for a gem that names one (P2's plan, 2.8).
+  it "lets the platform and fallback gems be pushed to rubygems.org only" do
+    hosts = [build_gem(abis), build_fallback].map { |gem| Gem::Package.new(gem).spec.metadata["allowed_push_host"] }
+    expect(hosts).to eq(["https://rubygems.org", "https://rubygems.org"])
+  end
+
   describe "the fallback gem" do
     it "has gem-files-fallback.txt's files: no bundle, build.json, LICENSE and the notices" do
       listing = Gem::Package.new(build_fallback).contents.sort

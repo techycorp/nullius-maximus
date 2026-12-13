@@ -16,6 +16,14 @@ While a declared stand-in builds its fake answers, [strict mode](#strict-mode) l
 
 Technical: open while a stand-in's, an own-code stand-in's or the subject's `unreachable` factory runs (Python: up to its first `yield`) and closed when it returns, so a thread or task the factory starts may not inherit it.
 
+### artifact manifest
+
+**Short:** the list of a release's built artifacts, with their checksums.
+
+Before anything is published, the release checks every file it built and records each one with its fingerprint, so what the registries later serve can be compared with what was built.
+
+Technical: the JSON `scripts/release/artifact-check --manifest` writes when every check passes (`{version, commit, artifacts: [{registry, name, version, key, file, sha256, integrity}]}`), read by `scripts/release/verify-served`; not the legacy [manifest](#manifest).
+
 ### assertion
 
 **Short:** the check in a test that decides pass or fail.
@@ -124,6 +132,14 @@ A claim can say which unchecked beliefs it rests on, so they are tracked and wor
 
 Technical: a list of assumptions on a claim, source claim or stand-in, printed as `depends on assumption X` under the statement; never evidence and no effect on the verdict.
 
+### dry run
+
+**Short:** a release run that builds and checks everything and publishes nothing.
+
+The release workflow builds every package, tries each on its platform and checks them all, without publishing anything, so a broken release is caught before a version is tagged.
+
+Technical: `.github/workflows/release.yml` on a pull request touching a build input or on a manual dispatch; the publish jobs, `verify-published` and `github-release` run only on a `v*` tag push, so a dry run never enters the `release` environment.
+
 ### empty-run guard
 
 **Short:** the check that a real-tier run ran at least one real-tier test.
@@ -194,7 +210,8 @@ Technical: `spec/lean/fixtures/*.json`, written by `just fixtures` and read by t
 
 A Linux build of nmax runs only on systems whose C library (glibc) is at least this version, so a lower floor reaches older systems.
 
-Technical: the highest `GLIBC_` symbol version a shipped `.so` or `.node` needs; the release's check against it (2.17 for npm, 2.28 for the manylinux_2_28 wheels) is planned for P2 part 7.
+Technical: the highest `GLIBC_` symbol version a shipped `.so` or `.node` needs; `scripts/release/artifact-check` checks it (2.28 for the npm addons and the manylinux_2_28 wheels; the npm addons' and the gems' floors are required
+parameters).
 
 ### header-only claim
 
@@ -302,6 +319,14 @@ Compiled code remembers where its sources were on the machine that built it; the
 
 Technical: rustc's `--remap-path-prefix` flags from `scripts/remap-rustflags` (repo root to `/nmax`, cargo home to `/cargo`, the sysroot to `/rustup`), checked by `scripts/path-check`.
 
+### pending publisher
+
+**Short:** a trusted publisher set up before its package exists.
+
+A registry setting, on PyPI and RubyGems, that lets nmax's release workflow create a package on its first publish, so nobody uploads that first version by hand.
+
+Technical: registered under the publishing account with the package's name (PyPI project `nmax`, gem `techycorp-nmax`) and the [trusted publisher](#trusted-publisher) values, and turned into an ordinary trusted publisher by the first publish; see [docs/releasing.md](releasing.md).
+
 ### perturbation
 
 **Short:** the real subject set up differently, as a wrong world.
@@ -310,11 +335,27 @@ Instead of a stand-in, the real system is started or configured differently (a r
 
 Technical: a factory that takes the real value and returns a differently configured one, listed in `fails_if` beside stand-ins and run only in the real tier.
 
+### placeholder version
+
+**Short:** a 0.0.0 release that only claims a package name.
+
+An empty first version, uploaded by hand on crates.io and npm, that exists only so the name can be tied to nmax's release workflow; the real releases come from CI.
+
+Technical: the crates and npm packages `scripts/release/placeholders` builds (README, LICENSE and a manifest at version 0.0.0, no code), published by `just placeholders-publish` and yanked or deprecated after 0.6.0; see [docs/releasing.md](releasing.md).
+
 ### positive control
 
 **Short:** a run that must pass, showing the setup works.
 
 If the setup itself is broken, a failing run proves nothing; a run that should pass shows the failures mean something. In nmax the faithful runs and the [control](#control) play this part.
+
+### pre-state
+
+**Short:** which of a release's artifacts a registry already had before it published.
+
+Each publishing step first notes which files are already on its registry; a file already there was published earlier, perhaps from another build, so it is checked for coming from the right source rather than for matching the new build byte for byte.
+
+Technical: `pre-state-<registry>-attempt-<n>`, lines `<file> published|missing`; a re-run of a job writes a later attempt, so `scripts/release/verify-served` reads the lowest.
 
 ### quote
 
@@ -451,6 +492,14 @@ Technical: a required `version` on each claim: a range such as `">=1.2, <2"`, `a
 A claim whose test runs against stand-ins in the ordinary test suite and against the real subject on demand.
 
 Technical: evidence `verified.test`, with `control`, an optional `faithful` and `fails_if`.
+
+### trusted publisher
+
+**Short:** a registry's permission for nmax's release workflow to publish.
+
+A setting on a package registry that lets one GitHub workflow publish a package with a short-lived login instead of a stored password.
+
+Technical: an OIDC trust configured per package with the values in [docs/releasing.md](releasing.md#release-workflow-values).
 
 ### unclaimed reliance
 

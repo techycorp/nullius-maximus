@@ -1,0 +1,135 @@
+#!/usr/bin/env bun
+// Usage: scripts/release/placeholders build <out>
+//        scripts/release/placeholders publish <out> [--dry-run]
+//
+// The 0.0.0 placeholders that create nmax's crates.io and npm names before CI
+// publishes 0.6.0 through trusted publishing (docs/releasing.md, step 1). The
+// names are the crates and npm lines of release/expected.txt.
+//
+// build: writes <out>/crates/<name>/ (Cargo.toml, README.md, LICENSE,
+// src/lib.rs) and <out>/npm/<name without scope>/ (package.json, README.md,
+// LICENSE). No code: each says the name is reserved.
+
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+
+const SCRIPT = "placeholders";
+const ROOT = resolve(import.meta.dir, "../..");
+const REPO = "https://github.com/techycorp/nullius-maximus";
+const DESCRIPTION = `Reserved for nmax (${REPO}); its releases are published from CI.`;
+
+const fail = (message: string): never => {
+  console.error(`${SCRIPT}: ${message}`);
+  process.exit(1);
+};
+
+// The crate and npm names release/expected.txt lists, in its order.
+const names = async (): Promise<{ crates: string[]; npm: string[] }> => {
+  const lines = (await Bun.file(join(ROOT, "release/expected.txt")).text()).split("\n");
+  const pick = (registry: string): string[] =>
+    lines.map((l) => l.trim().split(/\s+/)).filter((f) => f[0] === registry).map((f) => f[1] ?? "");
+  return { crates: pick("crates"), npm: pick("npm") };
+};
+
+const npmDir = (name: string): string => name.split("/").pop() ?? name;
+
+const readme = (name: string): string =>
+  `# ${name}\n\nThis name is reserved for nmax (${REPO}). Version 0.0.0 holds no code; nmax's releases are published from its CI, starting at 0.6.0.\n`;
+
+const write = (path: string, content: string): void => {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+};
+
+const build = async (out: string): Promise<void> => {
+  const { crates, npm } = await names();
+  const license = join(ROOT, "LICENSE");
+  for (const name of crates) {
+    const dir = join(out, "crates", name);
+    write(
+      join(dir, "Cargo.toml"),
+      `[package]\nname = "${name}"\nversion = "0.0.0"\nedition = "2024"\nlicense = "MIT"\n` +
+        `description = "${DESCRIPTION}"\nrepository = "${REPO}"\nreadme = "README.md"\n` +
+        `include = ["Cargo.toml", "README.md", "LICENSE", "src/lib.rs"]\n\n[workspace]\n`,
+    );
+    write(join(dir, "README.md"), readme(name));
+    write(join(dir, "src/lib.rs"), "//! Reserved for nmax; this version holds no code.\n");
+    copyFileSync(license, join(dir, "LICENSE"));
+  }
+  for (const name of npm) {
+    const dir = join(out, "npm", npmDir(name));
+    const pkg = {
+      name,
+      version: "0.0.0",
+      description: DESCRIPTION,
+      license: "MIT",
+      repository: { type: "git", url: `git+${REPO}.git` },
+      files: ["README.md", "LICENSE"],
+    };
+    write(join(dir, "package.json"), `${JSON.stringify(pkg, null, 2)}\n`);
+    write(join(dir, "README.md"), readme(name));
+    copyFileSync(license, join(dir, "LICENSE"));
+  }
+};
+
+// The version a placeholder's manifest records: Cargo.toml's [package]
+// version line, or package.json's version.
+const versionOf = async (manifest: string): Promise<string> => {
+  const text = await Bun.file(manifest).text();
+  if (manifest.endsWith(".json")) return String(JSON.parse(text).version ?? "");
+  return /^version = "([^"]*)"$/m.exec(text)?.[1] ?? "";
+};
+
+// publish: refuses under GitHub Actions (any value, empty included), a
+// missing placeholder, and any version but 0.0.0, all before running
+// anything. Then runs each publish command through publish-if-missing, so a
+// name already on its registry is skipped and a re-run finishes the rest.
+// --dry-run adds --dry-run to cargo publish and npm publish. Publishing uses
+// whatever credentials `cargo login` and `npm login` left; the user runs it.
+const publish = async (out: string, dryRun: boolean): Promise<void> => {
+  if (process.env.GITHUB_ACTIONS !== undefined) {
+    fail("refusing to publish under GitHub Actions (GITHUB_ACTIONS is set); placeholders are published by hand, once");
+  }
+  const { crates, npm } = await names();
+  const jobs = [
+    ...crates.map((name) => {
+      const manifest = join(out, "crates", name, "Cargo.toml");
+      return {
+        registry: "crates",
+        name,
+        manifest,
+        command: ["cargo", "publish", "--registry", "crates-io", "--manifest-path", manifest],
+      };
+    }),
+    ...npm.map((name) => {
+      const dir = join(out, "npm", npmDir(name));
+      return {
+        registry: "npm",
+        name,
+        manifest: join(dir, "package.json"),
+        command: ["npm", "publish", dir, "--access", "public", "--registry", "https://registry.npmjs.org/", "--ignore-scripts"],
+      };
+    }),
+  ];
+  for (const job of jobs) {
+    if (!(await Bun.file(job.manifest).exists())) fail(`no ${job.manifest}; run \`placeholders build\` first`);
+    const version = await versionOf(job.manifest);
+    if (version !== "0.0.0") fail(`${job.manifest} has version ${version}; placeholders are 0.0.0 only`);
+  }
+  const gate = join(import.meta.dir, "publish-if-missing");
+  for (const job of jobs) {
+    const command = dryRun ? [...job.command, "--dry-run"] : job.command;
+    const child = Bun.spawn([gate, job.registry, job.name, "0.0.0", "--", ...command], {
+      stdio: ["inherit", "inherit", "inherit"],
+    });
+    const code = await child.exited;
+    if (code !== 0) fail(`${job.name}: exited ${code}; fix the cause and run it again (published names are skipped)`);
+  }
+};
+
+const args = process.argv.slice(2);
+const [command, out] = args;
+const rest = args.slice(2);
+if (command === "build" && out && rest.length === 0) await build(resolve(out));
+else if (command === "publish" && out && rest.every((a) => a === "--dry-run")) await publish(resolve(out), rest.length > 0);
+else fail("usage: build <out> | publish <out> [--dry-run]");

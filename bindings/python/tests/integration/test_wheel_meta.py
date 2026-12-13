@@ -8,6 +8,7 @@ THIRD-PARTY-NOTICES under `.dist-info/licenses/`, and its extension holding no b
 RUSTFLAGS.
 """
 
+import os
 import re
 import subprocess
 import sys
@@ -55,6 +56,16 @@ def dist_info(wheel: Path, name: str) -> str:
 
 def headers(text: str) -> Message:
     return Parser().parsestr(text)
+
+
+def test_the_wheel_must_ship_exactly_the_files_wheel_files_txt_lists(wheel: Path) -> None:
+    version = headers(dist_info(wheel, "METADATA"))["Version"]
+    assert version
+    listed = (CRATE / "wheel-files.txt").read_text().replace("{version}", version).split()
+    with zipfile.ZipFile(wheel) as archive:
+        shipped = [entry for entry in archive.namelist() if not entry.endswith("/")]
+    assert len(shipped) > 0
+    assert sorted(shipped) == sorted(listed)
 
 
 def test_the_wheel_must_be_tagged_cp310_abi3(wheel: Path) -> None:
@@ -147,3 +158,81 @@ def test_build_wheel_must_refuse_a_rustflags_source_rustflags_would_drop(
     assert refused.stderr == message
     assert refused.returncode == 1
     assert list(tmp_path.glob("*.whl")) == []
+
+
+def test_build_wheel_must_run_the_maturin_beside_the_python_it_is_given(tmp_path: Path) -> None:
+    # `python -m maturin` runs the first maturin script in any sysconfig scheme, a user's
+    # ~/.local/bin included, which can be another version than the venv's locked one.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    record = tmp_path / "maturin-args"
+    _ = (bin_dir / "python").write_text("#!/bin/sh\nexit 3\n")
+    _ = (bin_dir / "maturin").write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {record}\n')
+    for script in bin_dir.iterdir():
+        script.chmod(0o755)
+    ran = subprocess.run(
+        [str(BUILD_WHEEL), str(bin_dir / "python"), "--out", str(tmp_path)],
+        cwd=CRATE,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert record.exists(), ran.stderr
+    assert record.read_text().split("\n")[:3] == ["build", "--release", "--locked"]
+    assert ran.returncode == 0
+
+
+def fake_bin(directory: Path, scripts: dict[str, str]) -> Path:
+    """A directory of executable shell scripts, by name."""
+    directory.mkdir()
+    for name, body in scripts.items():
+        _ = (directory / name).write_text(f"#!/bin/sh\n{body}\n")
+        (directory / name).chmod(0o755)
+    return directory
+
+
+def build_wheel(
+    python: str, out: Path, first_on_path: Path | None = None
+) -> subprocess.CompletedProcess[str]:
+    """build-wheel with PYTHON `python`, and `first_on_path` put before PATH's other directories."""
+    env = (
+        None
+        if first_on_path is None
+        else {**os.environ, "PATH": f"{first_on_path}:{os.environ['PATH']}"}
+    )
+    return subprocess.run(
+        [str(BUILD_WHEEL), python, "--out", str(out)],
+        cwd=CRATE,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+        env=env,
+    )
+
+
+def test_build_wheel_must_refuse_a_python_without_a_maturin_beside_it(tmp_path: Path) -> None:
+    bin_dir = fake_bin(tmp_path / "bin", {"python": "exit 3"})
+    refused = build_wheel(str(bin_dir / "python"), tmp_path)
+    assert (
+        refused.stderr == f"build-wheel: no maturin beside the python given, at {bin_dir}/maturin\n"
+    )
+    assert refused.returncode == 2
+
+
+def test_build_wheel_must_find_a_bare_python_on_path(tmp_path: Path) -> None:
+    record = tmp_path / "maturin-args"
+    bin_dir = fake_bin(
+        tmp_path / "bin", {"python": "exit 3", "maturin": f'printf "%s\\n" "$@" > {record}'}
+    )
+    ran = build_wheel("python", tmp_path, first_on_path=bin_dir)
+    assert record.exists(), ran.stderr
+    assert record.read_text().split("\n")[:3] == ["build", "--release", "--locked"]
+    assert ran.returncode == 0
+
+
+def test_build_wheel_must_refuse_a_bare_python_not_on_path(tmp_path: Path) -> None:
+    refused = build_wheel("nmax-no-such-python", tmp_path)
+    assert refused.stderr == "build-wheel: nmax-no-such-python isn't on PATH\n"
+    assert refused.returncode == 2

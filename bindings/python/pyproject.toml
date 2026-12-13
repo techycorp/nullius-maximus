@@ -27,12 +27,22 @@ python-packages = ["nmax"]
 python-source = "src"
 # Every install builds with the committed Cargo.lock (cargo --locked).
 locked = true
+# Bytecode a local import left in src/nmax never ships.
+exclude = ["**/__pycache__/**"]
+
+# No Rust SBOM in the wheel: maturin's names each workspace crate by its
+# build-machine path (path+file:///...), which path-check refuses.
+[tool.maturin.sbom]
+rust = false
 
 [build-system]
 requires = ["maturin==1.16.0"]
 build-backend = "maturin"
 
 [dependency-groups]
+build = [
+    "maturin==1.16.0",
+]
 dev = [
     "basedpyright>=1.40.2",
     "beartype>=0.23.1",

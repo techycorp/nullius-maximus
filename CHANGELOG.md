@@ -19,5 +19,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - PyPI: `nmax` ships one stable-ABI (`abi3`) wheel per platform, for CPython 3.10 and later (not free-threaded
   builds).
 - The npm addon, the PyPI wheels and the RubyGems gems carry no build-machine paths.
+- Every artifact is built, checked and published by one GitHub Actions workflow, `.github/workflows/release.yml`, the
+  npm packages through npm trusted publishing.
+- Platform floors: the Linux npm addons and the Linux wheels need glibc 2.28 or later, the Linux gems glibc 2.31 or
+  later, and every macOS artifact macOS 11.0 or later.
 - RubyGems: `techycorp-nmax` ships one gem per platform (`arm64-darwin`, `x86_64-linux`, `aarch64-linux`) for Ruby 3.1
   to 4.0, and a platform-independent gem that installs anywhere else and says why on `require`.

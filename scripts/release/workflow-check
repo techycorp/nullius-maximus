@@ -31,8 +31,8 @@
 //     job, and NPM_PUBLISH, only in publish-npm): every line of a step's
 //     run: text or with: input that holds npm and publish once continued
 //     words are joined as bash joins them and quotes and backslashes are
-//     dropped (any case) must equal one of them, trimmed, continuations
-//     joined by a space. NPM_PUBLISH is a credential step (rule 9) and
+//     dropped (any case) must equal one of them, trimmed; a continued
+//     line never does (its continuations read as `\ `). NPM_PUBLISH is a credential step (rule 9) and
 //     the workflow has it at least once. Not seen: npm or publish built
 //     from variables, an alias or function, npm's command abbreviations,
 //     npm run, other clients (pnpm, bun) and scripts in files; release.yml's
@@ -77,9 +77,9 @@
 //     one mise, checked against our hash of its binary (an empty sha256
 //     makes it check the download against mise's signed packslip instead).
 // 17. rustup runs only as release.yml's exact lines: every line of a
-//     step's run: text or with: input, continuations joined, that names
-//     rustup once quotes and backslashes are dropped (any case) is one of
-//     RUSTUP_LINES (the toolchain installs from rust-toolchain.toml with
+//     step's run: text or with: input that names rustup once continued
+//     words are joined as bash joins them and quotes and backslashes are
+//     dropped (any case) is one of RUSTUP_LINES, so is never continued (the toolchain installs from rust-toolchain.toml with
 //     --no-self-update, and rustup-init's three download lines). Every
 //     other subcommand, global flag or alias (install, update, up, self,
 //     toolchain add, target add, component add) is refused. Not seen:
@@ -233,14 +233,16 @@ const commands = (run: unknown): string[] =>
         .filter((c) => c !== "")
     : [];
 
-/** A step's lines: its run: text and with: inputs, continuations joined, trimmed. */
+/** A step's lines: its run: text and with: inputs, trimmed, each continuation
+ * read as `\ ` in `text` (so no continued line equals an allowed line) and
+ * removed in `seen`. */
 type Line = { readonly text: string; readonly seen: string };
 const CONTINUED = "\u0000";
 const stepLines = (step: Step): Line[] =>
   [step.run, ...Object.values(isMap(step.with) ? step.with : {})]
     .filter((v): v is string => typeof v === "string")
     .flatMap((t) => t.replace(/\\\r?\n/g, CONTINUED).split("\n"))
-    .map((l) => ({ text: l.replaceAll(CONTINUED, " ").trim(), seen: bare(l.replaceAll(CONTINUED, "")) }));
+    .map((l) => ({ text: l.replaceAll(CONTINUED, "\\ ").trim(), seen: bare(l.replaceAll(CONTINUED, "")) }));
 
 /** A line as detection reads it: continued words joined as bash joins
  * them, quotes and backslashes dropped, in lower case. */
@@ -248,14 +250,14 @@ function bare(line: string): string {
   return line.replace(/['"\\]/g, "").toLowerCase();
 }
 
-/** A step's lines (continuations joined by a space) that mention npm
- * publish: npm and publish in the detection text. */
+/** A step's lines that mention npm publish: npm and publish in the
+ * detection text. */
 const npmMentions = (step: Step): string[] =>
   stepLines(step)
     .filter((l) => l.seen.includes("npm") && l.seen.includes("publish"))
     .map((l) => l.text);
 
-/** A step's lines (continuations joined by a space) that name rustup in the detection text. */
+/** A step's lines that name rustup in the detection text. */
 const rustupMentions = (step: Step): string[] =>
   stepLines(step)
     .filter((l) => /\brustup\b/.test(l.seen))

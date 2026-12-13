@@ -1010,15 +1010,24 @@ fn every_other_line_invoking_rustup_is_refused() {
             "rustup toolchain install {TOOLCHAIN} --profile minimal --no-self-update && rustup update"
         ),
         "rustup target add aarch64-unknown-linux-gnu --toolchain nightly".to_owned(),
+        // continued: a word split as bash joins it, and an allowed line
+        // continued with no space, which bash joins into one word
+        "rust\\\n          up update".to_owned(),
+        format!(
+            "rustup toolchain install {TOOLCHAIN} --profile minimal\\\n          --no-self-update"
+        ),
         // No step runs these today (rb-sys-dock's target add is matrix text).
         "rustup target add aarch64-unknown-linux-gnu".to_owned(),
         "rustup component add rustfmt clippy".to_owned(),
         "rustup component add --toolchain nightly rustfmt".to_owned(),
     ];
     for line in &cases {
+        // The block's indent goes with YAML, and the check shows a
+        // continuation as `\ `.
+        let shown = line.replace("\\\n          ", "\\ ");
         assert_refused(
             &check(&rustup_running(line)),
-            &format!("{RUSTUP_PROBLEM}{line}"),
+            &format!("{RUSTUP_PROBLEM}{shown}"),
         );
     }
 }
@@ -1212,6 +1221,17 @@ fn an_allowed_line_split_by_a_continuation_is_refused() {
     let (head, tail) = PUBLISH.split_at(PUBLISH.find(" --registry").unwrap());
     let out = check(&publishing(&format!(
         "{head} \\\n          {}",
+        tail.trim_start()
+    )));
+    assert_not_allowed(&out, "publish-npm");
+}
+
+#[test]
+fn an_allowed_line_continued_with_no_space_is_refused() {
+    // bash joins `--ignore-scripts\<newline>--registry` into one word.
+    let (head, tail) = PUBLISH.split_at(PUBLISH.find(" --registry").unwrap());
+    let out = check(&publishing(&format!(
+        "{head}\\\n          {}",
         tail.trim_start()
     )));
     assert_not_allowed(&out, "publish-npm");

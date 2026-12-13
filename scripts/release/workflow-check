@@ -46,14 +46,16 @@
 //     dash, ksh, ash, mksh, csh, tcsh, fish or pwsh, by name or path, quoted
 //     or not, after VAR=value words, sudo, doas, env, command, exec, time or
 //     nice and their flags (PREFIX lists which take a value); a pipe into
-//     python, node, ruby, perl, or bun or deno (`run` optional), with only
-//     short flags (`-u`, not `--x`) and no -c, -e, -m or script, ending at
-//     the end of the line, `;`, `&`, `|`, `)` or a lone `-`; such a shell,
-//     source or `.` given `<(...)`; `<shell> -c "$(...)"`; `eval "$(...)"`.
-//     It misses other forms, among them long flags, `--` or a redirection
-//     or comment after an interpreter, `env -`, a download saved to a file
-//     and run, text a `${{ }}` expression expands to, and flags it doesn't
-//     know take a value.
+//     python (any version suffix), node, ruby, perl, or bun or deno (`run`
+//     optional), by name or path, after the same prefixes, with only
+//     letter flags (`-u`, not `--x`, `-0777` or `-W ignore`) and no -c, -e,
+//     -m or script, ending at the end of the line, `;`, `&`, `|`, `)` or a
+//     lone `-`; such a shell, unquoted, or source or `.` given `<(...)`;
+//     `<shell> -c "$(...)"`; `eval "$(...)"`. It misses other forms, among
+//     them an interpreter's long, digit or value flags, `--`, or a
+//     redirection (but `&>`) or comment after it, `env -`, `bash -lc
+//     "$(...)"`, a download saved to a file and run, text a `${{ }}`
+//     expression expands to, and flags it doesn't know take a value.
 // 13. every run step's shell is bash (defaults: run: shell: bash, and no
 //     job or step names another), which GitHub runs as bash -eo pipefail:
 //     its default, bash -e, lets a failing command before a pipe pass.
@@ -149,8 +151,9 @@ const SHELL = String.raw`(?:(?:ba|z|da|k|a|mk|tc|c|fi)?sh|pwsh)`;
 // -r/-t/-T/-U/-R, nice -n, exec -a, time -f/-o, env -C/-u) with that value,
 // a long flag with =value or with the next word, or any other flag.
 const PREFIX = String.raw`(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*|sudo|doas|command|exec|time|nice|(?:\S*/)?env|-[A-Za-z]*[ugCDhprtTURnafo]\s+\S+|--[\w-]+=\S*|--[\w-]+\s+\S+|-\S+)\s+)*`;
-// python, node, ruby, perl, bun or deno (bun and deno as `run`) reading its
-// script from stdin: flags but no -c/-e/-m and no script, then the end or `-`.
+// python, node, ruby, perl, bun or deno (bun and deno `run` optional)
+// reading its script from stdin: letter flags but no -c/-e/-m and no
+// script, then the end of the line, `;`, `&`, `|`, `)` or a lone `-`.
 const STDIN_INTERPRETER = String.raw`(?:python[0-9.]*|node|ruby|perl|(?:bun|deno)(?:\s+run)?)(?:\s+-(?![cem](?:\s|$))[A-Za-z]+)*(?:\s*(?:$|[;&|)])|\s+-(?:\s|$))`;
 const PIPE = String.raw`(?<!\|)\|&?(?!\|)\s*`;
 const AT_WORD = String.raw`(?:^|[\s;&|(])`;

@@ -113,6 +113,15 @@ RSpec.describe "scripts/repack-gem.rb" do
     expect(out_files).to eq([])
   end
 
+  # The darwin wheel of dry run 3 (run 49044963170) held `<commit>features`:
+  # another literal may follow the commit, hex letters or `-` first.
+  it "builds the gem from bundles holding the commit before hex letters or a dash literal" do
+    %W[#{commit}features #{commit}-features].each do |held|
+      log, status = repack(rake_gem(minors, holds: held))
+      expect(status.success?).to be(true), "#{held}: #{log}"
+    end
+  end
+
   it "refuses a bundle holding the commit marked -dirty, and writes no gem" do
     log, status = repack(rake_gem(minors, holds: "#{commit}-dirty"))
     expect(status.success?).to be(false)

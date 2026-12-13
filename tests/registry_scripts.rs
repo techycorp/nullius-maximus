@@ -1032,6 +1032,16 @@ fn serving(missing: &'static str) -> Stub {
 /// `serving`, with `moved` answering 302 to /elsewhere, which serves its own
 /// bytes.
 fn serving_with(missing: &'static str, moved: &'static str) -> Stub {
+    serving_listing(missing, moved, None)
+}
+
+/// `serving_with`, PyPI listing the wheel at `wheel_url` when given (by
+/// default the stub's own /files/<wheel>).
+fn serving_listing(
+    missing: &'static str,
+    moved: &'static str,
+    wheel_url: Option<&'static str>,
+) -> Stub {
     let base: Arc<Mutex<String>> = Arc::default();
     let at = Arc::clone(&base);
     let stub = Stub::new(move |target, _| {
@@ -1052,7 +1062,8 @@ fn serving_with(missing: &'static str, moved: &'static str) -> Stub {
             "/pypi/nmax/0.6.0/json" => (
                 200,
                 format!(
-                    r#"{{"urls":[{{"filename":"{WHL}","url":"{base}/files/{WHL}","digests":{{"sha256":"w"}}}}]}}"#
+                    r#"{{"urls":[{{"filename":"{WHL}","url":"{}","digests":{{"sha256":"w"}}}}]}}"#,
+                    wheel_url.map_or(format!("{base}/files/{WHL}"), str::to_owned)
                 ),
             ),
             "/api/v1/versions/techycorp-nmax.json" => (
@@ -1071,6 +1082,41 @@ fn serving_with(missing: &'static str, moved: &'static str) -> Stub {
     });
     *base.lock().unwrap() = stub.base.clone();
     stub
+}
+
+// PyPI serves wheels from files.pythonhosted.org; under the test override,
+// from the stub. A wheel url anywhere else is refused before it is asked.
+#[test]
+fn fetch_served_refuses_a_wheel_url_off_pypis_file_host() {
+    for url in [
+        "file:///etc/passwd",
+        "https://evil.example/files/nmax.whl",
+        "http://files.pythonhosted.org/packages/nmax.whl",
+    ] {
+        let stub = serving_listing("", "", Some(url));
+        let dir = tempfile::tempdir().unwrap();
+        let served = dir.path().join("served");
+        let manifest = served_manifest(dir.path());
+        let o = against(
+            &stub,
+            "fetch-served",
+            &[manifest.to_str().unwrap(), served.to_str().unwrap()],
+        );
+        assert_eq!(o.status.code(), Some(1), "{url}: {}", text(&o));
+        assert!(
+            text(&o).contains(&format!("PyPI lists {WHL} at {url}, not under ")),
+            "{url}: {}",
+            text(&o)
+        );
+        assert!(
+            !served.join(format!("files/{WHL}")).exists(),
+            "{url}: the wheel was written"
+        );
+        assert!(
+            served.join("files/nmax-core-0.6.0.crate").exists(),
+            "{url}: the crate before it wasn't fetched"
+        );
+    }
 }
 
 #[test]

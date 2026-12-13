@@ -16,7 +16,9 @@
 // Documents are asked once each, no redirect followed; files follow
 // redirects, as the registries serve them from a CDN, and verify-served
 // checks every file's digest against its registry's. Any answer other than
-// 200 fails, naming the URL; so does a wheel PyPI doesn't list, and a
+// 200 fails, naming the URL; so does a wheel PyPI doesn't list or lists
+// anywhere but under https://files.pythonhosted.org/ (under the override,
+// the override's origin), and a
 // manifest name, version, key or file outside registry.ts's character sets
 // (a path that would leave <served-dir>), before anything is asked. Exit 0 when
 // everything is fetched, 1 otherwise, 2 on bad usage.
@@ -24,7 +26,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { artifact, base, checkedFile, get, refuse, TIMEOUT_MS, USER_AGENT, type Registry } from "./registry.ts";
+import { artifact, base, checkedFile, get, OVERRIDE, refuse, TIMEOUT_MS, USER_AGENT, type Registry } from "./registry.ts";
 
 const SCRIPT = "fetch-served";
 
@@ -40,6 +42,9 @@ const origin = (registry: Registry): string => {
   const b = base(registry, process.env);
   return b.ok ? b.value : refuse(SCRIPT, b.error);
 };
+
+/** Where PyPI's wheel urls must point: its file host, or the stub under the override. */
+const wheelHost = (): string => (Object.hasOwn(process.env, OVERRIDE) ? `${origin("pypi")}/` : "https://files.pythonhosted.org/");
 
 /** One document, its body; any answer but 200 fails. */
 const doc = async (url: string): Promise<string> => {
@@ -117,7 +122,9 @@ for (const e of entries) {
       }
       const listed = urls.find((u) => u.filename === e.file);
       if (!listed || typeof listed.url !== "string") refuse(SCRIPT, `PyPI lists no ${e.file} for ${key}`);
-      write(target, await file(listed!.url as string));
+      const url = listed!.url as string;
+      if (!url.startsWith(wheelHost())) refuse(SCRIPT, `PyPI lists ${e.file} at ${url}, not under ${wheelHost()}`);
+      write(target, await file(url));
       break;
     }
     case "rubygems": {

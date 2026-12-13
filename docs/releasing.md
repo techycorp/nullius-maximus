@@ -298,7 +298,8 @@ Not checked against the registries' docs:
 - **Download URLs:** `scripts/release/fetch-served` downloads crates from `/api/v1/crates/<name>/<version>/download`,
   npm tarballs from `/<name>/-/<base>-<version>.tgz`, wheels from the `urls[]` of PyPI's
   `/pypi/<name>/<version>/json`, and gems from `/downloads/<file>`. Untested until a real tag: a dry run never
-  publishes.
+  publishes. fetch-served takes a wheel url only under `https://files.pythonhosted.org/`, where PyPI's JSON for
+  maturin 1.16.0 listed all 14 of its files (2026-12-12).
 
 ### Release pipeline
 

@@ -190,6 +190,27 @@ fn check_runs_exactly_the_suites_the_mapping_returns() {
     );
 }
 
+/// A stand-in left set in a shell would replace the real scoping; `check`
+/// says so whenever it is set, and not otherwise.
+#[test]
+fn check_warns_when_the_mapping_is_replaced() {
+    let (script, _) = scope_stub("warn", Some("ruby"));
+    let o = just(&["check"], Some(&script));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        err.contains(&format!(
+            "gate: NMAX_GATE_SCOPE={} replaces scripts/gate-scope",
+            script.display()
+        )),
+        "{err}"
+    );
+    let o = just(&["check"], None);
+    assert!(
+        !String::from_utf8_lossy(&o.stderr).contains("NMAX_GATE_SCOPE"),
+        "{o:?}"
+    );
+}
+
 #[test]
 fn check_with_no_suite_runs_only_the_always_run_checks() {
     let (script, calls) = scope_stub("none", Some(""));

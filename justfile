@@ -24,6 +24,9 @@ test: py-venv
 check:
     #!/usr/bin/env bash
     set -euo pipefail
+    if [[ -n ${NMAX_GATE_SCOPE:-} ]]; then
+        echo "gate: NMAX_GATE_SCOPE=$NMAX_GATE_SCOPE replaces scripts/gate-scope" >&2
+    fi
     suites=$("${NMAX_GATE_SCOPE:-{{justfile_directory()}}/scripts/gate-scope}")
     just gate $suites
 

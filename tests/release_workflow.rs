@@ -893,7 +893,7 @@ fn mise_action_given_values_that_pin_nothing_is_refused() {
     let short_x64 = env.replace(MISE_SUM, "abc");
     let empty_version = env.replace("\"2026.11.14\"", "\"\"");
     let expr = format!("\"{MISE_EXPR}\"");
-    let cases: [(&str, &str, String); 11] = [
+    let cases: [(&str, &str, String); 14] = [
         (&without_x64, "${{ env.MISE_VERSION }}", expr.clone()),
         (&short_x64, "${{ env.MISE_VERSION }}", expr.clone()),
         (&empty_version, "${{ env.MISE_VERSION }}", expr.clone()),
@@ -917,6 +917,12 @@ fn mise_action_given_values_that_pin_nothing_is_refused() {
             "2026.11.14",
             "\"${{ env.MISE_SHA256_TYPO }}\"".to_owned(),
         ),
+        // a condition on the last branch: "false" where it doesn't hold
+        (&env, "2026.11.14", "\"${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.os == 'Linux' && env.MISE_SHA256_LINUX_X64 }}\"".to_owned()),
+        // a branch before the last with no condition
+        (&env, "2026.11.14", "\"${{ env.MISE_SHA256_MACOS_ARM64 || env.MISE_SHA256_LINUX_X64 }}\"".to_owned()),
+        // a condition on something other than the runner
+        (&env, "2026.11.14", "\"${{ github.event_name == 'x' && env.MISE_SHA256_MACOS_ARM64 || env.MISE_SHA256_LINUX_X64 }}\"".to_owned()),
     ];
     for (env, version, sha256) in &cases {
         assert_refused(&check(&mise_with(env, version, sha256)), MISE_PROBLEM);

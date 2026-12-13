@@ -690,22 +690,106 @@ fn images_pinned_by_digest_pass() {
 
 // 16. mise-action installs a pinned mise, checked by sha256.
 
+const MISE_SUM: &str = "6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6";
+const MISE_PROBLEM: &str = "build: jdx/mise-action needs version: X.Y.Z and sha256: 64 hex digits, as literals or workflow env values";
+const MISE_EXPR: &str = "${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || runner.arch == 'ARM64' && env.MISE_SHA256_LINUX_ARM64 || env.MISE_SHA256_LINUX_X64 }}";
+
+/// good.yml with mise-action given `version` and `sha256`, and the workflow `env` lines.
+fn mise_with(env: &str, version: &str, sha256: &str) -> String {
+    let with = broken(
+        &format!("          version: 2026.11.14\n          sha256: {MISE_SUM}\n"),
+        &format!("          version: {version}\n          sha256: {sha256}\n"),
+    );
+    let env = if env.is_empty() {
+        String::new()
+    } else {
+        format!("\nenv:\n{env}")
+    };
+    with.replacen("\njobs:\n", &format!("{env}\njobs:\n"), 1)
+}
+
+fn release_env() -> String {
+    [
+        "  MISE_VERSION: \"2026.11.14\"".to_owned(),
+        format!("  MISE_SHA256_LINUX_X64: {MISE_SUM}"),
+        format!("  MISE_SHA256_LINUX_ARM64: {}", "7a".repeat(32)),
+        format!("  MISE_SHA256_MACOS_ARM64: {}", "a".repeat(64)),
+    ]
+    .join("\n")
+        + "\n"
+}
+
+#[test]
+fn mise_action_pinned_by_checked_env_values_passes() {
+    let out = check(&mise_with(
+        &release_env(),
+        "${{ env.MISE_VERSION }}",
+        &format!("\"{MISE_EXPR}\""),
+    ));
+    assert_passes(&out, 6);
+}
+
 #[test]
 fn mise_action_without_a_version_is_refused() {
     let out = check(&broken("          version: 2026.11.14\n", ""));
-    assert_refused(&out, "build: jdx/mise-action needs version: and sha256:");
+    assert_refused(&out, MISE_PROBLEM);
 }
 
 #[test]
 fn mise_action_without_a_sha256_is_refused() {
-    let out = check(&broken(
-        "          sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6\n",
-        "",
-    ));
-    assert_refused(&out, "build: jdx/mise-action needs version: and sha256:");
+    let out = check(&broken(&format!("          sha256: {MISE_SUM}\n"), ""));
+    assert_refused(&out, MISE_PROBLEM);
 }
 
-// 17. rustup toolchain install never updates rustup itself.
+#[test]
+fn mise_action_given_values_that_pin_nothing_is_refused() {
+    let env = release_env();
+    let without_x64: String = env
+        .lines()
+        .filter(|l| !l.contains("MISE_SHA256_LINUX_X64"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let short_x64 = env.replace(MISE_SUM, "abc");
+    let empty_version = env.replace("\"2026.11.14\"", "\"\"");
+    let expr = format!("\"{MISE_EXPR}\"");
+    let cases: [(&str, &str, String); 11] = [
+        (&without_x64, "${{ env.MISE_VERSION }}", expr.clone()),
+        (&short_x64, "${{ env.MISE_VERSION }}", expr.clone()),
+        (&empty_version, "${{ env.MISE_VERSION }}", expr.clone()),
+        ("", "2026.11.14", "x".to_owned()),
+        ("", "2026.11.14", "123".to_owned()),
+        ("", "2026.11.14", "\"\"".to_owned()),
+        ("", "latest", MISE_SUM.to_owned()),
+        ("", "\"\"", MISE_SUM.to_owned()),
+        (
+            &env,
+            "2026.11.14",
+            "\"${{ runner.os == 'macOS' && env.MISE_SHA256_MACOS_ARM64 || '' }}\"".to_owned(),
+        ),
+        (
+            &env,
+            "2026.11.14",
+            "\"${{ env.MISE_SHA256_LINUX_X64 || github.event.inputs.sum }}\"".to_owned(),
+        ),
+        (
+            &env,
+            "2026.11.14",
+            "\"${{ env.MISE_SHA256_TYPO }}\"".to_owned(),
+        ),
+    ];
+    for (env, version, sha256) in &cases {
+        assert_refused(&check(&mise_with(env, version, sha256)), MISE_PROBLEM);
+    }
+}
+
+#[test]
+fn mise_action_named_in_another_case_is_held_to_the_same_rule() {
+    let out = check(
+        &broken(&format!("          sha256: {MISE_SUM}\n"), "")
+            .replace("uses: jdx/mise-action@", "uses: JDX/Mise-Action@"),
+    );
+    assert_refused(&out, MISE_PROBLEM);
+}
 
 // 17. rustup runs only in its allowed shapes.
 

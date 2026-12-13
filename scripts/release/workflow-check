@@ -58,9 +58,13 @@
 //     container. Other actions' insides are not inspected.
 // 15. every container and service image, a matrix value included, is pinned
 //     by @sha256: digest.
-// 16. every jdx/mise-action names version: and sha256:, so it installs one
-//     mise, checked against our hash of its binary (without sha256 it checks
-//     the download against mise's signed packslip; version pins which).
+// 16. every jdx/mise-action (any case) names version: X.Y.Z and sha256: of
+//     64 hex digits, each a literal or `${{ env.X }}` naming a workflow env
+//     value of that form; sha256 may also be `${{ <c> && env.A || ... ||
+//     env.Z }}`, each condition `runner.os` or `runner.arch` == '<word>' and
+//     every env value 64 hex digits, so no branch is empty. Then it installs
+//     one mise, checked against our hash of its binary (an empty sha256
+//     makes it check the download against mise's signed packslip instead).
 // 17. rustup runs only in its allowed shapes: every line of a step's run:
 //     text or with: input, continuations joined, that names rustup once
 //     quotes and backslashes are dropped (any case) is one of RUSTUP_LINES
@@ -109,7 +113,11 @@ const CREDENTIAL_ACTIONS = /^(rust-lang\/crates-io-auth-action|rubygems\/configu
 const REFUSED_ACTIONS: Readonly<Record<string, string>> = {
   "PyO3/maturin-action": "pipes downloaded installers into sh in the build",
 };
-const INSTALL_ACTIONS = /^([^/]+\/setup-[^@]*|jdx\/mise-action)@/;
+const INSTALL_ACTIONS = /^([^/]+\/setup-[^@]*|jdx\/mise-action)@/i;
+const MISE_ACTION = /^jdx\/mise-action@/i;
+const MISE_VERSION = /^\d+\.\d+\.\d+$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+const RUNNER_CONDITION = /^runner\.(os|arch) == '[A-Za-z0-9]+'$/;
 const INSTALLERS = [
   /\b(npm|pnpm|yarn|bun)\s+(install|i|ci|add)\b/,
   /\bnpx\b/,
@@ -229,7 +237,29 @@ const npmMentions = (step: Step): string[] =>
 /** A step's lines that name rustup, any case, once quotes and backslashes are dropped. */
 const rustupMentions = (step: Step): string[] => stepLines(step).filter((l) => /\brustup\b/.test(bare(l)));
 
-const nonEmpty = (v: unknown): boolean => (typeof v === "string" && v.trim() !== "") || typeof v === "number";
+/** Whether `value` is a literal matching `form`, or an expression whose
+ * every result is a workflow env value matching it: `${{ env.X }}`, or
+ * branches `<runner condition> && env.X` joined by `||`, the last a bare
+ * `env.X`. */
+const pinnedTo = (value: unknown, form: RegExp, env: Map): boolean => {
+  if (typeof value !== "string") return false;
+  if (form.test(value)) return true;
+  const expr = value.match(/^\$\{\{\s*(.*?)\s*\}\}$/);
+  if (!expr) return false;
+  const named = (term: string | undefined): boolean => {
+    const ref = term?.match(/^env\.([A-Za-z_][A-Za-z0-9_]*)$/);
+    const resolved = ref ? env[ref[1]] : undefined;
+    return typeof resolved === "string" && form.test(resolved);
+  };
+  const branches = expr[1].split(/\s*\|\|\s*/);
+  return branches.every((branch, i) => {
+    const terms = branch.split(/\s*&&\s*/);
+    const conditions = terms.slice(0, -1);
+    const last = i === branches.length - 1;
+    return named(terms.at(-1)) && (last ? conditions.length === 0 : conditions.length > 0) && conditions.every((c) => RUNNER_CONDITION.test(c));
+  });
+};
+
 
 const action = (step: Step): string => (typeof step.uses === "string" ? step.uses : "");
 
@@ -292,6 +322,7 @@ try {
 }
 const doc = parse(raw);
 const jobs = doc.jobs as Record<string, Job>;
+const workflowEnv: Map = isMap(doc.env) ? doc.env : {};
 const names = Object.keys(jobs);
 const publishJobs = names.filter((n) => n.startsWith("publish-"));
 const tagOnly = [...publishJobs, "verify-published", "github-release"];
@@ -387,10 +418,10 @@ for (const name of names) {
     if (CACHE_ACTIONS.test(uses)) say(`${name} uses ${uses.split("@")[0]}, a cache`);
     const refusedWhy = REFUSED_ACTIONS[uses.split("@")[0]];
     if (refusedWhy) say(`${name} uses ${uses.split("@")[0]}, which ${refusedWhy}`);
-    if (uses.startsWith("jdx/mise-action@") && !(nonEmpty(inputs.version) && nonEmpty(inputs.sha256))) {
-      say(`${name}: jdx/mise-action needs version: and sha256:`);
+    if (MISE_ACTION.test(uses) && !(pinnedTo(inputs.version, MISE_VERSION, workflowEnv) && pinnedTo(inputs.sha256, SHA256, workflowEnv))) {
+      say(`${name}: jdx/mise-action needs version: X.Y.Z and sha256: 64 hex digits, as literals or workflow env values`);
     }
-    if (uses.startsWith("jdx/mise-action@") && inputs.cache !== false) {
+    if (MISE_ACTION.test(uses) && inputs.cache !== false) {
       say(`${name}: jdx/mise-action caches unless given cache: false`);
     }
     if (uses.startsWith("actions/setup-node@") && inputs["package-manager-cache"] !== false) {

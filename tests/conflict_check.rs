@@ -17,13 +17,49 @@ fn text(o: &Output) -> String {
     )
 }
 
-/// `cmd` with no git config passed through the environment. The user's
-/// files still apply; the script's repo guard makes the one setting known
-/// to change its outcome (grep.fallbackToNoIndex, outside a repo) harmless.
+/// The variables that point git at another repo, index or config, as a git
+/// hook passes them down: a copy of `LOCATING_VARS` in
+/// crates/nmax-source/src/git.rs, held equal to it by
+/// `the_locating_variables_are_nmax_sources`.
+const LOCATING_VARS: [&str; 11] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_NAMESPACE",
+    "GIT_PREFIX",
+    "GIT_CONFIG",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_CONFIG_COUNT",
+];
+
+/// `cmd` with none of `LOCATING_VARS`, so under a pre-commit hook its git
+/// never writes to the hook's repo or index. The user's and the system's
+/// config files still apply (setting GIT_CONFIG_GLOBAL here is refused by
+/// this machine's safety hook): color.grep is overridden by the script's
+/// --no-color, and a core.autocrlf with core.safecrlf setting would fail
+/// `repo()`'s `git add`, loudly.
 fn isolated(mut cmd: Command) -> Command {
-    cmd.env_remove("GIT_CONFIG_COUNT")
-        .env_remove("GIT_CONFIG_PARAMETERS");
+    for v in LOCATING_VARS {
+        cmd.env_remove(v);
+    }
     cmd
+}
+
+#[test]
+fn the_locating_variables_are_nmax_sources() {
+    let source = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/nmax-source/src/git.rs"),
+    )
+    .unwrap();
+    let start = source
+        .find("pub const LOCATING_VARS")
+        .expect("git.rs declares LOCATING_VARS");
+    let list = &source[start..start + source[start..].find("];").unwrap()];
+    let names: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
+    assert_eq!(names, LOCATING_VARS);
 }
 
 /// A git repo holding `files`, each tracked.
@@ -71,6 +107,21 @@ fn each_conflict_marker_line_is_refused_by_file_and_line() {
     for at in ["AGENTS.md:2", "a.rs:1", "a.rs:3", "a.rs:4"] {
         assert!(stderr.contains(at), "stderr doesn't name {at}:\n{stderr}");
     }
+}
+
+#[test]
+fn markers_are_named_in_plain_text_whatever_colour_git_is_set_to() {
+    let dir = repo(&[("a.rs", "<<<<<<< HEAD\n")]);
+    let out = isolated(Command::new(script()))
+        .current_dir(dir.path())
+        .env("GIT_CONFIG_COUNT", "1")
+        .env("GIT_CONFIG_KEY_0", "color.grep")
+        .env("GIT_CONFIG_VALUE_0", "always")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("a.rs:1:"), "{stderr:?}");
 }
 
 #[test]
@@ -141,18 +192,30 @@ fn outside_a_repo_it_fails_rather_than_passing() {
     );
 }
 
-#[test]
-fn outside_a_repo_it_fails_even_when_git_grep_would_fall_back_to_no_index() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut cmd = isolated(Command::new(script()));
-    let out = cmd
-        .current_dir(dir.path())
-        .env("GIT_CEILING_DIRECTORIES", dir.path().parent().unwrap())
+/// `cmd` run in `dir`, outside any repo, with grep.fallbackToNoIndex set
+/// through the environment.
+fn falling_back(cmd: Command, dir: &Path) -> Output {
+    isolated(cmd)
+        .current_dir(dir)
+        .env("GIT_CEILING_DIRECTORIES", dir.parent().unwrap())
         .env("GIT_CONFIG_COUNT", "1")
         .env("GIT_CONFIG_KEY_0", "grep.fallbackToNoIndex")
         .env("GIT_CONFIG_VALUE_0", "true")
         .output()
-        .unwrap();
+        .unwrap()
+}
+
+#[test]
+fn outside_a_repo_it_fails_even_when_git_grep_would_fall_back_to_no_index() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("x.md"), "<<<<<<< HEAD\n").unwrap();
+    // Control: with the same setting, plain git grep searches the files.
+    let mut grep = Command::new("git");
+    grep.args(["grep", "-n", "^<<<<<<<"]);
+    let found = falling_back(grep, dir.path());
+    assert_eq!(found.status.code(), Some(0), "{}", text(&found));
+    assert!(text(&found).contains("x.md:1:"), "{}", text(&found));
+    let out = falling_back(Command::new(script()), dir.path());
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("conflict-check: git grep failed"),

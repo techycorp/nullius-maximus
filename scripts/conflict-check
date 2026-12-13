@@ -18,7 +18,7 @@ if ! git rev-parse --show-toplevel >/dev/null 2>&1; then
 fi
 cr=$'\r'
 pattern="^(<<<<<<<|>>>>>>>|\\|\\|\\|\\|\\|\\|\\|)( |${cr}?\$)|^=======${cr}?\$"
-found=$(git grep -n -I -E "$pattern" -- ':/')
+found=$(git grep --no-color -n -I -E "$pattern" -- ':/')
 status=$?
 case $status in
   0)

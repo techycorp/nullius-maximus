@@ -96,7 +96,7 @@ jobs:
           persist-credentials: false
       - name: Rust
         run: |
-          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy --no-self-update
           cargo --version
       # Packages and verifies the seven published crates together, each
       # against its unpublished siblings [A15].
@@ -127,7 +127,7 @@ jobs:
           cache: false
       - name: Rust
         run: |
-          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy --no-self-update
           cargo --version
       - name: Install
         working-directory: bindings/node
@@ -201,7 +201,7 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Rust
         run: |
-          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy --no-self-update
           cargo --version
           ldd --version | sed -n 1p
       - name: Install
@@ -474,7 +474,7 @@ jobs:
           cache: false
       - name: Rust
         run: |
-          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy --no-self-update
           cargo --version
       # Every Ruby in ruby-abis.txt. The macOS image's clang trips Ruby
       # 3.1.7's socket configure checks without this warning off (ci.yml).
@@ -535,7 +535,7 @@ jobs:
           cache: false
       - name: Rust
         run: |
-          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy --no-self-update
           cargo --version
       - name: rb-sys-dock
         run: gem install rb_sys --version "$(sed -n 's/^    rb_sys (\(.*\))$/\1/p' bindings/ruby/Gemfile.lock)" --no-document
@@ -648,7 +648,7 @@ jobs:
           ruby-version: "3.3.5"
       - name: Rust
         run: |
-          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy --no-self-update
           cargo --version
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2 (2026-10-07)
         with:
@@ -705,7 +705,7 @@ jobs:
           cache: false
       - name: Rust
         run: |
-          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy --no-self-update
           cargo --version
       - name: Pre-state
         run: scripts/release/pre-state crates "$VERSION" > "pre-state-crates-attempt-$GITHUB_RUN_ATTEMPT"

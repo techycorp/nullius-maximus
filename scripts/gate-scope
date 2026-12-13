@@ -15,6 +15,8 @@
 #
 # Per path, first match wins:
 #   CHANGELOG.md: always (scripts/version-check reads it)
+#   docs/python.md: python; docs/product.md: node python ruby (each suite's
+#   example tests read them; tests/gate_scope.rs finds every doc code reads)
 #   docs/**, and *.md at the root except README.md: nothing
 #   Cargo.toml, Cargo.lock or THIRD-PARTY-NOTICES anywhere: all
 #   bindings/node/**: node; bindings/python/**: python; bindings/ruby/**: ruby
@@ -30,11 +32,13 @@ usage() {
     exit 2
 }
 
-# The suite one path needs: rust, node, python, ruby, all, always, or nothing.
+# The suites one path needs: rust, node, python, ruby, all, always, or nothing.
 suite_of() {
     case $1 in
     README.md) echo all ;;
     CHANGELOG.md) echo always ;;
+    docs/python.md) echo python ;;
+    docs/product.md) echo node python ruby ;;
     docs/*) ;;
     */*.md) suite_of_code "$1" ;;
     *.md) ;;
@@ -86,14 +90,16 @@ fi
 
 rust= node= python= ruby= always=
 for p in "$@"; do
-    case $(suite_of "$p") in
-    all) rust=1 node=1 python=1 ruby=1 ;;
-    always) always=1 ;;
-    rust) rust=1 ;;
-    node) node=1 ;;
-    python) python=1 ;;
-    ruby) ruby=1 ;;
-    esac
+    for s in $(suite_of "$p"); do
+        case $s in
+        all) rust=1 node=1 python=1 ruby=1 ;;
+        always) always=1 ;;
+        rust) rust=1 ;;
+        node) node=1 ;;
+        python) python=1 ;;
+        ruby) ruby=1 ;;
+        esac
+    done
 done
 
 out=

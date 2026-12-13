@@ -44,7 +44,7 @@ fn scope(paths: &[&str]) -> String {
 #[test]
 fn docs_only_gives_no_suite() {
     for paths in [
-        &["docs/product.md"][..],
+        &["docs/rust.md"][..],
         &["docs/decisions/0002-x.md", "docs/glossary.md"],
         &["AGENTS.md"],
         &["docs/building.md", "AGENTS.md", "docs/open-questions.md"],
@@ -134,7 +134,7 @@ fn each_shared_input_gives_every_suite() {
         "bindings/node/npm/linux-x64-gnu/THIRD-PARTY-NOTICES",
     ] {
         assert_eq!(scope(&[path]), ALL, "{path}");
-        assert_eq!(scope(&["docs/product.md", path]), ALL, "{path} with docs");
+        assert_eq!(scope(&["docs/rust.md", path]), ALL, "{path} with docs");
     }
 }
 
@@ -311,4 +311,98 @@ fn a_missing_base_fails_and_says_so() {
     assert_eq!(o.status.code(), Some(1), "{o:?}");
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(err.contains("origin/nowhere"), "{err}");
+}
+
+/// The docs a suite's code reads give that suite: the python suite's
+/// example tests compare their code with docs/python.md's and
+/// docs/product.md's, and each binding's product example docs/product.md's.
+#[test]
+fn a_doc_a_suite_reads_gives_that_suite() {
+    assert_eq!(scope(&["docs/python.md"]), "python");
+    assert_eq!(scope(&["docs/product.md"]), "node python ruby");
+    assert_eq!(scope(&["docs/python.md", "docs/rust.md"]), "python");
+}
+
+/// What a file's code needs from a doc it names: a suite, `always` (any
+/// gate: the root crate's tests and the always-run scripts) or `all`.
+fn reader_needs(path: &str) -> &'static str {
+    match path {
+        p if p.starts_with("bindings/node/") => "node",
+        p if p.starts_with("bindings/python/") => "python",
+        p if p.starts_with("bindings/ruby/") => "ruby",
+        p if p.starts_with("crates/") || p.starts_with("src/") => "rust",
+        p if p.starts_with("tests/") => "always",
+        "scripts/version-check" | "scripts/actionlint" => "always",
+        _ => "all",
+    }
+}
+
+/// Whether `line` names `name` as a whole file name (not inside a longer
+/// one), outside a comment line.
+fn names(line: &str, name: &str) -> bool {
+    let t = line.trim_start();
+    if ["//", "#", "*", "/*"].iter().any(|c| t.starts_with(c)) {
+        return false;
+    }
+    line.match_indices(name).any(|(i, _)| {
+        !line[..i]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    })
+}
+
+/// Every doc (docs/** or a root *.md) that code in the repo names outside a
+/// comment maps to what that code needs, so a new test reading a doc can't
+/// be skipped by its scope. The mapping and its own test are left out: they
+/// name docs as data.
+#[test]
+fn every_doc_the_code_names_gives_what_its_reader_needs() {
+    let files = git(root(), &["ls-files"]);
+    let files: Vec<&str> = files.lines().collect();
+    let docs: Vec<&str> = files
+        .iter()
+        .copied()
+        .filter(|f| f.starts_with("docs/") || (!f.contains('/') && f.ends_with(".md")))
+        .collect();
+    assert!(docs.len() > 5, "{docs:?}");
+    let mut found: Vec<(String, &str)> = Vec::new();
+    for reader in files.iter().copied().filter(|f| {
+        ["bindings/", "crates/", "tests/", "scripts/", "src/"]
+            .iter()
+            .any(|d| f.starts_with(d))
+            && !f.ends_with(".md")
+            && *f != "scripts/gate-scope"
+            && *f != "tests/gate_scope.rs"
+    }) {
+        let Ok(text) = std::fs::read_to_string(root().join(reader)) else {
+            continue;
+        };
+        for doc in &docs {
+            let base = doc.rsplit('/').next().unwrap();
+            if text.lines().any(|l| names(l, base)) {
+                found.push((doc.to_string(), reader_needs(reader)));
+            }
+        }
+    }
+    found.sort();
+    found.dedup();
+    for want in [("docs/python.md", "python"), ("CHANGELOG.md", "always")] {
+        assert!(
+            found.iter().any(|(d, n)| d == want.0 && *n == want.1),
+            "the scan missed {want:?}: {found:?}"
+        );
+    }
+    for (doc, need) in &found {
+        let got = scope(&[doc]);
+        let ok = match *need {
+            "always" => !got.is_empty(),
+            "all" => got == ALL,
+            suite => got.split(' ').any(|s| s == suite),
+        };
+        assert!(
+            ok,
+            "{doc} gives {got:?}, but code that needs {need} reads it"
+        );
+    }
 }

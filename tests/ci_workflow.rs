@@ -155,3 +155,17 @@ fn the_gate_step_runs_the_scoped_suites() {
         "{gate:?}"
     );
 }
+
+/// `continue-on-error` on the check job or a step of it would report a
+/// failed gate as green.
+#[test]
+fn nothing_in_the_check_job_turns_a_failure_green() {
+    let text = workflow();
+    let ls = lines(&text);
+    let job = block(&ls, "check", 2);
+    let hits: Vec<&&str> = job
+        .iter()
+        .filter(|l| l.contains("continue-on-error"))
+        .collect();
+    assert!(hits.is_empty(), "{hits:?}");
+}

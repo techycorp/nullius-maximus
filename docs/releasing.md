@@ -217,6 +217,10 @@ A pending publisher expires 12 hours after it's created. Tag within that window,
 
 Each quote is from the subject's own docs or code, at a pinned commit and line:
 
+- cargo
+  - [`cargo-publish.md` L27-L29](https://github.com/rust-lang/cargo/blob/5f94df4789f005f9a352888e8355ffc645b7ed0e/doc/man/cargo-publish.md#L27-L29), at Rust 1.99.1's cargo
+    (`release.yml`'s [Q9]): "The client will poll waiting for the package to appear in the index, and may timeout. In
+    that case, you will need to check for completion manually. This timeout does not affect the upload."
 - crates.io
   - [trusted-publishing page L74](https://github.com/rust-lang/crates.io/blob/bc85daf65b52117f70b289f191c8585879f0f420/svelte/src/routes/docs/trusted-publishing/+page.svelte#L74):
     "Your crate must already be published to crates.io (initial publish requires an API token)".
@@ -265,7 +269,7 @@ Each quote is from the subject's own docs or code, at a pinned commit and line:
   - [API guide L557-L572](https://github.com/rubygems/guides/blob/42023fe1c173d6dbfa301e87e9d0e3d8a27bcf7c/rubygems-org-api.md#L557-L572):
     `/api/v1/profiles/[USER HANDLE|USER ID]` returns `id` and `handle`; "The same user can be requested by id".
   - [`configure-rubygems-credentials` action.yml L29-L31](https://github.com/rubygems/configure-rubygems-credentials/blob/c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f/action.yml#L29-L31),
-    at `c6ca7f4`, the commit `release.yml` pins: `owner`, "The ID of the RubyGems.org account that owns the gem."
+    at `c6ca7f4`, the commit `release.yml` pins (its [Q6]): `owner`, "The ID of the RubyGems.org account that owns the gem."
     (read at that commit through GitHub's contents API on 2026-12-12; the same lines at `7da9b77`).
 - GitHub
   - [environments reference L28](https://github.com/github/docs/blob/9fb65586695730468eb620cc391d312f00094793/content/actions/reference/workflows-and-actions/deployments-and-environments.md#L28):

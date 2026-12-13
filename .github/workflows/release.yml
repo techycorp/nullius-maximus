@@ -7,8 +7,9 @@
 # scripts/release/workflow-check holds this file to its rules
 # (tests/release_workflow.rs).
 # [A<n>] marks an assumption, recorded with how it was formed in
-# docs/releasing.md#assumptions; [Q14] is outpunch's gcc 9.4 note, quoted
-# there under A8.
+# docs/releasing.md#assumptions. [Q<n>] is a quote id from P2's plan, each
+# quoted in docs/releasing.md: [Q6] and [Q9] under Sources, [Q14]
+# (outpunch's gcc 9.4 note) under A8.
 #
 # Action pins: each a release at least 14 days old on 2026-12-12, its
 # publication date beside it.
@@ -771,7 +772,8 @@ jobs:
           if-no-files-found: error
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6 (2026-10-21)
         id: auth
-      # In dependency order; cargo waits for each to reach the index [Q9].
+      # In dependency order; cargo polls until each appears in the index,
+      # and may time out [Q9].
       # --no-verify: crates-package verified these builds, and no build
       # script runs while the token is in the environment.
       - name: Publish

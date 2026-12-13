@@ -13,7 +13,8 @@
 # files, and both sides of a rename; no merge base fails (CI).
 # No option: the same against refs/remotes/origin/master (local `just
 # check`; a local branch named origin/master can't stand in), except that
-# no merge base gives every suite, with a warning.
+# a missing refs/remotes/origin/master, or no merge base with it, gives
+# every suite, with a warning.
 # Paths are the repo root's, wherever it runs from.
 # --paths: the paths given.
 #

@@ -4,9 +4,9 @@
 # The gate's suites a change needs: `rust`, `node`, `python`, `ruby`, in that
 # order, space-separated on one line; `always` when no suite is needed but
 # the always-run checks are (they run with every suite anyway); an empty
-# line for nothing at all. `just check`
-# and CI's scope job run it; `just gate` runs the suites (AGENTS.md, "CI and
-# the gate's suites"). Tested by tests/gate_scope.rs.
+# line for nothing at all. `just check` and CI's scope job run it; `just
+# gate` runs the suites (AGENTS.md, "CI and the gate's suites"). Tested by
+# tests/gate_scope.rs.
 #
 # --base <rev>: every path that differs between the merge base of <rev> and
 # HEAD and the working tree (committed, staged and unstaged), untracked
@@ -18,17 +18,18 @@
 # --paths: the paths given.
 #
 # Per path, first match wins:
+#   README.md: all (the README example tests and the root crate's package)
 #   CHANGELOG.md: always (scripts/version-check reads it)
 #   docs/python.md: python, whose example tests read it
 #   docs/product.md: python reads it; node and ruby, whose product examples
-#   name it, are included to be safe (tests/gate_scope.rs finds every doc
-#   the code names)
-#   docs/**, and *.md at the root except README.md: nothing
+#   name it, are included to be safe (tests/gate_scope.rs finds each doc a
+#   tracked file names by its literal file name)
+#   other docs/**, and other *.md at the root: nothing
 #   Cargo.toml, Cargo.lock or THIRD-PARTY-NOTICES anywhere: all
 #   bindings/node/**: node; bindings/python/**: python; bindings/ruby/**: ruby
 #   src/**, tests/**, nmax-assumptions, package-files.txt: rust
 #   anything else (crates/, justfile, scripts/, .github/, mise.toml,
-#   release/, README.md, any unknown path): all
+#   release/, any unknown path): all
 # A *.md inside a code dir is that dir's code.
 # Bash 3.2 (macOS's /bin/bash) runs it too: no mapfile, no associative arrays.
 set -euo pipefail

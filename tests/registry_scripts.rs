@@ -1026,6 +1026,12 @@ fn served_manifest(dir: &Path) -> PathBuf {
 
 /// A registry serving the manifest's four artifacts, each body naming its path.
 fn serving(missing: &'static str) -> Stub {
+    serving_with(missing, "")
+}
+
+/// `serving`, with `moved` answering 302 to /elsewhere, which serves its own
+/// bytes.
+fn serving_with(missing: &'static str, moved: &'static str) -> Stub {
     let base: Arc<Mutex<String>> = Arc::default();
     let at = Arc::clone(&base);
     let stub = Stub::new(move |target, _| {
@@ -1033,7 +1039,11 @@ fn serving(missing: &'static str) -> Stub {
         if target == missing {
             return (404, "{}".to_owned());
         }
+        if target == moved {
+            return (302, "{}".to_owned());
+        }
         match target {
+            "/elsewhere" => (200, "bytes of /elsewhere".to_owned()),
             "/api/v1/crates/nmax-core/0.6.0" => (
                 200,
                 r#"{"version":{"num":"0.6.0","checksum":"c1"}}"#.to_owned(),
@@ -1163,6 +1173,37 @@ fn fetch(stub: &Stub, edit: impl Fn(String) -> String) -> (Output, tempfile::Tem
         &[manifest.to_str().unwrap(), served.to_str().unwrap()],
     );
     (o, dir)
+}
+
+#[test]
+fn fetch_served_follows_a_files_redirect() {
+    let stub = serving_with("", "/downloads/techycorp-nmax-0.6.0.gem");
+    let (o, dir) = fetch(&stub, |m| m);
+    assert!(o.status.success(), "{}", text(&o));
+    let gem = dir.path().join("served/files/techycorp-nmax-0.6.0.gem");
+    assert_eq!(std::fs::read_to_string(gem).unwrap(), "bytes of /elsewhere");
+}
+
+#[test]
+fn fetch_served_fails_on_a_documents_redirect() {
+    let stub = serving_with("", "/api/v1/versions/techycorp-nmax.json");
+    let (o, _dir) = fetch(&stub, |m| m);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    let wanted = format!(
+        "{}/api/v1/versions/techycorp-nmax.json answered 302",
+        stub.base
+    );
+    assert!(text(&o).contains(&wanted), "{}", text(&o));
+    assert!(!stub.targets().contains(&"/elsewhere".to_owned()));
+}
+
+#[test]
+fn fetch_served_fails_on_a_document_answering_404() {
+    let stub = serving("/api/v1/crates/nmax-core/0.6.0");
+    let (o, _dir) = fetch(&stub, |m| m);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    let wanted = format!("{}/api/v1/crates/nmax-core/0.6.0 answered 404", stub.base);
+    assert!(text(&o).contains(&wanted), "{}", text(&o));
 }
 
 #[test]

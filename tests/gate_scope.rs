@@ -389,6 +389,37 @@ fn a_local_branch_named_origin_master_is_not_the_base() {
     let o = run(&r, &[]);
     assert!(o.status.success(), "{o:?}");
     assert_eq!(String::from_utf8_lossy(&o.stdout), "ruby\n");
+    // Not even git's "refname is ambiguous" warning.
+    assert_eq!(String::from_utf8_lossy(&o.stderr), "");
+}
+
+/// With no remote-tracking origin/master, a branch, tag or other ref whose
+/// name merely spells it out isn't taken for it: every suite runs, with
+/// the warning.
+#[test]
+fn a_ref_that_only_spells_out_origin_master_is_not_the_base() {
+    for (i, lookalike) in [
+        &["branch", "refs/remotes/origin/master", "HEAD"][..],
+        &["tag", "refs/remotes/origin/master", "HEAD"],
+        &["update-ref", "refs/refs/remotes/origin/master", "HEAD"],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let r = repo(&format!("lookalike-{i}"));
+        write(&r, "bindings/ruby/lib/a.rb", "changed\n");
+        git(&r, &["commit", "-qam", "test: ruby"]);
+        git(&r, lookalike);
+        let o = run(&r, &[]);
+        assert!(o.status.success(), "{lookalike:?}: {o:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&o.stdout),
+            format!("{ALL}\n"),
+            "{lookalike:?}"
+        );
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert!(err.contains("every suite runs"), "{lookalike:?}: {err}");
+    }
 }
 
 /// From a subdirectory, the whole repo's changes count, untracked files
@@ -396,6 +427,10 @@ fn a_local_branch_named_origin_master_is_not_the_base() {
 #[test]
 fn a_run_from_a_subdirectory_sees_the_whole_repo() {
     let r = with_origin("subdir");
+    // A committed change outside the directory it runs from, too.
+    write(&r, "bindings/node/ts/a.ts", "committed\n");
+    git(&r, &["add", "."]);
+    git(&r, &["commit", "-qm", "test: node"]);
     write(&r, "bindings/python/src/new.py", "untracked\n");
     let o = common::output_within(
         Command::new(root().join("scripts/gate-scope"))
@@ -409,7 +444,7 @@ fn a_run_from_a_subdirectory_sees_the_whole_repo() {
             .env("GIT_CONFIG_VALUE_0", "true"),
     );
     assert!(o.status.success(), "{o:?}");
-    assert_eq!(String::from_utf8_lossy(&o.stdout), "python ruby\n");
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "node python ruby\n");
 }
 
 /// The docs a suite's code reads give that suite: the python suite's

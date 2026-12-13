@@ -592,9 +592,12 @@ fn a_comment_is_a_comment_only_in_its_own_language() {
 /// Every doc (docs/** or a root *.md) that a tracked file names outside a
 /// comment maps to what that file needs, so a new test reading a doc can't
 /// be skipped by its scope. Every tracked file but the docs, the *.md files
-/// and the mapping's own two files is scanned. It finds a doc only by its
-/// literal base name (`python.md`): a glob over `docs/`, or a path the code
-/// builds (`format!("{lang}.md")`), isn't seen.
+/// and the mapping's own two files is scanned; one that isn't UTF-8 fails
+/// it rather than being skipped. What it can't see: a doc named other than
+/// by its literal base name (`python.md`), such as a glob over `docs/` or a
+/// built path (`format!("{lang}.md")`); a mention on a comment line (`//`,
+/// `*`, `/*` or `#`, per language), even a doctest's read; and a README.md
+/// under a binding, which is that binding's code anyway.
 #[test]
 fn every_doc_the_code_names_gives_what_its_reader_needs() {
     let files = git(root(), &["ls-files"]);
@@ -605,31 +608,32 @@ fn every_doc_the_code_names_gives_what_its_reader_needs() {
         .filter(|f| f.starts_with("docs/") || (!f.contains('/') && f.ends_with(".md")))
         .collect();
     assert!(docs.len() > 5, "{docs:?}");
-    let mut found: Vec<(String, &str)> = Vec::new();
+    // (doc, reader, what the reader needs)
+    let mut found: Vec<(&str, &str, &str)> = Vec::new();
     for reader in files.iter().copied().filter(|f| is_reader(f)) {
-        let Ok(text) = std::fs::read_to_string(root().join(reader)) else {
-            continue;
-        };
+        let text = std::fs::read_to_string(root().join(reader))
+            .unwrap_or_else(|e| panic!("{reader}: {e}; a binary file needs a skip here"));
         for doc in &docs {
             let base = doc.rsplit('/').next().unwrap();
             if text.lines().any(|l| names(reader, l, base)) {
-                found.push((doc.to_string(), reader_needs(reader)));
+                found.push((doc, reader, reader_needs(reader)));
             }
         }
     }
-    found.sort();
-    found.dedup();
+    // Known reads, each by the file that reads it, so the scan provably
+    // covers each kind of reader: a binding, an always-run script, crates/.
     for want in [
-        ("docs/python.md", "python"),
-        ("CHANGELOG.md", "always"),
-        ("README.md", "all"),
+        (
+            "docs/python.md",
+            "bindings/python/tests/integration/test_strict_mode_example.py",
+            "python",
+        ),
+        ("CHANGELOG.md", "scripts/version-check", "always"),
+        ("README.md", "crates/nmax/tests/readme_example.rs", "all"),
     ] {
-        assert!(
-            found.iter().any(|(d, n)| d == want.0 && *n == want.1),
-            "the scan missed {want:?}: {found:?}"
-        );
+        assert!(found.contains(&want), "the scan missed {want:?}: {found:?}");
     }
-    for (doc, need) in &found {
+    for (doc, _, need) in &found {
         let got = scope(&[doc]);
         let ok = match *need {
             "always" => !got.is_empty(),

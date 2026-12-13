@@ -1194,6 +1194,29 @@ fn pre_state_asks_each_wheel_and_gem_by_its_key() {
     );
 }
 
+#[test]
+fn pre_state_asks_each_wheel_by_its_file_name() {
+    let listed = "nmax-0.6.0-cp310-abi3-manylinux_2_28_x86_64.whl";
+    let stub = Stub::new(move |target, _| {
+        if target == "/pypi/nmax/0.6.0/json" {
+            (
+                200,
+                format!(r#"{{"urls":[{{"filename":"{listed}","url":"x","digests":{{"sha256":"w"}}}}]}}"#),
+            )
+        } else {
+            (404, "{}".to_owned())
+        }
+    });
+    let o = against(&stub, "pre-state", &["pypi", "0.6.0"]);
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(
+        stdout(&o),
+        "nmax-0.6.0-cp310-abi3-macosx_11_0_arm64.whl missing\n\
+         nmax-0.6.0-cp310-abi3-manylinux_2_28_x86_64.whl published\n\
+         nmax-0.6.0-cp310-abi3-manylinux_2_28_aarch64.whl missing"
+    );
+}
+
 // The 500 comes last, after three answers pre-state could print, so a
 // pre-state that printed line by line would leave them on stdout.
 #[test]

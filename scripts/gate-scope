@@ -8,9 +8,11 @@
 # and CI's scope job run it; `just gate` runs the suites (AGENTS.md, "CI and
 # the gate's suites"). Tested by tests/gate_scope.rs.
 #
-# --base <rev> (the default, origin/master): every path that differs between
-# the merge base of <rev> and HEAD and the working tree (committed, staged
-# and unstaged), untracked files, and both sides of a rename.
+# --base <rev>: every path that differs between the merge base of <rev> and
+# HEAD and the working tree (committed, staged and unstaged), untracked
+# files, and both sides of a rename; no merge base fails (CI).
+# No option: the same against origin/master (local `just check`), except
+# that no merge base gives every suite, with a warning.
 # --paths: the paths given.
 #
 # Per path, first match wins:
@@ -63,19 +65,24 @@ changed_paths() {
     git ls-files -z --others --exclude-standard
 }
 
-base=
+base= local=
 case ${1:-} in
 --paths) shift ;;
 --base)
     [[ $# -eq 2 ]] || usage
     base=$2
     ;;
-"") base=origin/master ;;
+"") base=origin/master local=1 ;;
 *) usage ;;
 esac
 
 if [[ -n $base ]]; then
     if ! mb=$(git merge-base "$base" HEAD 2>/dev/null); then
+        if [[ -n $local ]]; then
+            echo "gate-scope: no merge base of $base and HEAD (is $base fetched?); every suite runs" >&2
+            echo "rust node python ruby"
+            exit 0
+        fi
         echo "gate-scope: no merge base of $base and HEAD (is $base fetched?)" >&2
         exit 1
     fi

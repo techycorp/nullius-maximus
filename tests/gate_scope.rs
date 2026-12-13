@@ -304,6 +304,18 @@ fn changes_on_the_base_after_the_merge_base_do_not_count() {
     assert_eq!(scope_of(&r), "");
 }
 
+/// With no `--base` (local `just check`), a missing origin/master runs
+/// everything with a warning; an explicit `--base` (CI) still fails.
+#[test]
+fn a_missing_origin_master_runs_everything_with_a_warning() {
+    let r = repo("no-origin");
+    let o = run(&r, &[]);
+    assert!(o.status.success(), "{o:?}");
+    assert_eq!(String::from_utf8_lossy(&o.stdout), format!("{ALL}\n"));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("origin/master") && err.contains("every suite"), "{err}");
+}
+
 #[test]
 fn a_missing_base_fails_and_says_so() {
     let r = repo("no-base");

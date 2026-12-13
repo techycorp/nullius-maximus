@@ -851,6 +851,104 @@ fn npm_publish_by_a_quoted_relative_path_is_held_to_the_same_rule() {
 }
 
 #[test]
+fn npm_publish_refuses_each_tarball_outside_dist_and_each_unknown_flag() {
+    let cases = [
+        (
+            "./dist/../x.tgz",
+            "npm publish's tarball ./dist/../x.tgz must be ./dist/<name>.tgz",
+        ),
+        (
+            "./dist/sub/x.tgz",
+            "npm publish's tarball ./dist/sub/x.tgz must be ./dist/<name>.tgz",
+        ),
+        (
+            "../x.tgz",
+            "npm publish's tarball ../x.tgz must be ./dist/<name>.tgz",
+        ),
+        (
+            "github:a/b",
+            "npm publish's tarball github:a/b must be ./dist/<name>.tgz",
+        ),
+        (
+            "'./dist/a.tgz\"",
+            "npm publish's tarball './dist/a.tgz\" must be ./dist/<name>.tgz",
+        ),
+        (
+            "./dist/*.tgz",
+            "npm publish's tarball ./dist/*.tgz must be ./dist/<name>.tgz",
+        ),
+        (
+            "./dist/a?.tgz",
+            "npm publish's tarball ./dist/a?.tgz must be ./dist/<name>.tgz",
+        ),
+        (
+            "./dist/{a,b}.tgz",
+            "npm publish's tarball ./dist/{a,b}.tgz must be ./dist/<name>.tgz",
+        ),
+        (
+            "./dist/a.tgz --workspace bindings/node",
+            "npm publish's flag --workspace isn't allowed",
+        ),
+        (
+            "./dist/a.tgz -w bindings/node",
+            "npm publish's flag -w isn't allowed",
+        ),
+        (
+            "./dist/a.tgz --workspaces",
+            "npm publish's flag --workspaces isn't allowed",
+        ),
+        ("./dist/a.tgz -ws", "npm publish's flag -ws isn't allowed"),
+        (
+            "./dist/a.tgz --userconfig ./u",
+            "npm publish's flag --userconfig isn't allowed",
+        ),
+        (
+            "--cache ./dist/a.tgz",
+            "npm publish's flag --cache isn't allowed",
+        ),
+        ("-C ./dist/a.tgz", "npm publish's flag -C isn't allowed"),
+    ];
+    for (args, problem) in cases {
+        let out = check(&broken(
+            PUBLISH,
+            &format!("npm publish {args} --access public --ignore-scripts \\"),
+        ));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(
+            out.status.code(),
+            Some(1),
+            "{args:?} passed:\n{}",
+            text(&out)
+        );
+        assert!(
+            stderr.contains(&format!("publish-npm: {problem}")),
+            "{args:?}:\n{stderr}"
+        );
+        assert_eq!(stderr.lines().count(), 1, "{args:?}:\n{stderr}");
+    }
+}
+
+#[test]
+fn npm_publish_takes_its_known_flags_in_either_form_and_a_quoted_tarball() {
+    let cases = [
+        "npm publish './dist/a.tgz' --access public --ignore-scripts \\",
+        "npm publish \"./dist/$stem.tgz\" --access=public --tag=next --ignore-scripts \\",
+        "npm publish ./dist/a.tgz --tag next --otp 123456 --provenance --access public --ignore-scripts \\",
+        "npx npm@11.20.0 publish ./dist/a.tgz --access public --ignore-scripts \\",
+    ];
+    for publish in cases {
+        let out = check(&broken(PUBLISH, publish));
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{publish:?} refused:\n{}",
+            text(&out)
+        );
+        assert_passes(&out, 6);
+    }
+}
+
+#[test]
 fn npm_publish_through_npx_is_held_to_the_same_rule() {
     assert_tarball_refused(
         "npx npm@11.20.0 publish dist/a.tgz --access public --ignore-scripts \\",

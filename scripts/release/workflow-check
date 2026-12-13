@@ -26,9 +26,12 @@
 //     (any case), and the repo (`git ls-files` in --repo, default this repo)
 //     tracks no .npmrc or .cargo/config*;
 // 11. every npm publish carries --ignore-scripts and --registry
-//     https://registry.npmjs.org/ and names exactly one tarball, wherever it
-//     sits among the flags, as ./dist/<name>.tgz (npm reads dist/a.tgz as a
-//     GitHub repo), `npx npm@<v> publish` included; every gem
+//     https://registry.npmjs.org/, uses only --access, --registry, --tag,
+//     --otp (a value each), --dry-run, --ignore-scripts, --provenance and
+//     --json, and names exactly one tarball, wherever it sits among the
+//     flags, as ./dist/<name>.tgz with no glob character (npm reads
+//     dist/a.tgz as a GitHub repo; variables in the name are trusted), npm
+//     by any path or `npx npm@<v> publish` included; every gem
 //     push carries --host https://rubygems.org; the workflow has at least one
 //     of each.
 // 12. no step's run: text or with: input (an action's script input, such as
@@ -85,10 +88,18 @@ const INSTALLERS = [
   /\bbrew\s+install\b/,
   /\bmise\s+(install|use)\b/,
 ];
-// npm publish's flags that take a value; every other word after publish that
-// isn't a flag is a tarball.
-const NPM_VALUE_FLAGS = new Set(["--access", "--registry", "--tag", "--otp", "--workspace", "-w", "--provenance-file", "--userconfig"]);
-const TARBALL = /^(["']?)\.\/dist\/[^/\s"']+\.tgz\1$/;
+// npm publish's flags the release may use: these take a value (as the next
+// word or after =), these take none. Any other flag is refused: one npm
+// reads as taking a value would swallow the tarball (--cache ./dist/a.tgz),
+// and --workspace(s) or --userconfig would publish or configure something
+// else.
+const NPM_VALUE_FLAGS = new Set(["--access", "--registry", "--tag", "--otp"]);
+const NPM_SWITCHES = new Set(["--dry-run", "--ignore-scripts", "--provenance", "--json"]);
+// ./dist/<name>.tgz, quoted alike or not; the name holds no /, quote,
+// whitespace or glob character. Variables in it ($stem) are trusted: the
+// release builds them from basename or from fixed names and the checked
+// version.
+const TARBALL = /^(["']?)\.\/dist\/[^/\s"'*?[\]{}]+\.tgz\1$/;
 // Rule 12: text from a pipe or a substitution run as a script.
 const SHELL = String.raw`(?:(?:ba|z|da|k|a|mk|tc|c|fi)?sh|pwsh)`;
 // Words that may stand before the shell: VAR=value, sudo and its flags (a
@@ -182,16 +193,23 @@ const npmPublishArgs = (c: string): string[] | undefined => {
   return at < 0 ? undefined : words.slice(at + 1);
 };
 
-/** npm publish's positional arguments: its words that are neither flags nor a flag's value. */
-const tarballsOf = (args: readonly string[]): string[] => {
-  const found: string[] = [];
+/** npm publish's positional arguments (its words that are neither flags
+ * nor a flag's value, up to a redirection or comment), and its flags that
+ * aren't allowed. */
+const publishWords = (args: readonly string[]): { tarballs: string[]; refused: string[] } => {
+  const tarballs: string[] = [];
+  const refused: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const word = args[i];
+    if (/^(\d*[<>]|&>|#)/.test(word)) break;
     if (word.startsWith("-")) {
-      if (!word.includes("=") && NPM_VALUE_FLAGS.has(word)) i++;
-    } else found.push(word);
+      const [flag, value] = word.split(/=(.*)/s);
+      if (NPM_VALUE_FLAGS.has(flag)) {
+        if (value === undefined) i++;
+      } else if (!(NPM_SWITCHES.has(flag) && value === undefined)) refused.push(flag);
+    } else tarballs.push(word);
   }
-  return found;
+  return { tarballs, refused };
 };
 
 const action = (step: Step): string => (typeof step.uses === "string" ? step.uses : "");
@@ -358,8 +376,11 @@ for (const name of names) {
         npmPublishes++;
         if (!/(^|\s)--ignore-scripts(\s|$)/.test(c)) say(`${name}: npm publish without --ignore-scripts`);
         if (!` ${c} `.includes(` ${NPM_REGISTRY} `)) say(`${name}: npm publish without ${NPM_REGISTRY}`);
-        const tarballs = tarballsOf(publishArgs);
-        if (tarballs.length === 0) say(`${name}: npm publish names no tarball`);
+        const { tarballs, refused } = publishWords(publishArgs);
+        for (const flag of refused) say(`${name}: npm publish's flag ${flag} isn't allowed`);
+        if (refused.length > 0) {
+          // A refused flag may have taken the next word as its value.
+        } else if (tarballs.length === 0) say(`${name}: npm publish names no tarball`);
         else if (tarballs.length > 1) say(`${name}: npm publish names more than one tarball`);
         else if (!TARBALL.test(tarballs[0])) say(`${name}: npm publish's tarball ${tarballs[0]} must be ./dist/<name>.tgz`);
       }

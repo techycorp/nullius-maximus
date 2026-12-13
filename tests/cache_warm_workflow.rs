@@ -1,46 +1,66 @@
 //! `.github/workflows/cache-warm.yml` (AGENTS.md, "CI and the gate's
 //! suites"): with no CI run on master, a cache a PR saves is seen only by
-//! that PR, so this job saves the gate's caches on master, where every PR
-//! can restore them. It runs on a push to master only when a cache key's
-//! input changes, runs no gate, and blocks nothing (no PR trigger, so no
-//! check on any PR). Its caching steps are the `check` job's, line for
-//! line, so the keys can't drift apart.
+//! that PR, so this job saves the mise cache (the tools in mise.toml and the
+//! other Rubies, which macOS and Linux build from source) on master, where
+//! every PR can restore it. It runs on a push to master only when the mise
+//! key's inputs (or the job itself) change, builds nothing else, runs no
+//! gate, and blocks nothing (no PR trigger). The cargo cache stays keyed per
+//! job and saved by each PR's own run, as before.
 //!
-//! The key inputs below are source claims from each action's README at the
-//! commit ci.yml pins:
-//! - Swatinem/rust-cache d1527c8f67ef9af357290475d4af4b0fab8f12e0 (v2.9.3),
-//!   README.md: "a hash of all `Cargo.lock` / `Cargo.toml` files found
-//!   anywhere in the repository (if present)."; "a hash of all
-//!   `rust-toolchain` / `rust-toolchain.toml` files in the root of the
-//!   repository (if present)."; "a hash of all `.cargo/config.toml` files
-//!   in the root of the repository (if present)."
-//! - jdx/mise-action 924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 (v5.3.0),
-//!   README.md: "`{{file_hash}}` - Hash of all mise configuration files";
-//!   the file names are those of its own manual-cache example: "hashFiles('**/mise.toml',
-//!   '**/.mise.toml', '**/mise.*.toml', '**/.mise.*.toml', '**/mise.lock',
-//!   '**/.mise.lock', '**/mise.*.lock', '**/.tool-versions')".
+//! Source claims, from jdx/mise-action at the commit both workflows pin,
+//! 924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 (v5.3.0):
+//! - src/config-hash.ts: "The cache key hashes these in the working
+//!   directory and its parents, as mise finds them"; "these" are the
+//!   patterns in `MISE_KEY_FILES` below, copied from its
+//!   `MISE_CONFIG_FILE_PATTERNS`. The working directory is the checkout's
+//!   root, so only root-level files count.
+//! - action.yml, `cache_max_age_days`: "Adds a period number to the default
+//!   cache key. Set 0 to disable." With 0, the key changes only with its
+//!   inputs, never with the date.
 
 mod workflow;
 
-use std::path::Path;
-use std::process::Command;
 use workflow::{block, children, field, lines, steps};
 
-const KEY_INPUTS: [&str; 13] = [
-    "**/Cargo.lock",
-    "**/Cargo.toml",
-    "rust-toolchain",
-    "rust-toolchain.toml",
-    ".cargo/config.toml",
-    "**/mise.toml",
-    "**/.mise.toml",
-    "**/mise.*.toml",
-    "**/.mise.*.toml",
-    "**/mise.lock",
-    "**/.mise.lock",
-    "**/mise.*.lock",
-    "**/.tool-versions",
+const MISE_KEY_FILES: [&str; 35] = [
+    ".config/mise/conf.d/*.toml",
+    ".config/mise/conf.d/*/mise*.toml",
+    ".config/mise/config.toml",
+    ".config/mise/config.lock",
+    ".config/mise/config.*.toml",
+    ".config/mise/config.*.lock",
+    ".config/mise/mise.toml",
+    ".config/mise/mise.*.toml",
+    ".config/mise/mise.lock",
+    ".config/mise/mise.*.lock",
+    ".config/mise.toml",
+    ".config/mise.lock",
+    ".config/mise.*.toml",
+    ".config/mise.*.lock",
+    ".mise/conf.d/*.toml",
+    ".mise/conf.d/*/mise*.toml",
+    ".mise/config.toml",
+    ".mise/config.lock",
+    ".mise/config.*.toml",
+    ".mise/config.*.lock",
+    "mise/conf.d/*.toml",
+    "mise/conf.d/*/mise*.toml",
+    "mise/config.toml",
+    "mise/config.lock",
+    "mise/config.*.toml",
+    "mise/config.*.lock",
+    ".mise.toml",
+    ".mise.lock",
+    ".mise.*.toml",
+    ".mise.*.lock",
+    "mise.toml",
+    "mise.lock",
+    "mise.*.toml",
+    "mise.*.lock",
+    ".tool-versions",
 ];
+
+const SELF: &str = ".github/workflows/cache-warm.yml";
 
 fn warm() -> String {
     workflow::read("cache-warm.yml")
@@ -63,27 +83,8 @@ fn trigger_paths(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether `path` matches `glob`: `**/` is any directory prefix, none
-/// included; `*` is any run of characters within one name.
-fn matches(glob: &str, path: &str) -> bool {
-    if let Some(rest) = glob.strip_prefix("**/") {
-        let name = path.rsplit('/').next().unwrap();
-        return name_matches(rest, name);
-    }
-    glob == path
-}
-
-fn name_matches(pat: &str, name: &str) -> bool {
-    match pat.split_once('*') {
-        None => pat == name,
-        Some((pre, post)) => {
-            name.len() >= pre.len() + post.len() && name.starts_with(pre) && name.ends_with(post)
-        }
-    }
-}
-
 #[test]
-fn it_runs_only_on_a_push_to_master_that_changes_a_cache_key_input() {
+fn it_runs_only_on_a_push_to_master_that_changes_the_mise_key() {
     let text = warm();
     let ls = lines(&text);
     assert_eq!(children(&ls, "on", 0), ["push"]);
@@ -92,70 +93,40 @@ fn it_runs_only_on_a_push_to_master_that_changes_a_cache_key_input() {
     assert!(push.contains(&"    branches: [master]"), "{push:?}");
     let mut paths = trigger_paths(&text);
     paths.sort();
-    let mut want = KEY_INPUTS.map(str::to_owned).to_vec();
+    let mut want: Vec<String> = MISE_KEY_FILES.map(str::to_owned).to_vec();
+    want.push(SELF.to_owned());
     want.sort();
     assert_eq!(paths, want);
+    // The repo's own mise config is one of them.
+    assert!(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("mise.toml")
+            .is_file()
+    );
 }
 
-#[test]
-fn every_tracked_file_hashed_into_a_cache_key_triggers_it() {
-    let paths = trigger_paths(&warm());
-    let o = Command::new("git")
-        .args(["ls-files"])
-        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")))
-        .output()
-        .unwrap();
-    assert!(o.status.success(), "{o:?}");
-    let files = String::from_utf8(o.stdout).unwrap();
-    let keyed: Vec<&str> = files
-        .lines()
-        .filter(|f| KEY_INPUTS.iter().any(|k| matches(k, f)))
-        .collect();
-    for f in [
-        "Cargo.lock",
-        "Cargo.toml",
-        "bindings/ruby/Cargo.lock",
-        "mise.toml",
-    ] {
-        assert!(keyed.contains(&f), "{f} isn't seen as keyed: {keyed:?}");
-    }
-    for f in keyed {
-        assert!(
-            paths.iter().any(|p| matches(p, f)),
-            "{f} feeds a cache key but doesn't trigger the warm job"
-        );
-    }
+/// A step's lines without its `if:`, for comparing a check job's step with
+/// the warm job's.
+fn bare<'a>(step: &[&'a str]) -> Vec<&'a str> {
+    step.iter()
+        .copied()
+        .filter(|l| !l.trim_start().starts_with("if:"))
+        .collect()
 }
 
-/// The steps that decide what the caches hold and their keys: the
-/// toolchains, mise and its Rubies, and the two caching actions.
-fn cache_steps<'a>(job: &[&'a str]) -> Vec<Vec<&'a str>> {
+fn mise_steps<'a>(job: &[&'a str]) -> Vec<Vec<&'a str>> {
     steps(job)
         .into_iter()
         .filter(|s| {
-            matches!(
-                field(s, "name"),
-                Some("rustup (macOS)" | "Rust" | "Other Rubies")
-            ) || field(s, "uses").is_some_and(|u| {
-                [
-                    "extractions/setup-just@",
-                    "jdx/mise-action@",
-                    "Swatinem/rust-cache@",
-                ]
-                .iter()
-                .any(|a| u.starts_with(a))
-            })
+            field(s, "name") == Some("Other Rubies")
+                || field(s, "uses").is_some_and(|u| u.starts_with("jdx/mise-action@"))
         })
-        .map(|s| {
-            s.into_iter()
-                .filter(|l| !l.trim_start().starts_with("if:"))
-                .collect()
-        })
+        .map(|s| bare(&s))
         .collect()
 }
 
 #[test]
-fn its_caching_steps_are_the_check_jobs() {
+fn its_mise_steps_are_the_check_jobs_and_keyed_by_files_only() {
     let ci = workflow::read("ci.yml");
     let ci_ls = lines(&ci);
     let check = block(&ci_ls, "check", 2);
@@ -163,40 +134,53 @@ fn its_caching_steps_are_the_check_jobs() {
     let ls = lines(&text);
     assert_eq!(children(&ls, "jobs", 0), ["warm"]);
     let job = block(&ls, "warm", 2);
-    let want = cache_steps(&check);
-    assert_eq!(want.len(), 6, "{want:?}");
-    assert_eq!(cache_steps(&job), want);
+    let want = mise_steps(&check);
+    assert_eq!(want.len(), 2, "{want:?}");
+    assert_eq!(mise_steps(&job), want);
+    assert!(
+        want[0].contains(&"          cache_max_age_days: 0"),
+        "{:?}",
+        want[0]
+    );
     let os = "        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]";
     assert!(check.contains(&os) && job.contains(&os), "{job:?}");
-    let shared = "          shared-key: gate";
-    assert!(
-        job.contains(&shared),
-        "rust-cache's key isn't the job id's: {job:?}"
-    );
 }
 
+/// Checkout, mise and the other Rubies: nothing else is built or run.
 #[test]
-fn it_builds_and_runs_no_gate() {
+fn it_warms_only_the_mise_cache_and_runs_no_gate() {
     let text = warm();
     let ls = lines(&text);
     let job = block(&ls, "warm", 2);
-    let last = steps(&job).pop().unwrap();
-    assert_eq!(field(&last, "run"), Some("just cache-warm"), "{last:?}");
-    for word in ["just gate", "just check", "just ts-check", "just rb-check"] {
-        assert!(!text.contains(word), "it runs {word}");
+    let kinds: Vec<String> = steps(&job)
+        .iter()
+        .map(|s| {
+            field(s, "uses")
+                .map(|u| u.split('@').next().unwrap().to_owned())
+                .or_else(|| field(s, "name").map(str::to_owned))
+                .unwrap_or_default()
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        ["actions/checkout", "jdx/mise-action", "Other Rubies"]
+    );
+    let code = ls.join("\n");
+    for word in ["just ", "cargo ", "rust-cache"] {
+        assert!(!code.contains(word), "it runs {word:?}");
     }
-    let o = Command::new("just")
-        .arg("--justfile")
-        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("justfile"))
-        .args(["--show", "cache-warm"])
-        .output()
-        .unwrap();
-    assert!(o.status.success(), "{o:?}");
-    let recipe = String::from_utf8(o.stdout).unwrap();
-    for word in ["gate", "check", "test -", "clippy -- -D"] {
-        assert!(!recipe.contains(&format!("just {word}")), "{recipe}");
-    }
-    assert!(recipe.contains("--no-run"), "{recipe}");
+}
+
+/// The cargo cache stays keyed by the job id, so each PR saves its own full
+/// cache instead of sharing one nothing on master fills.
+#[test]
+fn the_cargo_cache_stays_keyed_per_job() {
+    let ci = workflow::read("ci.yml");
+    assert!(ci.contains("Swatinem/rust-cache@"));
+    assert!(
+        !ci.contains("shared-key"),
+        "ci.yml's rust-cache has a shared-key"
+    );
 }
 
 #[test]

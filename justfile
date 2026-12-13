@@ -393,15 +393,6 @@ crate-files:
 notices:
     mise exec -- scripts/notices --write
 
-# CI's cache warming on master (.github/workflows/cache-warm.yml): compiles
-# what the gate's cargo steps compile, so the caches that job saves hold it.
-# Builds only; checks nothing.
-[doc("build the gate's Rust dependencies for CI's caches")]
-cache-warm: py-venv
-    cargo test --workspace --locked --no-run
-    cargo clippy --workspace --all-targets --locked
-    cd bindings/ruby && mise exec -- cargo clippy --locked --all-targets
-
 [doc("format the code")]
 fmt:
     cargo fmt --all

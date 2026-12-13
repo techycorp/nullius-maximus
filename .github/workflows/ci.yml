@@ -99,6 +99,9 @@ jobs:
           cache_save_post: true
           # v2: drops the macOS Ruby 3.1.7 built without socket (see Other Rubies).
           cache_key_prefix: mise-v2
+          # No date in the key: cache-warm.yml re-warms it on master when its
+          # files change, and only then.
+          cache_max_age_days: 0
 
       # The Rubies `rb-check`'s other_rubies.rb runs. Installed for every
       # scope, so the mise cache a run saves always holds them.
@@ -118,8 +121,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: needs.scope.outputs.suites != ''
         with:
-          # One key for this job and cache-warm.yml's, which warms it on master.
-          shared-key: gate
           workspaces: |
             . -> target
             bindings/ruby -> target

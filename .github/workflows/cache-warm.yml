@@ -1,29 +1,54 @@
-# Saves the gate's caches (mise's tools, cargo's registry and dependency
-# builds) on master, where every PR's run can restore them: with no CI run
-# on master, a cache a PR saves is seen only by that PR. Runs on a push to
-# master only when a cache key's input changes (the paths below: each
-# action's documented key inputs; tests/cache_warm_workflow.rs). Not a test
-# run: it builds and runs no gate, and no PR waits on it. Its caching steps
-# are ci.yml's check job's, line for line, so the keys match.
+# Saves the mise cache (mise.toml's tools and the other Rubies, which are
+# built from source) on master, where every PR's run can restore it: with no
+# CI run on master, a cache a PR saves is seen only by that PR. Runs on a
+# push to master only when the mise key's inputs change (the root config
+# files mise-action hashes; tests/cache_warm_workflow.rs) or this job does
+# (a cache_key_prefix bump, new other Rubies). Not a test run: it runs no
+# gate, builds nothing else, and no PR waits on it. Its mise steps are
+# ci.yml's check job's, line for line, so the keys match. The cargo cache
+# isn't warmed here: each PR's run saves its own, keyed by its job.
 name: Cache warm
 
 on:
   push:
     branches: [master]
     paths:
-      - '**/Cargo.lock'
-      - '**/Cargo.toml'
-      - 'rust-toolchain'
-      - 'rust-toolchain.toml'
-      - '.cargo/config.toml'
-      - '**/mise.toml'
-      - '**/.mise.toml'
-      - '**/mise.*.toml'
-      - '**/.mise.*.toml'
-      - '**/mise.lock'
-      - '**/.mise.lock'
-      - '**/mise.*.lock'
-      - '**/.tool-versions'
+      - '.config/mise/conf.d/*.toml'
+      - '.config/mise/conf.d/*/mise*.toml'
+      - '.config/mise/config.toml'
+      - '.config/mise/config.lock'
+      - '.config/mise/config.*.toml'
+      - '.config/mise/config.*.lock'
+      - '.config/mise/mise.toml'
+      - '.config/mise/mise.*.toml'
+      - '.config/mise/mise.lock'
+      - '.config/mise/mise.*.lock'
+      - '.config/mise.toml'
+      - '.config/mise.lock'
+      - '.config/mise.*.toml'
+      - '.config/mise.*.lock'
+      - '.mise/conf.d/*.toml'
+      - '.mise/conf.d/*/mise*.toml'
+      - '.mise/config.toml'
+      - '.mise/config.lock'
+      - '.mise/config.*.toml'
+      - '.mise/config.*.lock'
+      - 'mise/conf.d/*.toml'
+      - 'mise/conf.d/*/mise*.toml'
+      - 'mise/config.toml'
+      - 'mise/config.lock'
+      - 'mise/config.*.toml'
+      - 'mise/config.*.lock'
+      - '.mise.toml'
+      - '.mise.lock'
+      - '.mise.*.toml'
+      - '.mise.*.lock'
+      - 'mise.toml'
+      - 'mise.lock'
+      - 'mise.*.toml'
+      - 'mise.*.lock'
+      - '.tool-versions'
+      - '.github/workflows/cache-warm.yml'
 
 permissions:
   contents: read
@@ -39,35 +64,18 @@ jobs:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # As ci.yml's check job: rustup's own installer on macOS.
-      - name: rustup (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
-            sh -s -- -y --no-modify-path --default-toolchain none --profile minimal
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-
-      - name: Rust
-        run: |
-          channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
-          rustup toolchain install "$channel" --profile minimal --component rustfmt,clippy \
-            --target x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
-          rustc --version
-
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
-        with:
-          just-version: "1.59.0"
-
+      # As ci.yml's check job; the post step saves the cache.
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           cache_save_post: true
           cache_key_prefix: mise-v2
+          cache_max_age_days: 0
 
       - name: Other Rubies
         run: |
@@ -76,14 +84,3 @@ jobs:
           fi
           mise install ruby@3.1.7 ruby@4.0.9
           mise exec ruby@3.1.7 -- ruby -e 'require "socket"'
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          # One key for this job and ci.yml's check job.
-          shared-key: gate
-          workspaces: |
-            . -> target
-            bindings/ruby -> target
-
-      - name: Build
-        run: just cache-warm

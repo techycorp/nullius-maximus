@@ -41,10 +41,9 @@ concurrency:
 
 env:
   # Every root a build ran under, for artifact-check's path scan: the Linux
-  # and macOS runners' checkouts. maturin-action mounts the checkout at the
-  # same path in its container, and rb-sys-dock mounts $(pwd) at $(pwd), so
-  # their builds ran under these roots too. A job in a container (the Linux
-  # addons) has the checkout at /__w.
+  # and macOS runners' checkouts. rb-sys-dock mounts $(pwd) at $(pwd), so its
+  # builds ran under these roots too. A job in a container (the Linux addons
+  # and wheels) has the checkout at /__w.
   BUILD_ROOTS: >-
     /home/runner/work/nullius-maximus/nullius-maximus
     /Users/runner/work/nullius-maximus/nullius-maximus
@@ -311,54 +310,106 @@ jobs:
             console.log("node-smoke: @techycorp/nmax loads its addon");
           '
 
-  py-wheels:
+  # Wheels build as scripts/build-wheel builds them locally, with the maturin
+  # uv.lock pins (the `build` group, hash-checked), never a downloaded one.
+  py-wheels-darwin:
     needs: verify-version
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            platform: macosx_11_0_arm64
-            manylinux: ""
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            platform: manylinux_2_28_x86_64
-            manylinux: "2_28"
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            platform: manylinux_2_28_aarch64
-            manylinux: "2_28"
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
         with:
           persist-credentials: false
-      # On macOS maturin builds on the runner, with the remap flags in RUSTFLAGS.
-      - name: Remap
-        if: runner.os == 'macOS'
-        run: echo "RUSTFLAGS=$(scripts/remap-rustflags --rustflags)" >> "$GITHUB_ENV"
-      # On Linux it builds in the manylinux_2_28 container, where the remap
-      # flags are computed (the container's cargo home and sysroot) and git,
-      # for the commit compiled in, needs the mounted checkout marked safe [A6].
-      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0 (2026-04-09)
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
         with:
-          working-directory: bindings/python
-          target: ${{ matrix.target }}
-          manylinux: ${{ matrix.manylinux }}
-          maturin-version: v1.16.0
-          sccache: false
-          args: --release --locked --target-dir ../../target/remapped --out ../../dist
-          before-script-linux: |
-            git config --global --add safe.directory "$GITHUB_WORKSPACE"
-            RUSTFLAGS="$("$GITHUB_WORKSPACE/scripts/remap-rustflags" --rustflags)"
-            export RUSTFLAGS
+          install_args: uv
+          cache: false
+      - name: Rust
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --no-self-update
+      - name: maturin
+        working-directory: bindings/python
+        env:
+          UV_PYTHON_DOWNLOADS: never
+        run: uv sync --locked --no-install-project --only-group build --python python3
+      - name: Build
+        run: scripts/build-wheel "$GITHUB_WORKSPACE/bindings/python/.venv/bin/python" --out "$GITHUB_WORKSPACE/dist"
       - name: Wheel
+        env:
+          WHEEL: nmax-${{ needs.verify-version.outputs.version }}-cp310-abi3-macosx_11_0_arm64.whl
         run: |
-          wheel="nmax-${{ needs.verify-version.outputs.version }}-cp310-abi3-${{ matrix.platform }}.whl"
           ls -l dist
-          test -f "dist/$wheel"
+          test -f "dist/$WHEEL"
+          test "$(ls dist | wc -l)" -eq 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
+        with:
+          name: release-wheel-macosx_11_0_arm64
+          path: dist/*.whl
+          if-no-files-found: error
+
+  # In the manylinux_2_28 image node-build-linux uses, pinned by digest: the
+  # remap flags are computed in the container (its cargo home and sysroot),
+  # and git, for the commit compiled in, needs the checkout marked safe.
+  py-wheels-linux:
+    needs: verify-version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: manylinux_2_28_x86_64
+            image: quay.io/pypa/manylinux_2_28_x86_64@sha256:138aa47510791068def4919c447e639cbcf5b40ccd70950015782bfda3f0503f # 2026.11.27-1
+          - os: ubuntu-24.04-arm
+            platform: manylinux_2_28_aarch64
+            image: quay.io/pypa/manylinux_2_28_aarch64@sha256:e54f92a88be36c7a085264875afa7d21251f20dd9dccc9e2fbddaa554f45ba82 # 2026.11.27-1
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.image }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (2026-07-20)
+        with:
+          persist-credentials: false
+      - name: Git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0 (2026-11-21)
+        with:
+          install_args: uv
+          cache: false
+      # As node-build-linux: rustup-init pinned and checked by sha256.
+      - name: rustup
+        env:
+          RUSTUP_VERSION: 1.29.3
+        run: |
+          triple="$(uname -m)-unknown-linux-gnu"
+          case "$triple" in
+            x86_64-unknown-linux-gnu) sum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;;
+            aarch64-unknown-linux-gnu) sum=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;;
+            *) echo "no rustup-init sha256 for $triple" >&2; exit 1 ;;
+          esac
+          init="$RUNNER_TEMP/rustup-init"
+          curl --proto '=https' --tlsv1.2 -sSf -o "$init" "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$triple/rustup-init"
+          echo "$sum  $init" | sha256sum -c -
+          chmod +x "$init"
+          "$init" -y --no-modify-path --default-toolchain none --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Rust
+        run: |
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --no-self-update
+          cargo --version
+          ldd --version | sed -n 1p
+      # The image's CPython 3.10 runs maturin; uv downloads no Python.
+      - name: maturin
+        working-directory: bindings/python
+        env:
+          UV_PYTHON_DOWNLOADS: never
+        run: uv sync --locked --no-install-project --only-group build --python /opt/python/cp310-cp310/bin/python
+      - name: Build
+        run: scripts/build-wheel "$GITHUB_WORKSPACE/bindings/python/.venv/bin/python" --out "$GITHUB_WORKSPACE/dist" --compatibility manylinux_2_28
+      - name: Wheel
+        env:
+          WHEEL: nmax-${{ needs.verify-version.outputs.version }}-cp310-abi3-${{ matrix.platform }}.whl
+        run: |
+          ls -l dist
+          test -f "dist/$WHEEL"
           test "$(ls dist | wc -l)" -eq 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (2026-10-07)
         with:
@@ -367,7 +418,7 @@ jobs:
           if-no-files-found: error
 
   py-smoke:
-    needs: [verify-version, py-wheels]
+    needs: [verify-version, py-wheels-darwin, py-wheels-linux]
     strategy:
       fail-fast: false
       matrix:

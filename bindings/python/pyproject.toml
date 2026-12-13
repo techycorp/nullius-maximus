@@ -35,6 +35,9 @@ requires = ["maturin==1.16.0"]
 build-backend = "maturin"
 
 [dependency-groups]
+build = [
+    "maturin==1.16.0",
+]
 dev = [
     "basedpyright>=1.40.2",
     "beartype>=0.23.1",

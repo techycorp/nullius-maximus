@@ -1028,9 +1028,8 @@ fn artifact_check_must_name_a_wheel_extension_holding_only_a_dirty_commit() {
     );
 }
 
-// rustc lays string literals end to end: the darwin wheel of dry run 3
-// (run 49044963170) held `0.6.0commit<sha>features`, the commit followed by
-// hex letters.
+// The darwin wheel of dry run 3 (run 49044963170) held
+// `0.6.0commit<sha>features`, the commit followed by hex letters.
 #[test]
 fn artifact_check_must_pass_a_wheel_extension_holding_the_commit_before_hex_letters() {
     let dir = artifacts("wheel-commit-hex");
@@ -1038,6 +1037,24 @@ fn artifact_check_must_pass_a_wheel_extension_holding_the_commit_before_hex_lett
     let held = format!("0.6.0commit{COMMIT}features");
     rebuild(&dir, &file, |s| {
         s.insert("nmax/_core.abi3.so".into(), macho("11.0", &held));
+    });
+    let out = check(&dir);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stdout(&out), "artifact-check: ok (18 artifacts)\n");
+}
+
+// The literal after the commit may start with `-`; only `-dirty` marks a
+// dirty tree.
+#[test]
+fn artifact_check_must_pass_a_wheel_extension_holding_the_commit_before_a_dash_literal() {
+    let dir = artifacts("wheel-commit-dash");
+    let file = wheel_file("manylinux_2_28_x86_64");
+    let held = format!("commit{COMMIT}-features");
+    rebuild(&dir, &file, |s| {
+        s.insert(
+            "nmax/_core.abi3.so".into(),
+            elf(X86_64, LIBS, GLIBC_2_28, &held),
+        );
     });
     let out = check(&dir);
     assert!(out.status.success(), "{}", stderr(&out));

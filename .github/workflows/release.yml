@@ -6,6 +6,9 @@
 # publishes nothing and never enters the `release` environment.
 # scripts/release/workflow-check holds this file to its rules
 # (tests/release_workflow.rs).
+# [A<n>] marks an assumption, recorded with how it was formed in
+# docs/releasing.md#assumptions; [Q14] is outpunch's gcc 9.4 note, quoted
+# there under A8.
 #
 # Action pins: each a release at least 14 days old on 2026-12-12, its
 # publication date beside it.

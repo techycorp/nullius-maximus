@@ -272,7 +272,14 @@ Each quote is from the subject's own docs or code, at a pinned commit and line:
     "If you enable this setting, users who initiate a deployment cannot approve the deployment job, even if they are a
     required reviewer."
 
-Assumptions, not checked against the registries' docs:
+## Assumptions
+
+Facts the release relies on that no test against the real subject checks and no pinned quote states. Each says how
+it was formed. Ids `A<n>` are those of P2's release plan, which `.github/workflows/release.yml`'s comments cite.
+
+### Registries and GitHub
+
+Not checked against the registries' docs:
 - **Names free:** every name in `release/expected.txt` was unregistered on 2026-12-12 (crates.io, npm, PyPI and
   RubyGems answered 404), and the npm org `techycorp` existed.
 - **Environment settings:** the `release` environment matched step 2.2 on 2026-12-12 (observed through the API).
@@ -288,3 +295,51 @@ Assumptions, not checked against the registries' docs:
   - the "Trusted publisher type" label is Rails' default for its field;
   - the gem page's sidebar shows "Trusted publishers" (guide L32, for gem owners);
   - the account menu shows the logged-in handle.
+- **Download URLs:** `scripts/release/fetch-served` downloads crates from `/api/v1/crates/<name>/<version>/download`,
+  npm tarballs from `/<name>/-/<base>-<version>.tgz`, wheels from the `urls[]` of PyPI's
+  `/pypi/<name>/<version>/json`, and gems from `/downloads/<file>`. Untested until a real tag: a dry run never
+  publishes.
+
+### Release pipeline
+
+Observed in the release dry runs on 2026-12-12: run 49042023826 (dry run 1), 49042894745 (dry run 2) and
+49044963170 (dry run 3).
+- **A7, the setup's exports reach the gem build:** rb-sys-dock runs `<setup> && bundle exec rake native:<platform> gem`
+  in one shell (rb_sys 0.9.126, `exe/rb-sys-dock`, read, not quoted). Dry runs 2 and 3 built the three Linux gems
+  and all 16 gem smokes passed.
+- **A8, the aarch64 cross gcc:** the image's aarch64 cross gcc has the gcc 9.4 bug that the x86_64 gcc has
+  ([outpunch, build-platform-gem.sh](https://github.com/techycorp/outpunch/blob/6f4065d828687c805b752b15061f942be421fe09/bindings/ruby/scripts/build-platform-gem.sh):
+  "# The image's gcc 9.4 miscompiles memcmp at -O2 (GCC bug 95189), which the TLS crypto library refuses."), and
+  `gcc-10-aarch64-linux-gnu` fixes it. Not checked that the bug exists there; with the fix, dry runs 2 and 3 built the
+  aarch64-linux gem and its smokes passed.
+- **A14, the gem glibc floor 2.31:** the rb-sys-dock images' glibc. Dry run 3's artifact-check ran its gem checks
+  with `GEM_GLIBC_FLOOR` 2.31 and named no gem problem (it failed on the wheels). A passing artifact-check settles it.
+- **A15, `cargo package --workspace`:** packages and verifies the seven crates against their unpublished siblings on
+  the pinned toolchain. crates-package passed in dry runs 2 and 3.
+- **rb-sys-dock's rustup:** in its container rustup follows the repo's `rust-toolchain.toml`. Dry run 1's aarch64
+  gem failed with "can't find crate for `core`" until the setup added the target; in dry runs 2 and 3 `rustup target
+  add` installed the pinned toolchain first. The container's rustup version is the image's, not recorded.
+- **Container jobs:** the checkout is at `/__w/nullius-maximus/nullius-maximus` and `HOME` is `/github/home`, as seen
+  in dry runs 2 and 3; `BUILD_ROOTS` names the checkout.
+- **The manylinux_2_28 images:** the two digests in `release.yml` are those quay.io lists for tag `2026.11.27-1`
+  (`/api/v1/repository/pypa/manylinux_2_28_<arch>/tag/`, 2026-12-12); nothing checks that link again. That a pull by
+  `@sha256:` verifies the content whatever tag sits beside it is assumed (Docker's behaviour), not checked here.
+- **mise 2026.11.14:** each `MISE_SHA256_*` is the raw binary's line in that release's `SHASUMS256.txt`; our own hash
+  of the linux-x64 raw binary agreed, and so did the CI pull request's (2026-12-12). A reviewer checked the file's
+  minisign signature against the key in mise-action and hashed the binary extracted from each `.tar.gz` and
+  `.tar.zst` (review batch 6, 2026-12-12). With `sha256` set, mise-action checks the extracted binary instead of
+  mise's signed packslip (source claim, jdx/mise-action 924e7c586e33d7d4bae9c14e26c5d22e2beb6e78, `src/index.ts`:
+  "The signed packslip is the primary assertion.", "A configured `sha256` is verified instead", "SHA256 mismatch:
+  expected ${want}, got ${got} for ${miseBinPath}").
+- **No `mise.lock`:** tool downloads (bun, node, uv, ruby, cargo-about, actionlint) are pinned by version in
+  `mise.toml` and checked only as mise's backends check them. A lock written by the pinned mise is a follow-up.
+- **rustup-init 1.29.3:** the two sha256 values in `release.yml` are the published `.sha256` files'; our own hash of
+  each download agreed (2026-12-12).
+- **npm's tarball argument:** npm reads `dist/a.tgz` as the GitHub repo `dist/a.tgz` and fails to fetch it; a
+  `./dist/` path is read as a file. Seen in dry run 2's node-pack.
+- **The commit compiled in:** the darwin wheel of dry run 3 held `0.6.0commit<sha>features`, the commit followed by
+  another literal; the Linux wheels' and gem bundles' layouts are not checked. artifact-check and repack-gem refuse
+  only a commit followed by `-dirty`.
+- **No SBOM in the wheels:** maturin 1.16.0's Rust SBOM named every workspace crate by its build-machine path, so it
+  is off (`[tool.maturin.sbom] rust = false`); seen to work on a darwin build, untested in the Linux container until a
+  dry run. A clean SBOM is a follow-up.

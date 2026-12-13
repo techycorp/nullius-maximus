@@ -120,12 +120,15 @@ fn it_runs_on_a_push_to_master_that_changes_the_mise_key_or_by_hand() {
     want.push(SELF.to_owned());
     want.sort();
     assert_eq!(paths, want);
-    // The repo's own mise config is one of them.
-    assert!(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("mise.toml")
-            .is_file()
-    );
+    // The repo's own mise config and its lock are among them.
+    for file in ["mise.toml", "mise.lock"] {
+        assert!(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(file)
+                .is_file(),
+            "no {file}"
+        );
+    }
 }
 
 /// A step's lines without its `if:`, for comparing a check job's step with

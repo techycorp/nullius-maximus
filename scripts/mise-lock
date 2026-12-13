@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Usage: scripts/mise-lock
+#
+# Writes mise.lock from mise.toml with the workflows' mise
+# (scripts/mise-pinned): first for the runners' platforms, linux-x64,
+# linux-arm64 and macos-arm64, then again with no platform named, which adds
+# the variants (musl, baseline) mise's own installs would add, so an install
+# leaves the file as it is (docs/releasing.md, Assumptions). Every MISE_*
+# variable is unset and mise's config, data, cache and state dirs are a
+# fresh temp dir, so the user's mise settings (ruby.compile,
+# lockfile_platforms, ...) can't reach the entries CI must match. `just
+# mise-lock` runs it; tested by tests/mise_lock_script.rs.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+for v in $(compgen -e); do
+    case $v in
+    MISE_*) unset "$v" ;;
+    esac
+done
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/config"
+export MISE_CONFIG_DIR="$tmp/config"
+export MISE_GLOBAL_CONFIG_FILE="$tmp/config/config.toml"
+export MISE_DATA_DIR="$tmp/data"
+export MISE_CACHE_DIR="$tmp/cache"
+export MISE_STATE_DIR="$tmp/state"
+
+scripts/mise-pinned lock --platform linux-x64,linux-arm64,macos-arm64
+scripts/mise-pinned lock

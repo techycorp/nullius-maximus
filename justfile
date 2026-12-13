@@ -398,6 +398,13 @@ crate-files:
 notices:
     mise exec -- scripts/notices --write
 
+# Rewrites mise.lock from mise.toml with the workflows' mise (scripts/mise-lock,
+# through scripts/mise-pinned), for the runners' platforms. Run after changing
+# mise.toml; commit both.
+[doc("regenerate mise.lock with the workflows' mise")]
+mise-lock:
+    scripts/mise-lock
+
 [doc("format the code")]
 fmt:
     cargo fmt --all

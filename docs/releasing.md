@@ -112,7 +112,9 @@ Do these first: the steps after them start clocks (npm's 2 days, RubyGems' 12 ho
 3. **The `release` environment** (Settings → Environments → `release`):
    - required reviewer: `joenap`;
    - "Prevent self-review": off, so the person who pushes the tag can approve it;
-   - deployment branches and tags: selected only, one rule, the tag pattern `v*`.
+   - deployment branches and tags: selected only, one rule, the tag pattern `v*`;
+   - "Allow administrators to bypass configured protection rules": off, so the review binds admins too. If the check
+     below prints `true`, stop: an admin could run the publish jobs without the review.
 
    From the command line:
 
@@ -126,12 +128,8 @@ Do these first: the steps after them start clocks (npm's 2 days, RubyGems' 12 ho
      --jq '[.branch_policies[] | "\(.type) \(.name)"]'
    # ["tag v*"]
    gh api repos/techycorp/nullius-maximus/environments/release --jq .can_admins_bypass
-   # true (2026-12-12)
+   # false
    ```
-
-   With `can_admins_bypass` true ("Allow administrators to bypass configured protection rules"), a repository admin
-   can run the publish jobs without the review. To make the review bind admins too, untick it on the same page; the
-   check above then prints `false`. Left on, the review is a check the tag's pusher may skip.
 
 4. **PyPI's pending publisher** (registered 2026-12-11): <https://pypi.org/manage/account/publishing/> lists one for
    PyPI project `nmax` with the four values. If it's gone, add it again. A pending publisher doesn't reserve the name
@@ -323,7 +321,8 @@ it was formed. Ids `A<n>` are those of P2's release plan, which `.github/workflo
 Not checked against the registries' docs:
 - **Names free:** every name in `release/expected.txt` was unregistered on 2026-12-12 (crates.io, npm, PyPI and
   RubyGems answered 404), and the npm org `techycorp` existed.
-- **Environment settings:** the `release` environment matched step 2.3 on 2026-12-12 (observed through the API).
+- **Environment settings:** the `release` environment matched step 2.3 on 2026-12-12 (observed through the API),
+  `can_admins_bypass` false after the user turned the bypass off that day.
 - **crates.io tokens:**
   - the scope names are `publish-new` and `yank`;
   - a token's crate scope can name crates that don't exist yet. If the form refuses, leave the crate scope empty.

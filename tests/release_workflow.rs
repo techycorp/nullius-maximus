@@ -484,6 +484,36 @@ fn a_pipe_into_a_checksum_tool_is_not_a_shell() {
     assert!(out.status.success(), "{}", text(&out));
 }
 
+// 13. Every run step's shell is bash -eo pipefail (GitHub's `shell: bash`);
+// the default, bash -e, lets a failing command before a pipe pass.
+
+#[test]
+fn a_workflow_without_a_bash_default_shell_is_refused() {
+    let out = check(&broken("defaults:\n  run:\n    shell: bash\n\n", ""));
+    assert_refused(
+        &out,
+        "the workflow needs defaults: run: shell: bash, which runs with pipefail",
+    );
+}
+
+#[test]
+fn a_step_with_another_shell_is_refused() {
+    let out = check(&broken(
+        "      - run: echo checked",
+        "      - run: echo checked\n        shell: sh",
+    ));
+    assert_refused(&out, "artifact-check: a step's shell is sh, not bash");
+}
+
+#[test]
+fn a_job_with_another_default_shell_is_refused() {
+    let out = check(&broken(
+        "    runs-on: macos-latest\n    steps:\n      - run: echo checked",
+        "    runs-on: macos-latest\n    defaults:\n      run:\n        shell: sh\n    steps:\n      - run: echo checked",
+    ));
+    assert_refused(&out, "artifact-check: its default shell is sh, not bash");
+}
+
 // 10. Nothing redirects a registry.
 
 #[test]

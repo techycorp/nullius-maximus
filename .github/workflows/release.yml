@@ -56,6 +56,12 @@ env:
   MACOS_MINOS: "11.0"
   MACOSX_DEPLOYMENT_TARGET: "11.0"
 
+# GitHub runs `shell: bash` as bash -eo pipefail; its default, bash -e, lets
+# a failing command before a pipe pass (workflow-check's rule 13).
+defaults:
+  run:
+    shell: bash
+
 jobs:
   verify-version:
     runs-on: ubuntu-24.04
@@ -73,7 +79,7 @@ jobs:
       - name: Version
         id: version
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | sed -n 1p)
           scripts/version-check "$version"
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::the tag $GITHUB_REF_NAME isn't v$version, the version every manifest states"
@@ -198,7 +204,7 @@ jobs:
         run: |
           rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustfmt,clippy
           cargo --version
-          ldd --version | head -1
+          ldd --version | sed -n 1p
       - name: Install
         working-directory: bindings/node
         run: bun install --frozen-lockfile

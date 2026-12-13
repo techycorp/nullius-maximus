@@ -33,6 +33,9 @@
 //     of each.
 // 12. no step pipes into a shell (`| sh`, `| bash`, `| sudo sh`, ...): a
 //     download runs only after a checksum check.
+// 13. every run step's shell is bash (defaults: run: shell: bash, and no
+//     job or step names another), which GitHub runs as bash -eo pipefail:
+//     its default, bash -e, lets a failing command before a pipe pass.
 // Names every problem on stderr and exits 1; prints `<file>: N jobs, every
 // rule holds` and exits 0 when there is none; exits 2 on bad usage or a file
 // that isn't a workflow.
@@ -330,6 +333,19 @@ for (const name of names) {
 }
 if (npmPublishes === 0) say("no npm publish: the workflow publishes no npm package");
 if (gemPushes === 0) say("no gem push: the workflow publishes no gem");
+
+// 13: every run step's shell is bash, which GitHub runs as bash -eo pipefail.
+const shellOf = (defaults: unknown): string | undefined =>
+  isMap(defaults) && isMap(defaults.run) && typeof defaults.run.shell === "string" ? defaults.run.shell : undefined;
+if (shellOf(doc.defaults) !== "bash") say("the workflow needs defaults: run: shell: bash, which runs with pipefail");
+for (const name of names) {
+  const own = shellOf((jobs[name] as Map).defaults);
+  if (own !== undefined && own !== "bash") say(`${name}: its default shell is ${own}, not bash`);
+  for (const step of stepsOf(jobs[name])) {
+    const shell = (step as Map).shell;
+    if (shell !== undefined && shell !== "bash") say(`${name}: a step's shell is ${String(shell)}, not bash`);
+  }
+}
 
 // 9: concurrency.
 const concurrency = isMap(doc.concurrency) ? doc.concurrency : {};

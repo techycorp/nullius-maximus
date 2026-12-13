@@ -53,8 +53,9 @@
 // 13. every run step's shell is bash (defaults: run: shell: bash, and no
 //     job or step names another), which GitHub runs as bash -eo pipefail:
 //     its default, bash -e, lets a failing command before a pipe pass.
-// 14. no step uses an action that installs unchecked downloads inside the
-//     build (REFUSED_ACTIONS: PyO3/maturin-action).
+// 14. no step uses an action on REFUSED_ACTIONS: today only
+//     PyO3/maturin-action, which pipes downloaded installers into sh in its
+//     container. Other actions' insides are not inspected.
 // 15. every container and service image, a matrix value included, is pinned
 //     by @sha256: digest.
 // 16. every jdx/mise-action names version: and sha256:, so it installs one

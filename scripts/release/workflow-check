@@ -30,6 +30,8 @@
 //     as a ./ or / path (npm reads dist/a.tgz as a GitHub repo); every gem
 //     push carries --host https://rubygems.org; the workflow has at least one
 //     of each.
+// 12. no step pipes into a shell (`| sh`, `| bash`, `| sudo sh`, ...): a
+//     download runs only after a checksum check.
 // Names every problem on stderr and exits 1; prints `<file>: N jobs, every
 // rule holds` and exits 0 when there is none; exits 2 on bad usage or a file
 // that isn't a workflow.
@@ -63,8 +65,9 @@ const INSTALLERS = [
   /\bapt(-get)?\s+install\b/,
   /\bbrew\s+install\b/,
   /\bmise\s+(install|use)\b/,
-  /\bcurl\b.*\|\s*(ba)?sh\b/,
 ];
+// A pipe into a shell: what was downloaded runs unchecked.
+const PIPE_TO_SHELL = /\|\s*(sudo\s+(-\S+\s+)*)?(ba|z|da|k)?sh\b/;
 
 type Map = Record<string, unknown>;
 type Step = { uses?: unknown; run?: unknown; if?: unknown; with?: Map };
@@ -271,6 +274,9 @@ for (const name of names) {
       }
     }
     const cmds = commands(step.run);
+    if (typeof step.run === "string" && PIPE_TO_SHELL.test(step.run.replace(/\\\n/g, " "))) {
+      say(`${name}: pipes a download into a shell`);
+    }
     if (publishJobs.includes(name) && credential) {
       if (INSTALL_ACTIONS.test(uses)) say(`${name} installs after its credential step: ${uses.split("@")[0]}`);
       for (const c of cmds.filter((c) => INSTALLERS.some((p) => p.test(c)))) {

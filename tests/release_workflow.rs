@@ -457,6 +457,33 @@ fn an_installer_after_a_publish_jobs_credential_is_refused() {
     );
 }
 
+#[test]
+fn a_download_piped_into_a_shell_after_a_publish_jobs_credential_is_refused() {
+    let out = check(&broken(
+        "      - run: gem push --host https://rubygems.org a.gem",
+        "      - run: curl -sSf https://example.com/i.sh | bash\n      - run: gem push --host https://rubygems.org a.gem",
+    ));
+    assert_refused(&out, "publish-rubygems: pipes a download into a shell");
+}
+
+#[test]
+fn a_download_piped_into_a_shell_in_a_build_job_is_refused() {
+    let out = check(&broken(
+        "      - run: echo checked",
+        "      - run: |\n          curl --proto '=https' -sSf https://sh.rustup.rs \\\n            | sudo sh -s -- -y\n          echo checked",
+    ));
+    assert_refused(&out, "artifact-check: pipes a download into a shell");
+}
+
+#[test]
+fn a_pipe_into_a_checksum_tool_is_not_a_shell() {
+    let out = check(&broken(
+        "      - run: echo checked",
+        "      - run: cat a | sha256sum -c && cat b | shasum -a 256",
+    ));
+    assert!(out.status.success(), "{}", text(&out));
+}
+
 // 10. Nothing redirects a registry.
 
 #[test]

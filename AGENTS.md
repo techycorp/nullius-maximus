@@ -89,7 +89,7 @@ Run from this repository's root:
 - Branches, commits and review:
   - One feature is one branch and one PR. A separate PR only for work that is useful on its own, or that later work depends on.
   - Commit early and often, in small parts.
-  - Each commit is reviewed as it is made, by one reviewer subagent given that commit's diff and sources; two reviewers for risky commits (e.g. publishing, tokens, the release workflow, CI and gate scoping). Fixes are follow-up commits, reviewed the same way.
+  - Each commit is reviewed as it is made, by one reviewer subagent given that commit's diff and sources. Two reviewers for commits that change the publish jobs, token or OIDC handling, or how a shipped package is built (build steps, images, toolchains), and for large plans, large architectural jobs, and deploy code that writes a user's live config. Everything else gets one reviewer: check-script fixes, tests, wording, docs in code. Fixes are follow-up commits, reviewed the same way.
   - At PR time, one integration pass over the whole branch checks only how the reviewed commits fit together.
   - Push when CI evidence is needed (e.g. release dry runs) or when the feature is done; CI on the PR then checks the merged tree (see "CI and the gate's suites").
 - Suggest mathlib, Batteries, TLA+ or similar as soon as they're valuable and needed; add them only with the maintainer's OK.

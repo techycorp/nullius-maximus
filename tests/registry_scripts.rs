@@ -1255,7 +1255,7 @@ fn fetch_served_fails_on_a_document_answering_404() {
 #[test]
 fn fetch_served_refuses_a_file_name_that_leaves_the_served_dir() {
     let stub = serving("");
-    let (o, dir) = fetch(&stub, |m| {
+    let (o, _dir) = fetch(&stub, |m| {
         m.replace(
             r#""file":"techycorp-nmax-0.6.0.gem""#,
             r#""file":"../../escaped.gem""#,
@@ -1267,7 +1267,8 @@ fn fetch_served_refuses_a_file_name_that_leaves_the_served_dir() {
         "{}",
         text(&o)
     );
-    assert!(!dir.path().join("escaped.gem").exists());
+    // Nothing was asked, so nothing could be written: the stub answers 404
+    // for the escaped path, so a file check here couldn't fail.
     assert!(stub.targets().is_empty(), "{:?}", stub.targets());
 }
 

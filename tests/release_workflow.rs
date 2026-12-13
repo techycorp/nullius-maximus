@@ -688,6 +688,92 @@ fn images_pinned_by_digest_pass() {
     assert_passes(&out, 6);
 }
 
+const INCLUDE: &str = "        include:\n          - os: macos-latest\n";
+const FROM_MATRIX: &str = "    container: ${{ matrix.image }}\n";
+
+/// good.yml's build job with its matrix's include replaced by `matrix` and
+/// `job` lines added after its runs-on.
+fn build_with(matrix: &str, job: &str) -> String {
+    broken(
+        &format!("{INCLUDE}    runs-on: ${{{{ matrix.os }}}}\n"),
+        &format!("{matrix}    runs-on: ${{{{ matrix.os }}}}\n{job}"),
+    )
+}
+
+#[test]
+fn an_image_not_given_as_a_literal_map_string_or_matrix_list_is_refused() {
+    let pinned = format!("q.io/a@{DIGEST}");
+    let unresolved = "build's image ${{ matrix.image }} isn't pinned by @sha256: digest";
+    let cases = [
+        // a matrix key, include or include item given as an expression
+        (
+            format!(
+                "        image: ${{{{ fromJSON(vars.IMAGES) }}}}\n{INCLUDE}            image: {pinned}\n"
+            ),
+            FROM_MATRIX.to_owned(),
+            unresolved.to_owned(),
+        ),
+        (
+            format!(
+                "        image: [\"{pinned}\"]\n        include: ${{{{ fromJSON(vars.EXTRA) }}}}\n"
+            ),
+            FROM_MATRIX.to_owned(),
+            unresolved.to_owned(),
+        ),
+        (
+            format!(
+                "        image: [\"{pinned}\"]\n{INCLUDE}          - ${{{{ fromJSON(vars.ONE) }}}}\n"
+            ),
+            FROM_MATRIX.to_owned(),
+            unresolved.to_owned(),
+        ),
+        // services not a map
+        (
+            INCLUDE.to_owned(),
+            "    services: ${{ fromJSON(vars.SVC) }}\n".to_owned(),
+            "build's services must be a map of service ids".to_owned(),
+        ),
+        (
+            INCLUDE.to_owned(),
+            format!("    services:\n      - image: {pinned}\n"),
+            "build's services must be a map of service ids".to_owned(),
+        ),
+        // container forms
+        (
+            INCLUDE.to_owned(),
+            "    container:\n      image: q.io/a:1\n".to_owned(),
+            "build's image q.io/a:1 isn't pinned".to_owned(),
+        ),
+        (
+            INCLUDE.to_owned(),
+            "    container: q.io/a@sha256:138aa475\n".to_owned(),
+            "build's image q.io/a@sha256:138aa475 isn't pinned".to_owned(),
+        ),
+        (
+            INCLUDE.to_owned(),
+            format!("    container: q.io/a@{}\n", DIGEST.to_uppercase()),
+            "isn't pinned by @sha256: digest".to_owned(),
+        ),
+        (
+            INCLUDE.to_owned(),
+            format!("    container: [\"{pinned}\"]\n"),
+            "isn't pinned by @sha256: digest".to_owned(),
+        ),
+    ];
+    for (matrix, job, problem) in &cases {
+        assert_refused(&check(&build_with(matrix, job)), problem);
+    }
+}
+
+#[test]
+fn a_matrix_image_pinned_by_digest_passes() {
+    let out = check(&build_with(
+        &format!("        image: [\"q.io/a@{DIGEST}\"]\n{INCLUDE}"),
+        FROM_MATRIX,
+    ));
+    assert_passes(&out, 6);
+}
+
 // 16. mise-action installs a pinned mise, checked by sha256.
 
 const MISE_SUM: &str = "6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6";

@@ -690,6 +690,35 @@ fn npm_publish_naming_two_tarballs_is_refused() {
 }
 
 #[test]
+fn npm_publish_by_its_path_is_held_to_the_same_rule() {
+    let out = check(&broken(
+        "npm publish ./dist/a.tgz --access public --ignore-scripts \\",
+        "/usr/local/bin/npm publish ./dist/a.tgz --access public \\",
+    ));
+    assert_refused(&out, "publish-npm: npm publish without --ignore-scripts");
+}
+
+#[test]
+fn npm_publish_by_its_path_is_a_credential_step() {
+    let out = check(&broken(
+        "          npm publish ./dist/a.tgz --access public --ignore-scripts \\\n            --registry https://registry.npmjs.org/\n",
+        "          /usr/bin/npm publish ./dist/a.tgz --access public --ignore-scripts \\\n            --registry https://registry.npmjs.org/\n      - run: gem install rake\n",
+    ));
+    assert_refused(
+        &out,
+        "publish-npm installs after its credential step: gem install rake",
+    );
+}
+
+#[test]
+fn npm_publish_by_a_quoted_relative_path_is_held_to_the_same_rule() {
+    assert_tarball_refused(
+        "\"node_modules/.bin/npm\" publish ./ --access public --ignore-scripts \\",
+        "publish-npm: npm publish's tarball ./ must be ./dist/<name>.tgz",
+    );
+}
+
+#[test]
 fn npm_publish_through_npx_is_held_to_the_same_rule() {
     assert_tarball_refused(
         "npx npm@11.20.0 publish dist/a.tgz --access public --ignore-scripts \\",

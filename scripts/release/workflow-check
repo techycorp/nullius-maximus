@@ -136,10 +136,13 @@ const commands = (run: unknown): string[] =>
         .filter((c) => c !== "")
     : [];
 
-/** The words after `publish` when a command runs npm publish (`npm` or `npx npm@<v>`); undefined otherwise. */
+// npm by any path (/usr/bin/npm, node_modules/.bin/npm) or as npx npm@<v>.
+const NPM_WORD = /(^|\/)npm(@\S+)?$/;
+
+/** The words after `publish` when a command runs npm publish (`npm`, a path to it, or `npx npm@<v>`), quotes ignored; undefined otherwise. */
 const npmPublishArgs = (c: string): string[] | undefined => {
   const words = c.split(" ");
-  const at = words.findIndex((w, i) => w === "publish" && i > 0 && /^npm(@\S+)?$/.test(words[i - 1]));
+  const at = words.findIndex((w, i) => w === "publish" && i > 0 && NPM_WORD.test(words[i - 1].replace(/["']/g, "")));
   return at < 0 ? undefined : words.slice(at + 1);
 };
 

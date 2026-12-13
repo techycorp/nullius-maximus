@@ -78,16 +78,21 @@ fn the_scope_job_maps_the_changes_against_the_merge_base_with_the_base() {
         .iter()
         .find(|s| field(s, "id") == Some("scope"))
         .expect("a step with id scope");
-    let body = scope.join("\n");
-    assert!(
-        body.contains("BASE: ${{ github.event.pull_request.base.sha }}"),
-        "{body}"
+    // Exactly, so nothing can swallow the mapping's exit code (`|| :`,
+    // `export`, `set +e`, a `shell:` without -e, a second output line, an
+    // `if:`): a failed mapping must fail the job, not give an empty scope.
+    assert_eq!(
+        *scope,
+        [
+            "      - id: scope",
+            "        env:",
+            "          BASE: ${{ github.event.pull_request.base.sha }}",
+            "        run: |",
+            "          suites=$(scripts/gate-scope --base \"$BASE\")",
+            "          echo \"suites: ${suites:-none}\"",
+            "          echo \"suites=$suites\" >>\"$GITHUB_OUTPUT\"",
+        ]
     );
-    assert!(
-        body.contains("scripts/gate-scope --base \"$BASE\""),
-        "{body}"
-    );
-    assert!(body.contains(">>\"$GITHUB_OUTPUT\""), "{body}");
 }
 
 #[test]
@@ -111,15 +116,18 @@ fn the_check_jobs_first_step_fails_unless_scope_succeeded() {
     let text = workflow();
     let ls = lines(&text);
     let steps = steps(&block(&ls, "check", 2));
-    let first = steps[0].join("\n");
-    assert_eq!(field(&steps[0], "if"), None, "{first}");
-    assert!(
-        first.contains("RESULT: ${{ needs.scope.result }}"),
-        "{first}"
-    );
-    assert!(
-        first.contains("[ \"$RESULT\" = success ] || exit 1"),
-        "{first}"
+    // Exactly: no `if:`, no `shell:`, no trap that could exit 0.
+    assert_eq!(
+        steps[0],
+        [
+            "      - name: Scope",
+            "        env:",
+            "          RESULT: ${{ needs.scope.result }}",
+            "          SUITES: ${{ needs.scope.outputs.suites }}",
+            "        run: |",
+            "          echo \"scope: $RESULT; suites: ${SUITES:-none}\"",
+            "          [ \"$RESULT\" = success ] || exit 1",
+        ]
     );
 }
 
@@ -148,35 +156,37 @@ fn the_gate_step_runs_the_scoped_suites() {
         .iter()
         .find(|s| field(s, "name") == Some("Gate"))
         .expect("a Gate step");
-    assert_eq!(field(gate, "run"), Some("just gate $SUITES"), "{gate:?}");
     assert_eq!(
-        field(gate, "SUITES"),
-        Some("${{ needs.scope.outputs.suites }}"),
-        "{gate:?}"
+        *gate,
+        [
+            "      - name: Gate",
+            "        if: needs.scope.outputs.suites != ''",
+            "        env:",
+            "          SUITES: ${{ needs.scope.outputs.suites }}",
+            "        run: just gate $SUITES",
+        ]
     );
 }
 
 /// Nothing in the workflow turns a failure green: `continue-on-error`
 /// anywhere (on scope, a failed mapping would leave the scope empty and
-/// every check green), or a gate run that swallows its exit code.
+/// every check green); a `shell:` or `defaults:` that drops `-e` or runs
+/// nothing; or an `NMAX_GATE_` setting other than the job's FORCE (DRY_RUN
+/// prints the plan and exits 0). The scope, first and Gate steps are pinned
+/// whole by the tests above. Read as text: a key spelled with YAML escapes
+/// or quotes isn't seen.
 #[test]
 fn nothing_turns_a_failure_green() {
     let text = workflow();
     let ls = lines(&text);
-    let hits: Vec<&&str> = ls
-        .iter()
-        .filter(|l| l.contains("continue-on-error"))
-        .collect();
-    assert!(hits.is_empty(), "{hits:?}");
-    let steps = steps(&block(&ls, "check", 2));
-    let gate = steps
-        .iter()
-        .find(|s| field(s, "name") == Some("Gate"))
-        .expect("a Gate step");
-    let run = field(gate, "run").unwrap();
-    for swallow in ["||", ";", "set +e"] {
-        assert!(!run.contains(swallow), "{run}");
+    for word in ["continue-on-error", "shell:", "defaults:"] {
+        let hits: Vec<&&str> = ls.iter().filter(|l| l.contains(word)).collect();
+        assert!(hits.is_empty(), "{hits:?}");
     }
+    let gate_vars: Vec<&&str> = ls.iter().filter(|l| l.contains("NMAX_GATE_")).collect();
+    assert_eq!(gate_vars, [&"      NMAX_GATE_FORCE: \"1\""]);
+    let job = block(&ls, "check", 2);
+    assert_eq!(children(&job, "env", 4), ["NMAX_GATE_FORCE"]);
 }
 
 /// mise-action installs a pinned mise and checks the binary it extracts

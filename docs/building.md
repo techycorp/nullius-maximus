@@ -3,8 +3,9 @@
 The main `just` recipes, run from the repository's root; `just --list` shows them all. How each gate step behaves, and the rules for working here, are
 in [AGENTS.md](../AGENTS.md), "Commands".
 
-The gate needs mise: `mise.toml` pins Node 26.13.0, bun 1.4.4, uv 0.12.24 and Ruby 3.3.5, and the TS, Python and
-Ruby steps run them through `mise exec --`. A test fails when a TS suite runs on another runtime or version. Rust is
+The gate needs mise: `mise.toml` pins bun 1.4.4, Node 26.13.0, uv 0.12.24, Ruby 3.3.5, cargo-about 0.9.3 and
+actionlint 1.7.12. The TS, Python and Ruby steps run their tools through `mise exec --`, `scripts/actionlint` runs
+actionlint, and `just notices` runs cargo-about. A test fails when a TS suite runs on another runtime or version. Rust is
 pinned by `rust-toolchain.toml`. `mise.lock` holds each tool's download URL and sha256; after changing `mise.toml`,
 run `just mise-lock` and commit both.
 

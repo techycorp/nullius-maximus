@@ -1321,7 +1321,7 @@ a perturbation-only clause). A three-clause `needs` chain is covered in Lean by 
 | Strict mode and own-code stand-ins | built in Python and Ruby; Rust and TypeScript have none |
 | Stand-in arguments | not built |
 | Platforms | darwin-arm64; 0.6.0's x86_64 Linux wheel, gem and npm package seen running in a consumer's CI (2026-12-13: [python.md](python.md), [ruby.md](ruby.md), [typescript.md](typescript.md)); Windows not supported |
-| Packages | not on public registries yet; install as the [README](../README.md) says |
+| Packages | on crates.io, npm, PyPI and RubyGems since 0.6.0 (2026-12-13); install as the [README](../README.md#install) says |
 | Old CLI (`nmax check` over `vendor-claims.toml`) | still ships, until repositories have moved off it ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md)) |
 | CI | pull requests run the gate's suites they need on GitHub-hosted Linux (x86_64, arm64) and macOS; `just check` runs it locally ([building.md](building.md)) |
 | TLA+ | not scheduled |
@@ -1330,8 +1330,7 @@ Each release is in [CHANGELOG.md](../CHANGELOG.md).
 
 **Next:**
 
-1. Publish the packages on public registries.
-2. Move existing repositories' claims from `vendor-claims.toml` onto nmax. When the old CLI retires is not planned
+1. Move existing repositories' claims from `vendor-claims.toml` onto nmax. When the old CLI retires is not planned
    yet.
 
 **Backlog** (recorded, not scheduled):
@@ -1355,3 +1354,12 @@ Each release is in [CHANGELOG.md](../CHANGELOG.md).
        points back. Product code carries no nmax markers.
    - Known limit: the check proves the symbol exists, not that it actually depends on the fact. That stays the
      [author's word](glossary.md#authors-word), but having to name the code forces the author to look.
+2. **Every test that writes an executable and then runs it holds the write/spawn lock** (2026-12-13). A flaky-test
+   design item.
+   - `tests/claim_actionlint.rs`, `tests/gate_suites.rs`, `tests/path_check.rs`, `tests/placeholders.rs` and
+     `tests/release_artifacts.rs` write an executable and spawn it without the lock `tests/common` provides
+     (`write_exec`, held also while `output_within` spawns).
+   - That is the pattern behind the ETXTBSY ("Text file busy") flake fixed in #22: a child forked while another
+     thread of the test binary has the file open for writing keeps that descriptor until its exec, and running the
+     file meanwhile fails.
+   - Either guard every write-then-spawn with the lock, or write the executables before any thread spawns.

@@ -9,7 +9,21 @@ test module's top level.
 
 ## Install
 
-There is no registry and no token. A consumer adds a uv git dependency over SSH, pinned to a commit, and maturin
+`nmax` is on PyPI since 0.6.0 (2026-12-13), as three abi3 wheels: manylinux_2_28 x86_64, manylinux_2_28 aarch64 and
+macOS arm64. There is no source distribution, so no other platform installs it from PyPI.
+
+```sh
+pip install nmax
+```
+
+or `uv add --dev nmax`.
+
+pytest loads nmax's plugin through the package's `pytest11` entry point. The console scripts `nmax-ratchet` and
+`nmax-real-guard` come with the package.
+
+### From a commit
+
+To take an unreleased commit instead, a consumer adds a uv git dependency over SSH, pinned to it, and maturin
 compiles the Rust on install:
 
 ```sh
@@ -31,9 +45,6 @@ Prerequisites:
 
 The first install compiles the crate in release: 26 s in outpunch's consumer check, with uv's cache warm for crates
 (nmax at b74951c, 2026-12-10; PY1's skeleton took 9 s). uv caches the build per commit.
-
-pytest loads nmax's plugin through the package's `pytest11` entry point. The console scripts `nmax-ratchet` and
-`nmax-real-guard` come with the package.
 
 ## Supported Pythons and platforms
 

@@ -8,20 +8,23 @@ assumptions in test code.
 
 ## Install
 
-The crates aren't on crates.io. A consumer takes them as a git dependency over SSH, pinned to a commit, and declares
-the `real` feature that turns on the [real tier](glossary.md#real-tier):
+The crates are on crates.io since 0.6.0 (2026-12-13). A consumer adds `nmax` as a dev-dependency and declares the
+`real` feature that turns on the [real tier](glossary.md#real-tier):
+
+```sh
+cargo add --dev nmax
+```
 
 ```toml
-[dev-dependencies]
-nmax = { git = "ssh://git@github.com/techycorp/nullius-maximus.git", rev = "<sha>" }
-
 [features]
 real = []
 ```
 
-Cargo's built-in git authenticates SSH only through a running ssh-agent, so set `[net] git-fetch-with-cli = true` in
-`.cargo/config.toml` to fetch with the git executable instead (the source claim in `crates/nmax/tests/cargo.rs`). It
-needs SSH access to the repository.
+To take an unreleased commit instead, use a git dependency over SSH, pinned to it:
+`nmax = { git = "ssh://git@github.com/techycorp/nullius-maximus.git", rev = "<sha>" }`. Cargo's built-in git
+authenticates SSH only through a running ssh-agent, so set `[net] git-fetch-with-cli = true` in `.cargo/config.toml`
+to fetch with the git executable instead (the source claim in `crates/nmax/tests/cargo.rs`). It needs SSH access to
+the repository.
 
 Only darwin-arm64 is tested. nmax's gate type-checks the pure-Rust crates for Linux, without building or linking
 them; nothing has been built or run on Linux yet. Windows is not supported.

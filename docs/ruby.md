@@ -9,7 +9,8 @@ file.
 
 ## Install
 
-`techycorp-nmax` isn't on a public registry yet; `just gem-build` builds the arm64-darwin gem from this repository. It
+`techycorp-nmax` is on RubyGems since 0.6.0 (2026-12-13): `gem install techycorp-nmax`, or in the `Gemfile`
+`gem "techycorp-nmax", group: :test`. `just gem-build` builds the arm64-darwin gem from this repository instead. It
 ships one gem per platform, `arm64-darwin`, `x86_64-linux` and `aarch64-linux` (glibc), each carrying native
 extensions for Ruby 3.1, 3.2, 3.3, 3.4 and 4.0, and a platform-independent fallback gem with none. It needs rspec-core
 `>= 3.13, < 4`.

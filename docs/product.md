@@ -1177,7 +1177,9 @@ In the Lean model (§9), not about the code:
 **TypeScript**
 
 - nmax needs Node 24 or later (`Error.isError`); loading it on an older Node throws, naming the minimum. Tested on
-  Node 26 and Bun 1.4.4, darwin-arm64, vitest 5.1.0. Bun's differences are in [typescript.md](typescript.md).
+  Node 26 and Bun 1.4.4, darwin-arm64, vitest 5.1.0. 0.6.0 from npm has been seen running on Node 24, Linux x64 and
+  macOS arm64, in a consumer's CI (2026-12-13; [typescript.md](typescript.md), "Install"). Bun's differences are in
+  [typescript.md](typescript.md).
 - A claim, source claim or assumption registers its tests only in the file that declares it, at its top level, while
   vitest collects that file. It is refused when declared in a helper module, from `eval`'d code, while a test runs,
   after collection, inside a `describe` of a test file another imports, or from another test file (naming both
@@ -1318,7 +1320,7 @@ a perturbation-only clause). A three-clause `needs` chain is covered in Lean by 
 | Ruby wrapper, on RSpec | built |
 | Strict mode and own-code stand-ins | built in Python and Ruby; Rust and TypeScript have none |
 | Stand-in arguments | not built |
-| Platforms | darwin-arm64 only; nothing built or run on Linux yet; Windows not supported |
+| Platforms | darwin-arm64; 0.6.0's x86_64 Linux wheel, gem and npm package seen running in a consumer's CI (2026-12-13: [python.md](python.md), [ruby.md](ruby.md), [typescript.md](typescript.md)); Windows not supported |
 | Packages | not on public registries yet; install as the [README](../README.md) says |
 | Old CLI (`nmax check` over `vendor-claims.toml`) | still ships, until repositories have moved off it ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md)) |
 | CI | pull requests run the gate's suites they need on GitHub-hosted Linux (x86_64, arm64) and macOS; `just check` runs it locally ([building.md](building.md)) |

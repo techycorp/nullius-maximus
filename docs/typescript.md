@@ -7,8 +7,14 @@ How to use `@techycorp/nmax` with vitest, under Node or Bun. The example is in t
 
 ## Install
 
-`@techycorp/nmax` isn't on a public registry yet. It runs on darwin-arm64 only, needs Node 24 or later, and takes
-vitest `>=5.0 <6` as a peer.
+`@techycorp/nmax` isn't on a public registry yet. It needs Node 24 or later, and takes vitest `>=5.0 <6` as a peer.
+0.6.0 from npm has been seen running on Node 24 in a consumer's CI, on GitHub's ubuntu-26.04 (x64) and macos-26 arm64
+runners (outpunch PR #11, 2026-12-13; run 49153434861, jobs `node-claims (ubuntu-latest)` and
+`node-claims (macos-latest)`).
+
+The `engines` field's `node >=24` doesn't stop an install: in that CI's `node-test` jobs, `npm ci` on Node 22
+(v22.23.5, npm 10.9.9) installed 0.6.0 with only an `EBADENGINE` warning, on ubuntu and macOS. Engine-strict hasn't
+been tried.
 
 ## The real tier
 

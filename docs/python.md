@@ -38,13 +38,17 @@ pytest loads nmax's plugin through the package's `pytest11` entry point. The con
 ## Supported Pythons and platforms
 
 Supported Pythons: 3.10 to 3.14 (pyo3 0.28.2). The gate runs 3.13.11. `just py-smoke` installs and runs nmax on
-3.13.11 and the latest uv-managed 3.10 (3.10.22 on 2026-12-10). 3.11, 3.12 and 3.14 are accepted, untested.
+3.13.11 and the latest uv-managed 3.10 (3.10.22 on 2026-12-10). 3.11, 3.12 and 3.14 are accepted, untested by nmax;
+a consumer's CI has run them on Linux (below).
 
 On a Python above 3.14 the install still builds (`requires-python` has no upper bound), but `import nmax` raises
 `ImportError: nmax supports Python 3.10 to 3.14 (pyo3 0.28.2); this is 3.15.0`, with that Python's version.
 
-Built and tested on darwin-arm64 only. Nothing has been built or run on Linux yet: nmax's gate type-checks only the
-pure-Rust crates for Linux, and this package's pyo3 crate isn't among them. Windows is not supported.
+Tested on darwin-arm64. On Linux, 0.6.0's manylinux x86_64 wheel from PyPI has been seen running in a consumer's CI:
+outpunch PR #10's PY12 claim ("127.0.0.1:1 refuses") ran nmax's fast tier, green, on GitHub's ubuntu-26.04 (image
+20261129.15.1) on each of Python 3.10 to 3.14 (2026-12-13; run 49142529284, job 151170522142 is 3.13's).
+Its [faithful stand-in](glossary.md#faithful-stand-in) is the real port 1, so that run made a real loopback connect.
+The aarch64 Linux wheel hasn't been seen running. Windows is not supported.
 
 ## In a consumer's gate
 

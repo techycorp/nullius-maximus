@@ -217,31 +217,35 @@ A larger example, with clauses, a control and a perturbation, is in [docs/produc
 
 ## Install
 
-Rust, in `Cargo.toml`:
+Since 0.6.0 (2026-12-13), nmax is on crates.io, npm, PyPI and RubyGems.
+
+Rust, and in `Cargo.toml` the feature that turns on the real tier:
+
+```sh
+cargo add --dev nmax
+```
 
 ```toml
-[dev-dependencies]
-nmax = { git = "ssh://git@github.com/techycorp/nullius-maximus.git", rev = "<sha>" }
-
 [features]
 real = []
 ```
 
-and in `.cargo/config.toml`:
+TypeScript (vitest is a peer dependency, and vite is vitest's; see [docs/typescript.md](docs/typescript.md)):
 
-```toml
-[net]
-git-fetch-with-cli = true
+```sh
+npm install --save-dev @techycorp/nmax vitest vite
 ```
 
 Python:
 
 ```sh
-uv add --dev "nmax @ git+ssh://git@github.com/techycorp/nullius-maximus.git@<sha>#subdirectory=bindings/python"
+pip install nmax
 ```
 
-The TypeScript and Ruby packages aren't on a public registry yet. `just gem-build` builds the gem from this
-repository.
+Ruby: `gem install techycorp-nmax`, or `gem "techycorp-nmax", group: :test` in the `Gemfile`.
+
+The npm package, the wheels and the gems carry native code built for linux-x64 and linux-arm64 (glibc) and
+darwin-arm64; each language's guide says what has been seen running where.
 
 Each language's guide covers the gate steps, the real tier and the details of that language:
 [Rust](docs/rust.md), [TypeScript](docs/typescript.md), [Python](docs/python.md), [Ruby](docs/ruby.md).

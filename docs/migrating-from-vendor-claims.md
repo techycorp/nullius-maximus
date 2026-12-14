@@ -474,8 +474,8 @@ rspec against today's gem with toy stand-ins, not Puma.
 
 ## 6. Where claim files live
 
-The plan: Linux builds first, then packages on the public registries (crates.io, npm, PyPI, RubyGems); claims are
-kept off Windows.
+Since 0.6.0 (2026-12-13), nmax ships Linux builds and is on the public registries (crates.io, npm, PyPI, RubyGems);
+claims are kept off Windows.
 
 **Scope: claims run on Linux and macOS.** A Windows job never reports them as passed.
 
@@ -483,11 +483,11 @@ kept off Windows.
 
 Claim files sit where the consumer's other tests do, named by the claim-file convention (Rust
 `tests/claim_*.rs`, TypeScript `*.claim.test.ts`, Python `test_claim_*.py`, Ruby `*_claim_spec.rb`), with nmax a
-Unix-only dev dependency from the public registries once published. The fast tier then runs in the ordinary suite
-and its CI on Linux and macOS, and strict mode (Python, Ruby) covers every test in a session that loads nmax. The
-pilots used this layout, each on a branch never merged.
+Unix-only dev dependency from the public registries ([README](../README.md#install)). The fast tier then runs in the
+ordinary suite and its CI on Linux and macOS, and strict mode (Python, Ruby) covers every test in a session that
+loads nmax. The pilots used this layout, each on a branch never merged.
 
-### Until the Linux builds and public packages land
+### Before the Linux builds and public packages (0.6.0)
 
 Before 0.6.0, the TypeScript and Ruby packages weren't on a public registry and shipped darwin-arm64 binaries only, so
 a public consumer's CI couldn't install nmax. 0.6.0 from the public registries has since run on Linux in a consumer's
@@ -517,8 +517,8 @@ before 0.6.0:
   claim, in the crate's own `tests/`, had the same limit and rebuilt a copy of the crate-private TLS connector
   config); its fast tier isn't in CI; strict mode doesn't cover the product's own suite. **Assumption:** the root's
   cargo, npm, uv and Bundler commands never resolve a harness's dependencies, and each harness installs the product
-  by path as it would a published package. Move its files into the normal suites once nmax installs from the public
-  registries.
+  by path as it would a published package. nmax installs from the public registries since 0.6.0: move its files into
+  the normal suites.
 
 ### Off Windows
 

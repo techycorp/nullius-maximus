@@ -7,10 +7,24 @@ How to use `@techycorp/nmax` with vitest, under Node or Bun. The example is in t
 
 ## Install
 
-`@techycorp/nmax` isn't on a public registry yet. It needs Node 24 or later, and takes vitest `>=5.0 <6` as a peer.
+`@techycorp/nmax` is on npm since 0.6.0 (2026-12-13), with prebuilt addons for linux-x64-gnu, linux-arm64-gnu and
+darwin-arm64. Each addon is its own package, `@techycorp/nmax-<platform>`, listed in `optionalDependencies` and marked
+with its `os`, `cpu` and `libc`. No other platform has an addon: not musl Linux, Intel macOS or Windows.
+
+```sh
+npm install --save-dev @techycorp/nmax vitest vite
+```
+
+**Peer dependencies: vitest, and so vite.** The package's `package.json` (`bindings/node/package.json`) declares
+`"peerDependencies": { "vitest": ">=5.0 <6" }`, not optional: nmax's claims register and run as vitest tests. A
+project on another test runner (tape, mocha, `node:test`) must install vitest too and run its claim files under it.
+nmax declares no vite range; vite is needed because vitest requires it, as a peer that isn't optional (vitest 5.1.2
+declares `vite` `^6.4.0 || ^7.0.0 || ^8.0.0`, on npm, 2026-12-13). It needs Node 24 or later.
+
 0.6.0 from npm has been seen running on Node 24 in a consumer's CI, on GitHub's ubuntu-26.04 (x64) and macos-26 arm64
 runners (outpunch PR #11, 2026-12-13; run 49153434861, jobs `node-claims (ubuntu-latest)` and
 `node-claims (macos-latest)`).
+The linux-arm64-gnu addon hasn't been seen running.
 
 The `engines` field's `node >=24` doesn't stop an install: in that CI's `node-test` jobs, `npm ci` on Node 22
 (v22.23.5, npm 10.9.9) installed 0.6.0 with only an `EBADENGINE` warning, on ubuntu and macOS. Engine-strict hasn't

@@ -28,7 +28,9 @@
 //     (actions' own writes aren't seen); the repo (`git ls-files` in
 //     --repo, default this repo) tracks no .npmrc or .cargo/config*;
 // 11. npm publish runs only as one of two exact lines (NPM_DRY_RUN, in any
-//     job, and NPM_PUBLISH, only in publish-npm): every line of a step's
+//     job, and NPM_PUBLISH, only in publish-npm; both through
+//     publish-if-missing, so a version already on npm is skipped, not
+//     refused by npm): every line of a step's
 //     run: text or with: input that holds npm and publish once continued
 //     words are joined as bash joins them and quotes and backslashes are
 //     dropped (any case) must equal one of them, trimmed; a continued
@@ -113,7 +115,8 @@ const RUSTUP_LINES = new Set([
   '*) echo "no rustup-init sha256 for $triple" >&2; exit 1 ;;',
 ]);
 // The only npm publish lines the release may run, verbatim.
-const NPM_DRY_RUN = 'npm publish "./dist/$stem.tgz" --dry-run --access public --ignore-scripts --registry https://registry.npmjs.org/';
+const NPM_DRY_RUN =
+  'scripts/release/publish-if-missing npm "$name" "$VERSION" -- npm publish "./dist/$stem.tgz" --dry-run --access public --ignore-scripts --registry https://registry.npmjs.org/';
 const NPM_PUBLISH =
   'scripts/release/publish-if-missing npm "$name" "$VERSION" -- npm publish "./dist/$stem.tgz" --access public --ignore-scripts --registry https://registry.npmjs.org/';
 const GEM_HOST = "--host https://rubygems.org";

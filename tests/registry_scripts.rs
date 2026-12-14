@@ -8,6 +8,7 @@
 //! claimed in crates/nmax/tests/registries.rs (`just real`).
 
 mod common;
+mod workflow;
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -16,7 +17,7 @@ use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use common::{bounded_output, text};
+use common::{bounded_output, output_within, text, write_exec};
 
 const OVERRIDE: &str = "NMAX_RELEASE_TEST_BASE";
 const USER_AGENT: &str = "nmax-release (+https://github.com/techycorp/nullius-maximus)";
@@ -1406,4 +1407,145 @@ fn pre_state_fails_on_an_answer_that_is_neither_published_nor_missing() {
     assert_eq!(targets.len(), 4, "{targets:?}");
     assert_eq!(targets[3], "/@techycorp%2fnmax/0.6.0", "{targets:?}");
     assert_eq!(stdout(&o), "", "no partial pre-state");
+}
+
+// node-pack's "Publish, dry run" step, run as release.yml has it: bash -eo
+// pipefail (GitHub's `shell: bash`) in a temp dir holding the four tarballs
+// and the repo's scripts, a stand-in `npm` of our own first on PATH, the
+// registry answers from the stub. What npm does with a published version,
+// and that it exits non-zero on an error, is in docs/releasing.md
+// (Assumptions, "npm's refusal of a published version").
+
+const NPM_PACKAGES: [&str; 4] = [
+    "@techycorp/nmax-darwin-arm64",
+    "@techycorp/nmax-linux-x64-gnu",
+    "@techycorp/nmax-linux-arm64-gnu",
+    "@techycorp/nmax",
+];
+
+/// The run text of node-pack's "Publish, dry run" step.
+fn node_pack_dry_run() -> String {
+    let text = workflow::read("release.yml");
+    let all: Vec<&str> = text.lines().collect();
+    let job = all
+        .iter()
+        .position(|l| *l == "  node-pack:")
+        .expect("a node-pack job");
+    let step = job
+        + all[job..]
+            .iter()
+            .position(|l| l.trim() == "- name: Publish, dry run")
+            .expect("node-pack's Publish, dry run step");
+    let run = step
+        + all[step..]
+            .iter()
+            .position(|l| *l == "        run: |")
+            .expect("its run: | block");
+    all[run + 1..]
+        .iter()
+        .take_while(|l| l.is_empty() || workflow::indent(l) >= 10)
+        .map(|l| l.get(10..).unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The step run against `stub`, with a stand-in npm that logs its arguments
+/// and, on publish, prints `npm_says` to stderr and exits `npm_exit`; the
+/// output and npm's log, one line per call.
+fn dry_run(stub: &Stub, npm_says: &str, npm_exit: i32) -> (Output, Vec<String>) {
+    let dir = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts"),
+        dir.path().join("scripts"),
+    )
+    .unwrap();
+    std::fs::create_dir(dir.path().join("dist")).unwrap();
+    for name in NPM_PACKAGES {
+        let stem = format!("{}-0.6.0", name.trim_start_matches('@').replace('/', "-"));
+        std::fs::write(dir.path().join(format!("dist/{stem}.tgz")), "tarball").unwrap();
+    }
+    let log = dir.path().join("npm.log");
+    write_exec(
+        &dir.path().join("bin/npm"),
+        &format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\necho '{npm_says}' >&2\nexit {npm_exit}\n",
+            log.display()
+        ),
+    );
+    let path = format!(
+        "{}:{}",
+        dir.path().join("bin").display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let out = output_within(
+        Command::new("bash")
+            .args(["--noprofile", "--norc", "-eo", "pipefail", "-c"])
+            .arg(node_pack_dry_run())
+            .current_dir(dir.path())
+            .env("PATH", path)
+            .env("VERSION", "0.6.0")
+            .env(OVERRIDE, &stub.base)
+            .env_remove("GITHUB_ACTIONS"),
+    );
+    let calls = std::fs::read_to_string(&log)
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    (out, calls)
+}
+
+/// npm refuses a dry run of a version already published:
+/// the step doesn't run npm for it, logs that it's already on npm, and
+/// passes.
+#[test]
+fn node_pack_skips_the_dry_run_of_a_version_already_on_npm() {
+    let stub = answer_all(200);
+    let (out, calls) = dry_run(
+        &stub,
+        "npm error You cannot publish over the previously published versions: 0.6.0.",
+        1,
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    for name in NPM_PACKAGES {
+        assert!(
+            stdout(&out).contains(&format!(
+                "::warning::{name} 0.6.0 is already on npm; not publishing it again"
+            )),
+            "{name}: {}",
+            text(&out)
+        );
+    }
+    assert_eq!(calls, Vec::<String>::new(), "npm ran");
+}
+
+/// The control: a version not yet on npm is dry-run published, each
+/// package's tarball once (in any order), with the dry-run flags.
+#[test]
+fn node_pack_dry_runs_each_package_not_yet_on_npm() {
+    let stub = answer_all(404);
+    let (out, calls) = dry_run(&stub, "", 0);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let mut expected: Vec<String> = NPM_PACKAGES
+        .iter()
+        .map(|name| {
+            format!(
+                "publish ./dist/{}-0.6.0.tgz --dry-run --access public --ignore-scripts --registry https://registry.npmjs.org/",
+                name.trim_start_matches('@').replace('/', "-")
+            )
+        })
+        .collect();
+    let mut calls = calls;
+    calls.sort();
+    expected.sort();
+    assert_eq!(calls, expected);
+}
+
+/// Any other npm error fails the step, at the first package.
+#[test]
+fn node_pack_fails_on_another_npm_error() {
+    let stub = answer_all(404);
+    let (out, calls) = dry_run(&stub, "npm error code E403", 1);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert_eq!(calls.len(), 1, "{calls:?}");
 }

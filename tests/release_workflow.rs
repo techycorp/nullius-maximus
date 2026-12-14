@@ -1193,7 +1193,10 @@ fn a_tracked_cargo_config_is_refused() {
 // 11. npm publish runs only as release.yml's two exact lines; gem push names
 // its registry.
 
-const DRY_RUN: &str = "npm publish \"./dist/$stem.tgz\" --dry-run --access public --ignore-scripts --registry https://registry.npmjs.org/";
+const DRY_RUN: &str = "scripts/release/publish-if-missing npm \"$name\" \"$VERSION\" -- npm publish \"./dist/$stem.tgz\" --dry-run --access public --ignore-scripts --registry https://registry.npmjs.org/";
+/// The dry run before it asked the registry: refused once a version is
+/// published, so every dry run after a release was red.
+const BARE_DRY_RUN: &str = "npm publish \"./dist/$stem.tgz\" --dry-run --access public --ignore-scripts --registry https://registry.npmjs.org/";
 const PUBLISH: &str = "scripts/release/publish-if-missing npm \"$name\" \"$VERSION\" -- npm publish \"./dist/$stem.tgz\" --access public --ignore-scripts --registry https://registry.npmjs.org/";
 const NOT_ALLOWED: &str = "a line mentioning npm publish isn't one of the allowed lines: ";
 
@@ -1264,6 +1267,23 @@ fn every_other_line_mentioning_npm_publish_is_refused() {
         let out = check(&publishing(line));
         assert_not_allowed(&out, "publish-npm");
     }
+}
+
+/// good.yml's build job runs the dry-run line, which asks the registry
+/// first; it passes in any job.
+#[test]
+fn the_dry_run_line_that_asks_the_registry_first_passes() {
+    assert!(good().contains(&format!("        run: {DRY_RUN}\n")));
+    assert_passes(&check(&good()), 6);
+}
+
+#[test]
+fn the_dry_run_line_that_doesnt_ask_the_registry_is_refused() {
+    let out = check(&broken(
+        &format!("        run: {DRY_RUN}\n"),
+        &format!("        run: {BARE_DRY_RUN}\n"),
+    ));
+    assert_not_allowed(&out, "build");
 }
 
 #[test]

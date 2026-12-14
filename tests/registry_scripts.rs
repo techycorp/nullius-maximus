@@ -1548,4 +1548,52 @@ fn node_pack_fails_on_another_npm_error() {
     let (out, calls) = dry_run(&stub, "npm error code E403", 1);
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     assert_eq!(calls.len(), 1, "{calls:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .lines()
+            .any(|l| l == "npm error code E403"),
+        "{}",
+        text(&out)
+    );
+}
+
+/// A lookup that answers neither published nor missing fails the step
+/// before npm runs, even with an npm that would succeed.
+#[test]
+fn node_pack_fails_without_running_npm_when_the_lookup_fails() {
+    let stub = answer_all(500);
+    let (out, calls) = dry_run(&stub, "", 0);
+    assert_ne!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(text(&out).contains("answered 500"), "{}", text(&out));
+    assert_eq!(calls, Vec::<String>::new(), "npm ran");
+}
+
+/// The packages each `for name in` loop of release.yml names, in order.
+fn package_loops() -> Vec<Vec<String>> {
+    workflow::read("release.yml")
+        .lines()
+        .filter_map(|l| {
+            l.trim()
+                .strip_prefix("for name in @techycorp/")
+                .map(|_| l.trim())
+        })
+        .map(|l| {
+            l.trim_start_matches("for name in ")
+                .trim_end_matches("; do")
+                .split(' ')
+                .map(str::to_owned)
+                .collect()
+        })
+        .collect()
+}
+
+/// node-pack's dry run and publish-npm's publish loop over the same
+/// packages, the ones these tests pack.
+#[test]
+fn node_pack_and_publish_npm_name_the_same_packages() {
+    let loops = package_loops();
+    assert_eq!(loops.len(), 2, "{loops:?}");
+    for l in &loops {
+        assert_eq!(l, &NPM_PACKAGES.map(str::to_owned).to_vec());
+    }
 }

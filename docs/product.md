@@ -1344,6 +1344,12 @@ Each release is in [CHANGELOG.md](../CHANGELOG.md).
      both outcomes. That stays invisible until someone reads the code, and it misled both the user and the reviewers
      about what to keep.
    - It reverses Decision 2, which dropped `relied_on_by`
-     ([migrating-from-vendor-claims.md §4](migrating-from-vendor-claims.md#4-reliance-that-isnt-a-test)); the design
-     answers that decision's two reasons: keeping the field in sync, and checking it without nmax annotations in
-     production code. Today nmax refuses a claim through the validation rules (§2); `nmax check` is the old CLI.
+     ([migrating-from-vendor-claims.md §4](migrating-from-vendor-claims.md#4-reliance-that-isnt-a-test)). Today nmax
+     refuses a claim through the validation rules (§2); `nmax check` is the old CLI. The intended answers to that
+     decision's two reasons:
+     - Drift: `nmax check` fails when the named function or symbol no longer exists in the consumer's repo, so a
+       rename breaks the check instead of leaving a stale link.
+     - Annotations in product code: the link lives only in the claim. The claim points at the code; the code never
+       points back. Product code carries no nmax markers.
+   - Known limit: the check proves the symbol exists, not that it actually depends on the fact. That stays the
+     [author's word](glossary.md#authors-word), but having to name the code forces the author to look.

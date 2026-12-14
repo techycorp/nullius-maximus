@@ -480,9 +480,13 @@ Observed in the release dry runs on 2026-12-12: run 49042023826 (dry run 1), 490
   each download agreed (2026-12-12).
 - **npm's refusal of a published version:** `npm publish --dry-run` of a version already on npm fails, with
   `npm error You cannot publish over the previously published versions: 0.6.0.` and exit code 1 (node-pack in run
-  49214820784, 2026-12-14). So node-pack's dry run goes through `publish-if-missing`, which skips a version the registry
+  49214820784, 2026-12-14, with node 26.13.0 as its log shows, so npm 11.20.0, the npm that
+  <https://nodejs.org/dist/index.json> lists for node v26.13.0; the run doesn't print npm's version). So node-pack's dry run goes through `publish-if-missing`, which skips a version the registry
   answers 200 for; its step fails on any non-zero exit of npm, assumed for every other npm error (only this one was
   seen).
+- **A version unpublished from npm:** the registry answers 404 for it, yet npm refuses to reuse its number, so
+  `publish-if-missing` would run node-pack's dry run for it and the step would go red. Not seen; accepted, since the
+  red is visible and the version must be bumped anyway.
 - **npm's tarball argument:** npm reads `dist/a.tgz` as the GitHub repo `dist/a.tgz` and fails to fetch it; a
   `./dist/` path is read as a file. Seen in dry run 2's node-pack.
 - **The commit compiled in:** the darwin wheel of dry run 3 held `0.6.0commit<sha>features`, the commit followed by

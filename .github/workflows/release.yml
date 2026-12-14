@@ -281,6 +281,8 @@ jobs:
       # npm refuses even a dry run of a version already published, so each
       # package goes through publish-if-missing as publish-npm's does: one
       # already on npm is skipped with a warning; any other npm error fails.
+      # Its package list must match publish-npm's (tests/registry_scripts.rs
+      # holds them equal).
       - name: Publish, dry run
         env:
           VERSION: ${{ needs.verify-version.outputs.version }}
@@ -863,7 +865,8 @@ jobs:
           path: pre-state-npm-attempt-${{ github.run_attempt }}
           if-no-files-found: error
       # The platform packages first, so the main package's optional
-      # dependencies resolve once it is published.
+      # dependencies resolve once it is published. The list must match
+      # node-pack's dry run (tests/registry_scripts.rs holds them equal).
       - name: Publish
         run: |
           for name in @techycorp/nmax-darwin-arm64 @techycorp/nmax-linux-x64-gnu @techycorp/nmax-linux-arm64-gnu @techycorp/nmax; do

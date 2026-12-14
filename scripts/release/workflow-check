@@ -30,12 +30,12 @@
 // 11. npm publish runs only as one of two exact lines (NPM_DRY_RUN, in any
 //     job, and NPM_PUBLISH, only in publish-npm; both through
 //     publish-if-missing, so a version already on npm is skipped, not
-//     refused by npm): every line of a step's
-//     run: text or with: input that holds npm and publish once continued
-//     words are joined as bash joins them and quotes and backslashes are
-//     dropped (any case) must equal one of them, trimmed; a continued
-//     line never does (its continuations read as `\ `). NPM_PUBLISH is a credential step (rule 9) and
-//     the workflow has it at least once. Not seen: npm or publish built
+//     refused by npm): every line of a step's run: text or with: input
+//     that holds npm and publish once continued words are joined as bash
+//     joins them and quotes and backslashes are dropped (any case) must
+//     equal one of them, trimmed; a continued line never does (its
+//     continuations read as `\ `). NPM_PUBLISH is a credential step (rule
+//     9) and the workflow has it at least once. Not seen: npm or publish built
 //     from variables, an alias or function, npm's command abbreviations,
 //     npm run, other clients (pnpm, bun) and scripts in files; release.yml's
 //     publish lines are reviewed instead. Every gem push carries --host

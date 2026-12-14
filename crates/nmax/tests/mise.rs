@@ -421,6 +421,20 @@ fn refuses_but_leaves_one_installed() -> Mise {
     }
 }
 
+/// mise dies by a signal instead of exiting with a code: the refusal's
+/// output and nothing installed, but no exit code.
+#[stand_in(MISE)]
+fn killed_by_a_signal() -> Mise {
+    Mise {
+        ask: |a| match a {
+            Ask::Tampered | Ask::MissingEntry | Ask::NoLockfile => {
+                as_observed(a).map(|r| Run { code: None, ..r })
+            }
+            a => as_observed(a),
+        },
+    }
+}
+
 /// An install as without --locked: resolved and installed.
 fn installs_actionlint() -> Result<Run, String> {
     Ok(Run {
@@ -479,13 +493,20 @@ fn the_committed_lock_installs(m: &Mise) {
     control = the_committed_lock_installs,
     faithful = [mise_as_observed],
     fails_if = [
-        REFUSED: [exits_zero_on_a_mismatch],
+        REFUSED: [exits_zero_on_a_mismatch, killed_by_a_signal],
         SUMS: [names_the_sums_the_other_way, reports_only_the_first_mismatch],
         NOTHING: [refuses_but_leaves_one_installed],
     ])]
 fn a_checksum_mismatch_is_refused(m: &Mise) {
     let run = (m.ask)(Ask::Tampered).expect("mise ran");
-    clause(REFUSED, || assert_ne!(run.code, Some(0), "{}", run.output));
+    clause(REFUSED, || {
+        assert!(
+            run.code.is_some_and(|c| c != 0),
+            "exit {:?}: {}",
+            run.code,
+            run.output
+        )
+    });
     clause(SUMS, || {
         let lines: Vec<&str> = run.output.lines().map(str::trim).collect();
         let mut named = 0;
@@ -520,11 +541,16 @@ fn a_checksum_mismatch_is_refused(m: &Mise) {
     version = "=2026.11.14",
     control = the_committed_lock_installs,
     faithful = [mise_as_observed],
-    fails_if = [resolves_a_missing_entry])]
+    fails_if = [resolves_a_missing_entry, killed_by_a_signal])]
 fn a_tool_without_an_entry_is_refused(m: &Mise) {
     let run = (m.ask)(Ask::MissingEntry).expect("mise ran");
     asserting(|| {
-        assert_ne!(run.code, Some(0), "{}", run.output);
+        assert!(
+            run.code.is_some_and(|c| c != 0),
+            "exit {:?}: {}",
+            run.code,
+            run.output
+        );
         assert!(
             run.output
                 .contains("No lockfile URL found for aqua:rhysd/actionlint@1.7.12 on platform"),
@@ -546,11 +572,16 @@ fn a_tool_without_an_entry_is_refused(m: &Mise) {
     version = "=2026.11.14",
     control = the_committed_lock_installs,
     faithful = [mise_as_observed],
-    fails_if = [installs_without_a_lockfile])]
+    fails_if = [installs_without_a_lockfile, killed_by_a_signal])]
 fn a_missing_lockfile_is_refused(m: &Mise) {
     let run = (m.ask)(Ask::NoLockfile).expect("mise ran");
     asserting(|| {
-        assert_ne!(run.code, Some(0), "{}", run.output);
+        assert!(
+            run.code.is_some_and(|c| c != 0),
+            "exit {:?}: {}",
+            run.code,
+            run.output
+        );
         assert!(
             run.output
                 .contains("aqua:rhysd/actionlint@1.7.12 is not in the lockfile"),

@@ -7,11 +7,8 @@
 //! entry satisfies mise's own rules on each platform is shown by CI's
 //! `mise install --locked` on all three runners and the release dry run.
 //!
-//! Source claim, mise at 383f858914918dc951bb052734f8f0b995756388
-//! (v2026.11.14), src/lockfile.rs: "pub const CURRENT_LOCKFILE_VERSION: u32
-//! = 4;", and a newer file is refused with "unsupported lockfile version
-//! {lockfile_version}; this mise supports up to version
-//! {CURRENT_LOCKFILE_VERSION}".
+//! That mise 2026.11.14 writes format 4 and refuses a later one is the
+//! source claim `lockfile_format_4` in crates/nmax/tests/mise.rs.
 
 use std::collections::BTreeMap;
 use std::path::Path;

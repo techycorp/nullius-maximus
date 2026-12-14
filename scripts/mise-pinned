@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Usage: scripts/mise-pinned <mise arguments>
+#
+# Runs mise VERSION, the version every workflow's jdx/mise-action installs,
+# with the arguments given. The release's raw binary for this platform is
+# downloaded once into ${XDG_CACHE_HOME:-~/.cache}/nmax/mise-<VERSION>/ and
+# its sha256 checked against the workflows' pin on every run. A download
+# with another sha256 is refused and deleted; a cached binary with another
+# sha256 is refused and left for you to remove. Installing a version removes
+# the older version directories there (mise-<digit>…, not symlinks). `just mise-lock` and the mise claims' real tier run it. The version
+# and sums equal ci.yml's and release.yml's (tests/mise_pinned.rs): change
+# them together.
+set -euo pipefail
+
+VERSION=2026.11.14
+SHA256_LINUX_X64=6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+SHA256_LINUX_ARM64=7bd3b2d5ffff077a7662ba186c09600e5b40c1eee9df0c264ed67642ce0a8698
+SHA256_MACOS_ARM64=ad39dddb61236cc546ecbd0294aa3fc72a5ae7f1f8c7e6dc6fd4211f99eb3b79
+
+host="$(uname -s) $(uname -m)"
+case $host in
+"Darwin arm64") platform=macos-arm64 sum=$SHA256_MACOS_ARM64 ;;
+"Linux x86_64") platform=linux-x64 sum=$SHA256_LINUX_X64 ;;
+"Linux aarch64" | "Linux arm64") platform=linux-arm64 sum=$SHA256_LINUX_ARM64 ;;
+*)
+    echo "mise-pinned: no mise $VERSION pin for $host" >&2
+    exit 1
+    ;;
+esac
+
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/nmax
+dir=$cache/mise-$VERSION
+bin=$dir/mise
+
+sha256_of() {
+    if command -v sha256sum >/dev/null; then
+        sha256sum "$1" | cut -d' ' -f1
+    else
+        shasum -a 256 "$1" | cut -d' ' -f1
+    fi
+}
+
+if [[ ! -e $bin ]]; then
+    mkdir -p "$dir"
+    tmp=$(mktemp "$dir/download.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT
+    curl --proto '=https' --tlsv1.2 -fsSL -o "$tmp" \
+        "https://github.com/jdx/mise/releases/download/v$VERSION/mise-v$VERSION-$platform"
+    got=$(sha256_of "$tmp")
+    if [[ $got != "$sum" ]]; then
+        echo "mise-pinned: the download of mise $VERSION ($platform) has sha256 $got, not the pinned $sum" >&2
+        exit 1
+    fi
+    chmod +x "$tmp"
+    mv "$tmp" "$bin"
+    trap - EXIT
+    for old in "$cache"/mise-[0-9]*; do
+        if [[ -d $old && ! -L $old && $old != "$dir" ]]; then
+            rm -rf "$old"
+        fi
+    done
+fi
+
+got=$(sha256_of "$bin")
+if [[ $got != "$sum" ]]; then
+    echo "mise-pinned: $bin has sha256 $got, not mise $VERSION's pinned $sum ($platform); remove it to download again" >&2
+    exit 1
+fi
+
+exec "$bin" "$@"

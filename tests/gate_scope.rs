@@ -122,6 +122,7 @@ fn each_shared_input_gives_every_suite() {
         "scripts/README.md",
         ".github/workflows/ci.yml",
         "mise.toml",
+        "mise.lock",
         "release/expected.txt",
         "rust-toolchain.toml",
         // Read by the four README example tests and the root crate's package.

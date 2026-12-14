@@ -34,6 +34,7 @@ jobs:
         with:
           version: 2026.11.14
           sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+          install_args: --locked
           cache: false
       - run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --no-self-update
       - name: Build

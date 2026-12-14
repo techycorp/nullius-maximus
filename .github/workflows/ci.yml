@@ -100,7 +100,8 @@ jobs:
         with:
           just-version: "1.59.0"
 
-      # mise.toml's tools; the post step saves the other Rubies too.
+      # mise.toml's tools, as mise.lock locks them; the post step saves the
+      # other Rubies too.
       # v5.3.0 (2026-11-21): the newest release two weeks old (ci-runners.md).
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         if: needs.scope.outputs.suites != ''
@@ -109,6 +110,10 @@ jobs:
           # binary it installs must match the matrix's SHA-256.
           version: 2026.11.14
           sha256: ${{ matrix.mise_sha256 }}
+          # mise.lock's versions and checksums; a tool with no entry for this
+          # runner's platform fails the install. mise-action would add it
+          # once the lock exists; given here so that can't turn off unseen.
+          install_args: --locked
           cache_save_post: true
           # v2: drops the macOS Ruby 3.1.7 built without socket (see Other Rubies).
           cache_key_prefix: mise-v2

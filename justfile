@@ -327,8 +327,10 @@ ts-build:
 # nmax's own claims against the real systems: GitHub and real source claims
 # (network), Cargo's docs (network), the git CLI (also in `check`: local),
 # the package registries the release scripts ask (network, through Bun, so
-# under `mise exec --`) and GitHub's docs on dispatching a workflow
-# (network); then nmax's TypeScript, Ruby and Python claims under
+# under `mise exec --`), GitHub's docs on dispatching a workflow
+# (network) and mise's lockfile (scripts/mise-pinned's mise in temp
+# projects: several hundred MB of downloads, about a minute; network);
+# then nmax's TypeScript, Ruby and Python claims under
 # nmax-real-guard, which fails unless every listed nmax_real ran. Fails if a
 # test binary would run no real-tier test: each listing uses the run's own
 # arguments and filter, captured, never piped. The TS run builds nothing: it
@@ -340,13 +342,13 @@ real:
     set -euo pipefail
     args=(-p nmax --features source,real)
     filter=::nmax_real
-    for t in github cargo git registries github_actions; do
+    for t in github cargo git registries github_actions mise; do
         listing=$(cargo test "${args[@]}" --test "$t" -- --list "$filter")
         n=$(grep -c '::nmax_real: test$' <<<"$listing" || true)
         [ "$n" -ge 1 ] || { echo "real: $t lists no real-tier test" >&2; exit 1; }
     done
     mise exec -- cargo test "${args[@]}" --test github --test cargo --test git --test registries \
-        --test github_actions -- "$filter" --nocapture
+        --test github_actions --test mise -- "$filter" --nocapture
     (cd bindings/node && mise exec -- node ts/dist/bin/nmax-real-guard.js -- --config vitest.real.config.ts)
     (cd bindings/ruby && mise exec -- bundle exec exe/nmax-real-guard -- spec/claims)
     just py-real
@@ -397,6 +399,13 @@ crate-files:
 [doc("regenerate the THIRD-PARTY-NOTICES files")]
 notices:
     mise exec -- scripts/notices --write
+
+# Rewrites mise.lock from mise.toml with the workflows' mise (scripts/mise-lock,
+# through scripts/mise-pinned), for the runners' platforms. Run after changing
+# mise.toml; commit both.
+[doc("regenerate mise.lock with the workflows' mise")]
+mise-lock:
+    scripts/mise-lock
 
 [doc("format the code")]
 fmt:

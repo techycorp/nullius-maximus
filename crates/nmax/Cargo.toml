@@ -42,5 +42,9 @@ name = "github_actions"
 required-features = ["source"]
 
 [[test]]
+name = "mise"
+required-features = ["source"]
+
+[[test]]
 name = "custom_harness"
 harness = false

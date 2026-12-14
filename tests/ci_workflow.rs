@@ -223,6 +223,10 @@ fn mise_is_pinned_and_checked_on_every_runner() {
         Some("${{ matrix.mise_sha256 }}"),
         "{mise:?}"
     );
+    // mise.lock's versions and checksums, and an error where it has no entry
+    // for the runner's platform (ADR 0002). Given here, not left to
+    // mise-action's own detection of the lock, which can turn off unseen.
+    assert_eq!(field(&mise, "install_args"), Some("--locked"), "{mise:?}");
     let strategy = block(&job, "strategy", 4);
     assert_eq!(children(&strategy, "matrix", 6), ["os", "include"]);
     // The runners, from the matrix's own os list, none empty.

@@ -85,6 +85,12 @@
 //     toolchain add, target add, component add) is refused. Not seen:
 //     matrix and env values (rb-sys-dock's setup, which runs target add)
 //     and rustup by a name built from variables.
+// 18. every jdx/mise-action (any case) that installs, so has no `install:
+//     false`, has install_args, a string one of whose words is `--locked`:
+//     mise.lock's versions and checksums, and an error where it has no
+//     entry for the platform (ADR 0002). mise-action adds --locked itself
+//     once it finds the lock; this keeps that from turning off unseen. Not
+//     seen: `bootstrap: true`, which runs `mise bootstrap` instead.
 // Names every problem on stderr and exits 1; prints `<file>: N jobs, every
 // rule holds` and exits 0 when there is none; exits 2 on bad usage or a file
 // that isn't a workflow.
@@ -453,6 +459,13 @@ for (const name of names) {
     if (refusedWhy) say(`${name} uses ${uses.split("@")[0]}, which ${refusedWhy}`);
     if (MISE_ACTION.test(uses) && !(pinnedTo(inputs.version, MISE_VERSION, workflowEnv) && pinnedTo(inputs.sha256, SHA256, workflowEnv))) {
       say(`${name}: jdx/mise-action needs version: X.Y.Z and sha256: 64 hex digits, as literals, workflow env values or per-runner branches of them`);
+    }
+    if (
+      MISE_ACTION.test(uses) &&
+      inputs.install !== false &&
+      !(typeof inputs.install_args === "string" && inputs.install_args.split(/\s+/).includes("--locked"))
+    ) {
+      say(`${name}: jdx/mise-action needs install_args with --locked, or install: false`);
     }
     if (MISE_ACTION.test(uses) && inputs.cache !== false) {
       say(`${name}: jdx/mise-action caches unless given cache: false`);

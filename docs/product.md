@@ -1177,7 +1177,9 @@ In the Lean model (§9), not about the code:
 **TypeScript**
 
 - nmax needs Node 24 or later (`Error.isError`); loading it on an older Node throws, naming the minimum. Tested on
-  Node 26 and Bun 1.4.4, darwin-arm64, vitest 5.1.0. Bun's differences are in [typescript.md](typescript.md).
+  Node 26 and Bun 1.4.4, darwin-arm64, vitest 5.1.0. 0.6.0 from npm has been seen running on Node 24, Linux x64 and
+  macOS arm64, in a consumer's CI (2026-12-13; [typescript.md](typescript.md), "Install"). Bun's differences are in
+  [typescript.md](typescript.md).
 - A claim, source claim or assumption registers its tests only in the file that declares it, at its top level, while
   vitest collects that file. It is refused when declared in a helper module, from `eval`'d code, while a test runs,
   after collection, inside a `describe` of a test file another imports, or from another test file (naming both
@@ -1318,7 +1320,7 @@ a perturbation-only clause). A three-clause `needs` chain is covered in Lean by 
 | Ruby wrapper, on RSpec | built |
 | Strict mode and own-code stand-ins | built in Python and Ruby; Rust and TypeScript have none |
 | Stand-in arguments | not built |
-| Platforms | darwin-arm64 only; nothing built or run on Linux yet; Windows not supported |
+| Platforms | darwin-arm64; 0.6.0's x86_64 Linux wheel, gem and npm package seen running in a consumer's CI (2026-12-13: [python.md](python.md), [ruby.md](ruby.md), [typescript.md](typescript.md)); Windows not supported |
 | Packages | not on public registries yet; install as the [README](../README.md) says |
 | Old CLI (`nmax check` over `vendor-claims.toml`) | still ships, until repositories have moved off it ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md)) |
 | CI | pull requests run the gate's suites they need on GitHub-hosted Linux (x86_64, arm64) and macOS; `just check` runs it locally ([building.md](building.md)) |
@@ -1331,3 +1333,25 @@ Each release is in [CHANGELOG.md](../CHANGELOG.md).
 1. Publish the packages on public registries.
 2. Move existing repositories' claims from `vendor-claims.toml` onto nmax. When the old CLI retires is not planned
    yet.
+
+**Backlog** (recorded, not scheduled):
+
+1. **Every claim names the product code that relies on it** (the user, 2026-12-13).
+   - Each [claim](glossary.md#claim) names its relying code: the function, method or other unique qualifier in the
+     consumer's codebase that depends on the fact.
+   - The field is required: `nmax check` refuses a claim with no relying code.
+   - Ideally the check confirms the named symbol exists.
+   - Why: in a survey of 14 repos' vendor tests, many claims that sounded valuable (e.g. Stripe "a canceled
+     subscription refuses a card update") had no product code relying on them, because the product guards against
+     both outcomes. That stays invisible until someone reads the code, and it misled both the user and the reviewers
+     about what to keep.
+   - It reverses Decision 2, which dropped `relied_on_by`
+     ([migrating-from-vendor-claims.md §4](migrating-from-vendor-claims.md#4-reliance-that-isnt-a-test)). Today nmax
+     refuses a claim through the validation rules (§2); `nmax check` is the old CLI. The intended answers to that
+     decision's two reasons:
+     - Drift: `nmax check` fails when the named function or symbol no longer exists in the consumer's repo, so a
+       rename breaks the check instead of leaving a stale link.
+     - Annotations in product code: the link lives only in the claim. The claim points at the code; the code never
+       points back. Product code carries no nmax markers.
+   - Known limit: the check proves the symbol exists, not that it actually depends on the fact. That stays the
+     [author's word](glossary.md#authors-word), but having to name the code forces the author to look.

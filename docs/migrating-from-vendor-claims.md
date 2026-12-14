@@ -489,26 +489,29 @@ pilots used this layout, each on a branch never merged.
 
 ### Until the Linux builds and public packages land
 
-nmax is tested only on darwin-arm64, and the TypeScript and Ruby packages aren't on a public registry yet and ship
-darwin-arm64 binaries only, so a public consumer's CI can't install it yet:
+Before 0.6.0, the TypeScript and Ruby packages weren't on a public registry and shipped darwin-arm64 binaries only, so
+a public consumer's CI couldn't install nmax. 0.6.0 from the public registries has since run on Linux in a consumer's
+CI (outpunch, 2026-12-13: [python.md](python.md), [ruby.md](ruby.md), [typescript.md](typescript.md)). The routes
+before 0.6.0:
 
-| Language | Route today (nmax's docs) | An install needs | Platforms |
+| Language | Route before 0.6.0 (nmax's docs) | An install needs | Platforms |
 |---|---|---|---|
 | Rust | the crates by git revision over SSH ([README](../README.md#install)): `nmax = { git = "ssh://git@github.com/techycorp/nullius-maximus.git", rev = "<sha>" }` with `[net] git-fetch-with-cli = true` (the C06 patch; Cargo's side is the source claim `crates/nmax/tests/cargo.rs`) | SSH access to the repo | the repo has no CI; no platform but darwin-arm64 is tested |
 | TypeScript | not on a public registry yet ([typescript.md](typescript.md), "Install") | Node 24 or later; vitest `>=5.0 <6` | darwin-arm64: the package ships one addon, `nmax.darwin-arm64.node` (`package.json`'s `files`) |
 | Python | `uv add --dev "nmax @ git+ssh://…@<sha>#subdirectory=bindings/python"`, built on install ([python.md](python.md), "Install") | an SSH key with access, Rust 1.99 or later, Xcode's command-line tools, network to crates.io, PyPI and GitHub; "A CI without that SSH key can't install it" | tested on darwin-arm64 only |
 | Ruby | not on a public registry yet; `just gem-build` builds the arm64-darwin gem ([ruby.md](ruby.md), "Install") | rspec-core `>= 3.13, < 4` | native extensions for Ruby 3.1 to 4.0: built on arm64 Macs; the x86_64-linux and aarch64-linux gems are built only by the release workflow |
 
-- Adding nmax to a public consumer's dev dependencies now breaks every CI job that installs them: PY12's branch
-  stayed local because outpunch's CI can't fetch the `git+ssh` dependency (the archive's py-pilot notes,
-  friction 5). **Assumptions** (no nmax doc or test records them; outpunch's migration assessment raised them):
+- Before 0.6.0, adding nmax to a public consumer's dev dependencies broke every CI job that installs them: PY12's
+  branch stayed local because outpunch's CI couldn't fetch the `git+ssh` dependency (the archive's py-pilot notes,
+  friction 5). On 0.6.0 from PyPI, PY12 ran green in that CI (outpunch PR #10, 2026-12-13; [python.md](python.md)). **Assumptions** (no nmax doc or test records them; outpunch's migration assessment raised them):
   cargo resolves a workspace member's git dev-dependency for every `cargo test` or `cargo clippy` of the workspace;
   `npm ci` and `bundle install` fail while the packages are on no registry the job can reach, even in jobs that run no claims; GitHub gives fork pull
   requests no secrets; `cargo publish` of a crate with a git dev-dependency is affected (not tried).
 - **Node:** nmax needs Node 24 or later (product.md §8), in every job that runs a TypeScript claim file; a product
   that also supports an older Node (outpunch's CI pins Node 22, by its assessment) keeps its claim files out of
-  those jobs, as off Windows below. **Assumption:** since nmax's `engines` says `node >=24`, installing it on Node 22
-  may warn, or fail under engine-strict.
+  those jobs, as off Windows below. Installing it on Node 22 only warns, despite `engines` saying `node >=24`:
+  observed in outpunch's CI, where `npm ci` on Node 22 installed 0.6.0 with an `EBADENGINE` warning (2026-12-13;
+  [typescript.md](typescript.md), "Install"). Engine-strict hasn't been tried.
 - **Fallback, meanwhile:** a [claims harness](glossary.md#claims-harness) per language. Rust's is a Cargo workspace in
   the root's `exclude`, as nmax's own `bindings/ruby/` is. Its limits: it reaches only the product's public API (the C06
   claim, in the crate's own `tests/`, had the same limit and rebuilt a copy of the crate-private TLS connector

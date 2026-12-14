@@ -21,7 +21,10 @@ support (`bundle install --local`, Bundler 2.6.9, RubyGems 3.5.16, 2026-12-12); 
 platform and a remote `gem install` haven't been checked. `gem install --local` of a platform gem for another Ruby
 fails instead. On musl, RubyGems takes the Linux gem, and `require "nmax"` refuses it.
 
-The Linux gems are built in rb-sys-dock's containers by the release workflow; nothing has run on Linux from a gem yet.
+The Linux gems are built in rb-sys-dock's containers by the release workflow. 0.6.0's x86_64-linux gem from RubyGems
+has been seen running in a consumer's CI: outpunch PR #13 installed it and ran its specs, its claims included, green on
+Ruby 3.1, 3.2 and 3.3 on GitHub's ubuntu-26.04 (2026-12-13; run 49156193530, jobs `ruby-test (ubuntu-latest, 3.1)` to
+`3.3`). The aarch64-linux gem, and Ruby 3.4 and 4.0 on Linux, haven't been seen running.
 
 ### webmock
 

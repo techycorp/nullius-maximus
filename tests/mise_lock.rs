@@ -100,19 +100,33 @@ fn nothing_is_locked_that_mise_toml_does_not_pin() {
     assert_eq!(locked, pinned);
 }
 
+/// Every platform an entry locks, the runners' and the variants mise adds
+/// (musl, baseline), has an https URL and a sha256; the runners' three are
+/// all there.
 #[test]
-fn each_tool_has_a_sha256_url_for_each_runner_platform() {
+fn every_locked_platform_has_a_sha256_url_and_each_runner_is_there() {
     let lock = lock();
     let entries = entries(&lock);
     assert!(!entries.is_empty());
     for (tool, list) in &entries {
         for entry in list {
+            let platforms: BTreeMap<&str, &toml::Table> = entry
+                .iter()
+                .filter_map(|(key, value)| {
+                    let platform = key.strip_prefix("platforms.")?;
+                    let table = value
+                        .as_table()
+                        .unwrap_or_else(|| panic!("{tool} {platform}: not a table"));
+                    Some((platform, table))
+                })
+                .collect();
             for platform in PLATFORMS {
-                let key = format!("platforms.{platform}");
-                let p = entry
-                    .get(&key)
-                    .and_then(toml::Value::as_table)
-                    .unwrap_or_else(|| panic!("{tool}: no {platform} entry"));
+                assert!(
+                    platforms.contains_key(platform),
+                    "{tool}: no {platform} entry"
+                );
+            }
+            for (platform, p) in platforms {
                 let url = p.get("url").and_then(toml::Value::as_str);
                 assert!(
                     url.is_some_and(|u| u.starts_with("https://")),

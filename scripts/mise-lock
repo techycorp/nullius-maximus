@@ -6,9 +6,11 @@
 # linux-arm64 and macos-arm64, then again with no platform named, which adds
 # the variants (musl, baseline) mise's own installs would add, so an install
 # leaves the file as it is (docs/releasing.md, Assumptions). Every MISE_*
-# variable is unset and mise's config, data, cache and state dirs are a
-# fresh temp dir, so the user's mise settings (ruby.compile,
-# lockfile_platforms, ...) can't reach the entries CI must match. `just
+# variable is unset, mise's config, data, cache and state dirs are a fresh
+# temp dir and MISE_CEILING_PATHS stops its config search at the repo root,
+# so the user's mise settings (ruby.compile, lockfile_platforms, ...) can't
+# reach the entries CI must match. A .miserc.toml or mise.toml in the repo
+# itself still applies. `just
 # mise-lock` runs it; tested by tests/mise_lock_script.rs.
 set -euo pipefail
 
@@ -28,6 +30,9 @@ export MISE_GLOBAL_CONFIG_FILE="$tmp/config/config.toml"
 export MISE_DATA_DIR="$tmp/data"
 export MISE_CACHE_DIR="$tmp/cache"
 export MISE_STATE_DIR="$tmp/state"
+# No config above the repo root: a worktree's main checkout has its own.
+MISE_CEILING_PATHS="$(dirname "$PWD")"
+export MISE_CEILING_PATHS
 
 scripts/mise-pinned lock --platform linux-x64,linux-arm64,macos-arm64
 scripts/mise-pinned lock

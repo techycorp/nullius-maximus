@@ -26,7 +26,7 @@ fn run() -> (tempfile::TempDir, Vec<String>) {
     write_exec(
         &repo.join("scripts/mise-pinned"),
         &format!(
-            "#!/bin/sh\n{{\n  echo \"args=$*\"\n  echo \"pwd=$(pwd)\"\n  echo \"MISE_RUBY_COMPILE=${{MISE_RUBY_COMPILE-unset}}\"\n  echo \"MISE_ENV=${{MISE_ENV-unset}}\"\n  echo \"MISE_GLOBAL_CONFIG_FILE=${{MISE_GLOBAL_CONFIG_FILE-unset}}\"\n  echo \"MISE_CONFIG_DIR=${{MISE_CONFIG_DIR-unset}}\"\n  echo \"MISE_DATA_DIR=${{MISE_DATA_DIR-unset}}\"\n  echo ---\n}} >> '{}'\n",
+            "#!/bin/sh\n{{\n  echo \"args=$*\"\n  echo \"pwd=$(pwd)\"\n  echo \"MISE_RUBY_COMPILE=${{MISE_RUBY_COMPILE-unset}}\"\n  echo \"MISE_ENV=${{MISE_ENV-unset}}\"\n  echo \"MISE_GLOBAL_CONFIG_FILE=${{MISE_GLOBAL_CONFIG_FILE-unset}}\"\n  echo \"MISE_CONFIG_DIR=${{MISE_CONFIG_DIR-unset}}\"\n  echo \"MISE_DATA_DIR=${{MISE_DATA_DIR-unset}}\"\n  echo \"MISE_CEILING_PATHS=${{MISE_CEILING_PATHS-unset}}\"\n  echo ---\n}} >> '{}'\n",
             log.display()
         ),
     );
@@ -69,6 +69,23 @@ fn it_locks_the_runners_platforms_then_their_variants_from_the_repo_root() {
     for c in &calls {
         let pwd = Path::new(value(c, "pwd")).canonicalize().unwrap();
         assert_eq!(pwd, repo);
+    }
+}
+
+/// mise reads no config above the repo root (a worktree's main checkout
+/// holds a mise.toml of its own): MISE_CEILING_PATHS is the root's parent.
+#[test]
+fn it_reads_no_mise_config_above_the_repo_root() {
+    let (dir, calls) = run();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    for c in &calls {
+        let ceiling = value(c, "MISE_CEILING_PATHS");
+        assert_ne!(ceiling, "unset", "{c}");
+        assert_eq!(
+            Path::new(ceiling).canonicalize().ok(),
+            dir.path().canonicalize().ok(),
+            "{c}"
+        );
     }
 }
 

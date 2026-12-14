@@ -303,6 +303,9 @@ Each quote is from the subject's own docs or code, at a pinned commit and line:
   - [`docs/security.md` L67-L68](https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/docs/security.md#L67-L68):
     "Anything else needs trust, including tool option tables, `[env]`, `[hooks]`," / "`[settings]`, `[tool_alias]`
     and `include`.", why `mise.toml` stays to plain `[tools]` versions.
+  - [the same file, L78, L81](https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/docs/security.md#L78-L81):
+    "Until that config is trusted, the lockfile only pins versions and checksums:" and "where the backend normally
+    would instead of the lockfile's URLs and": on a machine that never ran `mise trust` here, unlike CI.
 - mise-action, at `924e7c5`, the commit `release.yml` pins (read through GitHub's contents API on 2026-12-12)
   - [`src/index.ts` L1059-L1072](https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/src/index.ts#L1059-L1072): `verifyDownloadedMiseAsset` begins
     `if (core.getInput('sha256')) {` then `return`, before "The signed packslip is the primary assertion." and

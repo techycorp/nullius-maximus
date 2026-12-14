@@ -862,6 +862,24 @@ nmax::source!(
 );
 
 nmax::source!(
+    an_untrusted_lock_pins_only_versions_and_checksums,
+    about = "mise:cli",
+    statement = "until a project's config is trusted, its mise.lock only pins versions and checksums, and mise downloads from where the backend normally would instead of the lockfile's URLs",
+    scope = "mise's security docs at the 2026.11.14 commit; a dev machine that never ran `mise trust` in the repo, not CI, where mise-action trusts the workspace (mise_action_says_yes_and_trusts_the_workspace)",
+    version = exact("383f858914918dc951bb052734f8f0b995756388"),
+    sources = [
+        (
+            url = "https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/docs/security.md",
+            quote = "Until that config is trusted, the lockfile only pins versions and checksums:"
+        ),
+        (
+            url = "https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/docs/security.md",
+            quote = "where the backend normally would instead of the lockfile's URLs and"
+        ),
+    ]
+);
+
+nmax::source!(
     settings_in_mise_toml_need_trust,
     about = "mise:cli",
     statement = "a config file's tool option tables, [env], [hooks], [settings], [tool_alias] and include need trust",

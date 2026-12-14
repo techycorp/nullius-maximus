@@ -4,9 +4,10 @@
 # Runs mise VERSION, the version every workflow's jdx/mise-action installs,
 # with the arguments given. The release's raw binary for this platform is
 # downloaded once into ${XDG_CACHE_HOME:-~/.cache}/nmax/mise-<VERSION>/ and
-# its sha256 checked against the workflows' pin on every run; a mismatch is
-# refused and the file kept. Installing a version removes the older ones
-# there. `just mise-lock` and the mise claims' real tier run it. The version
+# its sha256 checked against the workflows' pin on every run. A download
+# with another sha256 is refused and deleted; a cached binary with another
+# sha256 is refused and left for you to remove. Installing a version removes
+# the older version directories there (mise-<digit>…, not symlinks). `just mise-lock` and the mise claims' real tier run it. The version
 # and sums equal ci.yml's and release.yml's (tests/mise_pinned.rs): change
 # them together.
 set -euo pipefail
@@ -53,8 +54,8 @@ if [[ ! -e $bin ]]; then
     chmod +x "$tmp"
     mv "$tmp" "$bin"
     trap - EXIT
-    for old in "$cache"/mise-*; do
-        if [[ -d $old && $old != "$dir" ]]; then
+    for old in "$cache"/mise-[0-9]*; do
+        if [[ -d $old && ! -L $old && $old != "$dir" ]]; then
             rm -rf "$old"
         fi
     done

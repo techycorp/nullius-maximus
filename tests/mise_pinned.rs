@@ -276,6 +276,47 @@ fn a_pinned_download_is_installed_run_and_replaces_older_versions() {
     );
 }
 
+/// Installing removes only older version directories: a sibling that isn't
+/// mise's, a plain file and symlinks (one named like a version) stay, and
+/// what a link points to is untouched.
+#[test]
+fn installing_removes_nothing_but_older_version_directories() {
+    let probe = Setup::new(|t| t);
+    let body = probe.fake_mise();
+    let fake = probe.path().join("fake");
+    std::fs::write(&fake, &body).unwrap();
+    let s = Setup::new(pinned_to(&sha256(&fake)));
+    let cache = s.path().join("cache/nmax");
+    let outside = s.path().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("keep"), "kept\n").unwrap();
+    std::fs::create_dir_all(cache.join("other")).unwrap();
+    std::fs::write(cache.join("other/keep"), "kept\n").unwrap();
+    std::fs::write(cache.join("mise-x"), "kept\n").unwrap();
+    std::os::unix::fs::symlink(&outside, cache.join("mise-link")).unwrap();
+    std::os::unix::fs::symlink(&outside, cache.join("mise-1999.0.0")).unwrap();
+    fake_curl(&s, &body);
+    let out = s.run(&["--version"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(s.version_dir().join("mise").is_file());
+    for file in [cache.join("other/keep"), cache.join("mise-x")] {
+        assert_eq!(kept(&file), Some("kept\n".to_owned()), "{}", file.display());
+    }
+    for link in ["mise-link", "mise-1999.0.0"] {
+        let meta = std::fs::symlink_metadata(cache.join(link));
+        assert!(
+            meta.is_ok_and(|m| m.file_type().is_symlink()),
+            "{link} is gone or no longer a symlink"
+        );
+    }
+    assert_eq!(kept(&outside.join("keep")), Some("kept\n".to_owned()));
+}
+
+/// The file's text, or None when it is gone.
+fn kept(file: &Path) -> Option<String> {
+    std::fs::read_to_string(file).ok()
+}
+
 #[test]
 fn an_unknown_platform_is_refused() {
     let s = Setup::new(|t| t);

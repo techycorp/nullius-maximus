@@ -1,7 +1,8 @@
-# Saves the mise cache (mise.toml's tools and the other Rubies, which are
-# built from source) on master, where every PR's run can restore it: with no
-# CI run on master, a cache a PR saves is seen only by that PR. Runs on a
-# push to master that changes the root config files mise-action hashes
+# Saves the mise cache (mise.toml's tools, as mise.lock locks them, and the
+# other Rubies, which are built from source) on master, where every PR's run
+# can restore it: with no CI run on master, a cache a PR saves is seen only
+# by that PR. Runs on a push to master that changes the root config files
+# (mise.lock among them) mise-action hashes
 # (tests/cache_warm_workflow.rs) or this file, and by hand
 # (workflow_dispatch). Not a test run: it runs no gate, builds nothing
 # else, and no PR waits on it. Its mise steps are ci.yml's check job's,
@@ -99,6 +100,7 @@ jobs:
         with:
           version: 2026.11.14
           sha256: ${{ matrix.mise_sha256 }}
+          install_args: --locked
           cache_save_post: true
           cache_key_prefix: mise-v2
           cache_max_age_days: 0

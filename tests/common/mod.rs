@@ -3,8 +3,31 @@
 
 #![allow(dead_code)]
 
+use std::path::Path;
 use std::process::{Command, Output};
+use std::sync::{Mutex, MutexGuard};
 use std::thread;
+
+/// Held while `write_exec` has a file open for writing and while
+/// `output_within` spawns. A child forked while another thread of the test
+/// binary holds a file open for writing keeps that descriptor until its
+/// exec, and running the file meanwhile fails with ETXTBSY ("Text file
+/// busy"); spawn returns only after the child's exec, so no spawn can
+/// overlap a write.
+static EXEC_FILES: Mutex<()> = Mutex::new(());
+
+fn exec_files() -> MutexGuard<'static, ()> {
+    EXEC_FILES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Writes `text` to `path` (creating its directory) as an executable.
+pub fn write_exec(path: &Path, text: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let _held = exec_files();
+    std::fs::write(path, text).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
 
 pub fn text(o: &Output) -> String {
     format!(
@@ -62,11 +85,13 @@ pub fn bounded_output(mut child: std::process::Child, limit: std::time::Duration
 
 /// `bounded_output` of `cmd`, its stdin closed, for at most 120 s.
 pub fn output_within(cmd: &mut Command) -> Output {
+    let held = exec_files();
     let child = cmd
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
+    drop(held);
     bounded_output(child, std::time::Duration::from_secs(120))
 }

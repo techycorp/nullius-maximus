@@ -5,7 +5,8 @@ in [AGENTS.md](../AGENTS.md), "Commands".
 
 The gate needs mise: `mise.toml` pins Node 26.13.0, bun 1.4.4, uv 0.12.24 and Ruby 3.3.5, and the TS, Python and
 Ruby steps run them through `mise exec --`. A test fails when a TS suite runs on another runtime or version. Rust is
-pinned by `rust-toolchain.toml`.
+pinned by `rust-toolchain.toml`. `mise.lock` holds each tool's download URL and sha256; after changing `mise.toml`,
+run `just mise-lock` and commit both.
 
 ## The gate
 

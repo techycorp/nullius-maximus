@@ -425,7 +425,7 @@ fn a_cache_action_is_refused() {
 fn mise_action_caching_is_refused() {
     let out = check(&broken(
         "          cache: false\n",
-        "          install_args: bun\n",
+        "          working_directory: .\n",
     ));
     assert_refused(
         &out,
@@ -1097,10 +1097,10 @@ fn the_allowed_rustup_lines_pass() {
 #[test]
 fn a_line_invoking_rustup_in_an_actions_input_is_refused() {
     let out = check(&broken(
-        "          cache: false\n",
-        "          cache: false\n          install_args: rustup update\n",
+        "          install_args: --locked\n",
+        "          install_args: --locked rustup update\n",
     ));
-    assert_refused(&out, &format!("{RUSTUP_PROBLEM}rustup update"));
+    assert_refused(&out, &format!("{RUSTUP_PROBLEM}--locked rustup update"));
 }
 
 // 13. Every run step's shell is bash -eo pipefail (GitHub's `shell: bash`);
@@ -1420,4 +1420,49 @@ fn gem_push_without_its_host_is_refused() {
         &out,
         "publish-rubygems: gem push without --host https://rubygems.org",
     );
+}
+
+// 18. Every mise-action that installs does so with --locked.
+
+const LOCKED_PROBLEM: &str =
+    "build: jdx/mise-action needs install_args with --locked, or install: false";
+const LOCKED_LINE: &str = "          install_args: --locked\n";
+
+#[test]
+fn mise_action_installing_without_locked_is_refused() {
+    for args in [
+        "",
+        "          install_args: bun\n",
+        "          install_args: bun--locked\n",
+    ] {
+        let out = check(&broken(LOCKED_LINE, args));
+        assert_refused(&out, LOCKED_PROBLEM);
+    }
+}
+
+#[test]
+fn mise_action_with_locked_tools_or_installing_nothing_passes() {
+    for args in [
+        "          install_args: --locked bun node\n",
+        "          install: false\n",
+    ] {
+        assert_passes(&check(&broken(LOCKED_LINE, args)), 6);
+    }
+}
+
+/// A pull request changing a root build-tool pin runs the dry run, which
+/// installs and builds with it: mise.toml, mise.lock, rust-toolchain.toml.
+#[test]
+fn a_change_to_a_build_tool_pin_runs_the_dry_run() {
+    let text = std::fs::read_to_string(root().join(".github/workflows/release.yml")).unwrap();
+    let paths: Vec<&str> = text
+        .lines()
+        .skip_while(|l| *l != "  pull_request:")
+        .skip(2)
+        .take_while(|l| l.starts_with("      - "))
+        .map(|l| l.trim_start_matches("      - ").trim_matches('"'))
+        .collect();
+    for pin in ["mise.toml", "mise.lock", "rust-toolchain.toml"] {
+        assert!(paths.contains(&pin), "{pin} isn't in {paths:?}");
+    }
 }

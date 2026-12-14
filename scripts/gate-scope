@@ -30,7 +30,7 @@
 #   bindings/node/**: node; bindings/python/**: python; bindings/ruby/**: ruby
 #   src/**, tests/**, nmax-assumptions, package-files.txt: rust
 #   anything else (crates/, justfile, scripts/, .github/, mise.toml,
-#   release/, any unknown path): all
+#   mise.lock, release/, any unknown path): all
 # A *.md inside a code dir is that dir's code.
 # Bash 3.2 (macOS's /bin/bash) runs it too: no mapfile, no associative arrays.
 set -euo pipefail

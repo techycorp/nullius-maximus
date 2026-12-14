@@ -1333,3 +1333,19 @@ Each release is in [CHANGELOG.md](../CHANGELOG.md).
 1. Publish the packages on public registries.
 2. Move existing repositories' claims from `vendor-claims.toml` onto nmax. When the old CLI retires is not planned
    yet.
+
+**Backlog** (recorded, not scheduled):
+
+1. **Every claim names the product code that relies on it** (the user, 2026-12-13).
+   - Each [claim](glossary.md#claim) names its relying code: the function, method or other unique qualifier in the
+     consumer's codebase that depends on the fact.
+   - The field is required: `nmax check` refuses a claim with no relying code.
+   - Ideally the check confirms the named symbol exists.
+   - Why: in a survey of 14 repos' vendor tests, many claims that sounded valuable (e.g. Stripe "a canceled
+     subscription refuses a card update") had no product code relying on them, because the product guards against
+     both outcomes. That stays invisible until someone reads the code, and it misled both the user and the reviewers
+     about what to keep.
+   - It reverses Decision 2, which dropped `relied_on_by`
+     ([migrating-from-vendor-claims.md §4](migrating-from-vendor-claims.md#4-reliance-that-isnt-a-test)); the design
+     answers that decision's two reasons: keeping the field in sync, and checking it without nmax annotations in
+     production code. Today nmax refuses a claim through the validation rules (§2); `nmax check` is the old CLI.

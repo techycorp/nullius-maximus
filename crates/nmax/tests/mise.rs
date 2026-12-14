@@ -276,7 +276,9 @@ fn all_installed() -> Vec<String> {
     TOOLS.iter().map(|(_, bin)| (*bin).to_owned()).collect()
 }
 
-/// A changed sum for each tool on this platform, as a tampered lock gives.
+/// A changed sum for each tool on this platform, as a tampered lock gives:
+/// all ten values distinct (good digit i, bad digit i+5), so a swapped
+/// report fails on the Expected line alone.
 fn host_sums() -> Vec<Sum> {
     TOOLS
         .iter()
@@ -284,8 +286,8 @@ fn host_sums() -> Vec<Sum> {
         .map(|(i, (tool, _))| Sum {
             tool: (*tool).to_owned(),
             platform: host_platform().to_owned(),
-            good: format!("{i}").repeat(64),
-            bad: other_hex(char::from(b'0' + i as u8)).to_string().repeat(64),
+            good: i.to_string().repeat(64),
+            bad: (i + 5).to_string().repeat(64),
         })
         .collect()
 }

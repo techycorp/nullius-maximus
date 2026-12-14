@@ -329,7 +329,8 @@ ts-build:
 # the package registries the release scripts ask (network, through Bun, so
 # under `mise exec --`), GitHub's docs on dispatching a workflow
 # (network) and mise's lockfile (scripts/mise-pinned's mise in temp
-# projects: several hundred MB of downloads, about a minute; network); then nmax's TypeScript, Ruby and Python claims under
+# projects: several hundred MB of downloads, about a minute; network);
+# then nmax's TypeScript, Ruby and Python claims under
 # nmax-real-guard, which fails unless every listed nmax_real ran. Fails if a
 # test binary would run no real-tier test: each listing uses the run's own
 # arguments and filter, captured, never piped. The TS run builds nothing: it

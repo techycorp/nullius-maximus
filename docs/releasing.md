@@ -280,8 +280,9 @@ Each quote is from the subject's own docs or code, at a pinned commit and line:
   - [the same file, L563-L564](https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/docs/dev-tools/mise-lock.md#L563-L564):
     "mise compares a marked checksum with the file after a real download, as it does" / "any checksum, but never uses
     it to reuse a kept download.", for cargo-about's `checksum_source = "mise-versions"` entries.
-  - [the same file, L592](https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/docs/dev-tools/mise-lock.md#L592):
-    "restored CI cache or a shared extraction store is trusted as is."
+  - [the same file, L591-L592](https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/docs/dev-tools/mise-lock.md#L591-L592):
+    "verifies what mise downloads, not what is already on disk" and "restored CI cache or a shared extraction store is
+    trusted as is."
   - [`src/lockfile.rs` L223, L1881](https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/src/lockfile.rs#L223):
     `pub const CURRENT_LOCKFILE_VERSION: u32 = 4;` and "unsupported lockfile version {lockfile_version}; this mise
     supports up to version {CURRENT_LOCKFILE_VERSION}".
@@ -291,10 +292,14 @@ Each quote is from the subject's own docs or code, at a pinned commit and line:
     `self.install_cmd(ctx, &tv).await?.execute()?;`, and "such as Ruby, the lockfile doesn't vouch for the compiled
     output, and a tool".
   - [`src/backend/static_helpers.rs` L1172](https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/src/backend/static_helpers.rs#L1172),
-    [`src/plugins/core/ruby.rs` L686, L694, L718](https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/src/plugins/core/ruby.rs#L686-L718)
+    [`src/plugins/core/ruby.rs` L686, L694-L695, L709-L710, L718](https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/src/plugins/core/ruby.rs#L686-L718)
     and [`src/plugins/core/ruby_lock.rs` L236](https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/src/plugins/core/ruby_lock.rs#L236):
     the locked checksum only at the locked URL, the fallback "locked build revision {tag} not found, finding latest",
-    and the release digest and attestation checks a precompiled Ruby gets.
+    the release digest check, and the attestation check ("Ok(false) if skipped"), reused instead when the lock's entry
+    at that URL has a checksum and provenance (`reuse_provenance`).
+  - [`settings.toml` L434, L447](https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/settings.toml#L434-L447):
+    "Directories where mise stops searching parent directories for config files." and `env = "MISE_CEILING_PATHS"`,
+    which `scripts/mise-lock` sets to the repo root's parent.
   - [`docs/security.md` L67-L68](https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/docs/security.md#L67-L68):
     "Anything else needs trust, including tool option tables, `[env]`, `[hooks]`," / "`[settings]`, `[tool_alias]`
     and `include`.", why `mise.toml` stays to plain `[tools]` versions.
@@ -320,8 +325,9 @@ Each quote is from the subject's own docs or code, at a pinned commit and line:
     ([`dist/index.js` L142241](https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/dist/index.js#L142241)):
     `return hasMiseLockFile(getCwd())`, the auto-detection that adds `--locked` once `mise.lock` exists;
     `release.yml`, `ci.yml` and `cache-warm.yml` give `--locked` themselves so it can't turn off unseen.
-  - [`src/index.ts` L410-L411](https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/src/index.ts#L410-L411)
-    ([`dist/index.js` L141312-L141313](https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/dist/index.js#L141312-L141313)):
+  - [`src/index.ts` L381, L383, L410-L411](https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/src/index.ts#L381-L411)
+    ([`dist/index.js` L141288, L141290, L141312-L141313](https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/dist/index.js#L141288-L141313)):
+    "Export a default only when the caller has not already set it.", `if (!process.env[k]) {`, then
     `set('MISE_TRUSTED_CONFIG_PATHS', process.cwd())` and `set('MISE_YES', '1')`, which the real tier's mise claims
     set too.
 - npm
@@ -447,7 +453,8 @@ Observed in the release dry runs on 2026-12-12: run 49042023826 (dry run 1), 490
   `https://github.com/jdx/mise/releases/download/v2026.11.14/mise-v2026.11.14-<platform>`, the asset names
   `gh api repos/jdx/mise/releases/tags/v2026.11.14` listed (2026-12-13). A wrong URL fails on the sha256.
 - **`mise.lock`:** every tool in `mise.toml` is locked (version, URL and sha256 per platform) and every mise-action
-  installs with `--locked`. Not locked: the other Rubies, installed by version (gem-darwin's ABIs). The lock's
+  that installs does so with `--locked` (gem-darwin's, with `install: false`, runs `mise install --locked ruby@3.3.5`
+  itself). Not locked: the other Rubies, installed by version (gem-darwin's ABIs). The lock's
   checksum doesn't reach a Ruby built from source (3.1.7, by ruby-build). For a precompiled Ruby (3.3.5), mise
   compares the locked checksum only when the build it resolves is at the locked URL; if that build revision is gone it
   takes the newest one, still checked against the release's digest and its GitHub artifact attestation, but not

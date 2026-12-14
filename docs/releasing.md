@@ -109,6 +109,10 @@ Do these first: the steps after them start clocks (npm's 2 days, RubyGems' 12 ho
    gh run watch <databaseId> --repo techycorp/nullius-maximus --exit-status   # exits 0 only if the run succeeds
    ```
 
+   node-pack dry-runs `npm publish` only for a version not yet on npm: for one already there it logs a warning per
+   package (`... is already on npm; not publishing it again`) and checks nothing more, since npm refuses even a dry run
+   of a published version.
+
    Its `headSha` is the commit to tag.
 
 3. **The `release` environment** (Settings → Environments → `release`):
@@ -474,6 +478,15 @@ Observed in the release dry runs on 2026-12-12: run 49042023826 (dry run 1), 490
   `mise.toml` (2026-12-13); `tests/mise_lock.rs` catches it instead.
 - **rustup-init 1.29.3:** the two sha256 values in `release.yml` are the published `.sha256` files'; our own hash of
   each download agreed (2026-12-12).
+- **npm's refusal of a published version:** `npm publish --dry-run` of a version already on npm fails, with
+  `npm error You cannot publish over the previously published versions: 0.6.0.` and exit code 1 (node-pack in run
+  49214820784, 2026-12-14, with node 26.13.0 as its log shows, so npm 11.20.0, the npm that
+  <https://nodejs.org/dist/index.json> lists for node v26.13.0; the run doesn't print npm's version). So node-pack's dry run goes through `publish-if-missing`, which skips a version the registry
+  answers 200 for; its step fails on any non-zero exit of npm, assumed for every other npm error (only this one was
+  seen).
+- **A version unpublished from npm:** the registry answers 404 for it, yet npm refuses to reuse its number, so
+  `publish-if-missing` would run node-pack's dry run for it and the step would go red. Not seen; accepted, since the
+  red is visible and the version must be bumped anyway.
 - **npm's tarball argument:** npm reads `dist/a.tgz` as the GitHub repo `dist/a.tgz` and fails to fetch it; a
   `./dist/` path is read as a file. Seen in dry run 2's node-pack.
 - **The commit compiled in:** the darwin wheel of dry run 3 held `0.6.0commit<sha>features`, the commit followed by

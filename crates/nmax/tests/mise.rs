@@ -5,7 +5,8 @@
 //! on stand-ins in `just check`; the real tier runs mise 2026.11.14, the
 //! workflows' pin, through scripts/mise-pinned in `just real`, in a temp
 //! project holding the repo's mise.toml and mise.lock, with mise's dirs in
-//! the temp dir. It downloads five tools (about 110 MB) twice per run.
+//! the temp dir. Each run that installs downloads the five tools afresh
+//! (about 120 MB), several hundred MB in all.
 //! What mise and mise-action say about the rest is quoted as source claims
 //! at the pinned commits; what was only seen is an assumption.
 
@@ -659,11 +660,26 @@ nmax::source!(
 nmax::source!(
     mise_action_says_yes_and_trusts_the_workspace,
     about = "mise-action",
-    statement =
-        "mise-action sets MISE_TRUSTED_CONFIG_PATHS to its working directory and MISE_YES to 1",
-    scope = "mise-action's code at the pinned commit, dist/index.js and src/; the real tier's runs set both the same way",
+    statement = "mise-action sets MISE_TRUSTED_CONFIG_PATHS to its working directory and MISE_YES to 1, each unless already set",
+    scope = "mise-action's code at the pinned commit, dist/index.js and src/; no workflow here sets either, and the real tier's runs set both the same way",
     version = exact("924e7c586e33d7d4bae9c14e26c5d22e2beb6e78"),
     sources = [
+        (
+            url = "https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/dist/index.js",
+            quote = "/** Export a default only when the caller has not already set it. */"
+        ),
+        (
+            url = "https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/dist/index.js",
+            quote = "if (!process.env[k]) {"
+        ),
+        (
+            url = "https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/src/index.ts",
+            quote = "/** Export a default only when the caller has not already set it. */"
+        ),
+        (
+            url = "https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/src/index.ts",
+            quote = "if (!process.env[k]) {"
+        ),
         (
             url = "https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/dist/index.js",
             quote = "set('MISE_TRUSTED_CONFIG_PATHS', process.cwd());"
@@ -729,14 +745,19 @@ nmax::source!(
 nmax::source!(
     a_restored_cache_is_trusted_as_is,
     about = "mise:cli",
-    statement =
-        "a restored CI cache is trusted as is: mise.lock checks downloads, not installed tools",
+    statement = "mise.lock verifies what mise downloads, not what is already on disk; a restored CI cache is trusted as is",
     scope = "mise's lockfile docs at the 2026.11.14 commit; the CI and cache-warm caches are keyed by mise.lock among other files, so a changed lock installs afresh",
     version = exact("383f858914918dc951bb052734f8f0b995756388"),
-    sources = [(
-        url = "https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/docs/dev-tools/mise-lock.md",
-        quote = "restored CI cache or a shared extraction store is trusted as is."
-    )]
+    sources = [
+        (
+            url = "https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/docs/dev-tools/mise-lock.md",
+            quote = "verifies what mise downloads, not what is already on disk"
+        ),
+        (
+            url = "https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/docs/dev-tools/mise-lock.md",
+            quote = "restored CI cache or a shared extraction store is trusted as is."
+        ),
+    ]
 );
 
 nmax::source!(
@@ -783,7 +804,7 @@ nmax::source!(
 nmax::source!(
     a_precompiled_ruby_is_held_to_the_lock_at_its_url,
     about = "mise:cli",
-    statement = "for a precompiled Ruby, mise compares the lockfile's checksum only when the lock's URL is the one it downloads; a locked build revision it can't find gives way to the latest; the download is checked against the release's sha256 when it gives one, and its GitHub artifact attestations are verified when not reused from the lock",
+    statement = "for a precompiled Ruby, mise compares the lockfile's checksum only when the lock's URL is the one it downloads; a locked build revision it can't find gives way to the latest; the download is checked against the release's sha256 when it gives one; its GitHub artifact attestations are verified (or the check skipped) unless the lock's entry at that URL has a checksum and provenance, which are then reused",
     scope = "mise's code at the 2026.11.14 commit; mise.toml's Ruby 3.3.5 is locked at build revision 3.3.5-6",
     version = exact("383f858914918dc951bb052734f8f0b995756388"),
     sources = [
@@ -805,7 +826,37 @@ nmax::source!(
         ),
         (
             url = "https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/src/plugins/core/ruby.rs",
+            quote = "let reuse_provenance = locked_info.is_some_and(|info| info.has_checksum_and_provenance())"
+        ),
+        (
+            url = "https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/src/plugins/core/ruby.rs",
+            quote = "// Returns Ok(true) if verified, Ok(false) if skipped, Err if failed"
+        ),
+        (
+            url = "https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/src/plugins/core/ruby.rs",
+            quote = "let verified = if reuse_provenance {"
+        ),
+        (
+            url = "https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/src/plugins/core/ruby.rs",
             quote = "self.verify_github_artifact_attestations(ctx.pr.as_ref(), &tarball_path, &tv.version)"
+        ),
+    ]
+);
+
+nmax::source!(
+    a_ceiling_stops_the_config_search,
+    about = "mise:cli",
+    statement = "MISE_CEILING_PATHS names directories where mise stops searching parent directories for config files",
+    scope = "mise's settings at the 2026.11.14 commit; scripts/mise-lock sets it to the repo root's parent",
+    version = exact("383f858914918dc951bb052734f8f0b995756388"),
+    sources = [
+        (
+            url = "https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/settings.toml",
+            quote = "description = \"Directories where mise stops searching parent directories for config files.\""
+        ),
+        (
+            url = "https://github.com/jdx/mise/blob/383f858914918dc951bb052734f8f0b995756388/settings.toml",
+            quote = "env = \"MISE_CEILING_PATHS\""
         ),
     ]
 );
@@ -841,4 +892,11 @@ nmax::assumption!(
     about = "mise:cli",
     statement = "after mise lock --platform linux-x64,linux-arm64,macos-arm64 then a plain mise lock, an unlocked mise install of every tool and another mise lock leave mise.lock byte-identical, while after the first pass alone the install adds musl and baseline entries",
     context = "seen with mise 2026.11.14, macos-arm64, isolated dirs, 2026-12-13; why scripts/mise-lock runs two passes"
+);
+
+nmax::assumption!(
+    locked_installs_refuse_alike_on_the_runners,
+    about = "mise:cli",
+    statement = "mise 2026.11.14 refuses a changed sha256, a tool without an entry and a missing lock on linux-x64 and linux-arm64, in the manylinux_2_28 containers, and with a bare `mise install --locked` (no tools named, the form ci.yml and cache-warm.yml run), as it does on macos-arm64 with the tools named",
+    context = "not run: the real tier's refusals ran on macos-arm64 with tools named (2026-12-13); the PR's CI and release dry run show locked installs succeeding on those runners and in that form, not refusing"
 );

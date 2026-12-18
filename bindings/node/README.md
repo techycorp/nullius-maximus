@@ -6,7 +6,13 @@ from the system's own docs, or a plain note that the belief is only an assumptio
 
 ## Install
 
-Not on a public registry yet.
+```sh
+npm install --save-dev @techycorp/nmax vitest vite
+```
+
+vitest is a peer dependency (`>=5.0 <6`), not optional: nmax's claims register and run as vitest tests. vite is
+needed because vitest requires it. nmax needs Node 24 or later. Prebuilt addons cover linux-x64-gnu, linux-arm64-gnu
+and darwin-arm64 only.
 
 ## Example
 

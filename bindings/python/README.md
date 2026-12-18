@@ -7,8 +7,12 @@ from the system's own docs, or a plain note that the belief is only an assumptio
 ## Install
 
 ```sh
-uv add --dev "nmax @ git+ssh://git@github.com/techycorp/nullius-maximus.git@<sha>#subdirectory=bindings/python"
+pip install nmax
 ```
+
+or `uv add --dev nmax`. The wheels are abi3, for manylinux_2_28 x86_64 and aarch64 and macOS arm64, with no source
+distribution. To take an unreleased commit instead, see the Python guide's "From a commit":
+https://github.com/techycorp/nullius-maximus/blob/master/docs/python.md#from-a-commit.
 
 ## Example
 

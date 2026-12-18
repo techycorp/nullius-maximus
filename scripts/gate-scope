@@ -18,13 +18,12 @@
 # Paths are the repo root's, wherever it runs from.
 # --paths: the paths given.
 #
-# Per path, first match wins:
-#   README.md: all (the README example tests and the root crate's package)
+# Per path, first match wins. A doc gives exactly the suites whose code
+# reads it, and nothing when none does (tests/gate_scope.rs checks it):
+#   README.md: all (each suite's README example test reads it, and the root
+#   crate's package holds it)
 #   CHANGELOG.md: always (scripts/version-check reads it)
-#   docs/python.md: python, whose example tests read it
-#   docs/product.md: python reads it; node and ruby, whose product examples
-#   name it, are included to be safe (tests/gate_scope.rs finds each doc a
-#   tracked file names by its literal file name)
+#   docs/python.md, docs/product.md: python, whose example tests read them
 #   other docs/**, and other *.md at the root: nothing
 #   Cargo.toml, Cargo.lock or THIRD-PARTY-NOTICES anywhere: all
 #   bindings/node/**: node; bindings/python/**: python; bindings/ruby/**: ruby
@@ -45,8 +44,7 @@ suite_of() {
     case $1 in
     README.md) echo all ;;
     CHANGELOG.md) echo always ;;
-    docs/python.md) echo python ;;
-    docs/product.md) echo node python ruby ;;
+    docs/python.md | docs/product.md) echo python ;;
     docs/*) ;;
     */*.md) suite_of_code "$1" ;;
     *.md) ;;

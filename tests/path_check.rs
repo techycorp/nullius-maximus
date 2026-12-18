@@ -13,8 +13,12 @@
 //! and the sysroot, ascending by prefix length (rustc applies the last
 //! matching remap), refusing a path holding whitespace.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+
+use common::{output_within, write_exec};
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -52,8 +56,7 @@ fn fake_rustc(name: &str, sysroot: Option<&str>) -> String {
         None => "#!/bin/sh\necho 'error: no toolchain' >&2\nexit 1\n".to_string(),
     };
     let rustc = dir.join("rustc");
-    std::fs::write(&rustc, body).unwrap();
-    std::fs::set_permissions(&rustc, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    write_exec(&rustc, &body);
     format!("{}:{}", dir.display(), std::env::var("PATH").unwrap())
 }
 
@@ -64,7 +67,7 @@ fn path_check_with(args: &[&str], path: Option<&str>) -> Output {
     if let Some(p) = path {
         cmd.env("PATH", p);
     }
-    cmd.output().unwrap()
+    output_within(&mut cmd)
 }
 
 /// path-check with `args` and the given sysroot, so no rustc runs.
@@ -87,7 +90,7 @@ fn path_check(root: &Path, files: &[&Path], cargo_home: Option<&str>) -> Output 
     if let Some(home) = cargo_home {
         cmd.env("CARGO_HOME", home);
     }
-    cmd.output().unwrap()
+    output_within(&mut cmd)
 }
 
 fn stderr(o: &Output) -> String {
@@ -454,10 +457,7 @@ fn path_check_must_name_at_most_five_paths_per_file_and_count_them_all() {
 #[test]
 fn path_check_must_refuse_running_without_a_root_or_a_file() {
     for args in [vec![], vec!["--root", "/opt/build"]] {
-        let out = Command::new(root().join("scripts/path-check"))
-            .args(&args)
-            .output()
-            .unwrap();
+        let out = output_within(Command::new(root().join("scripts/path-check")).args(&args));
         assert_eq!(
             stderr(&out),
             "path-check: usage: path-check --root <dir> [--root <dir>]... [--sysroot <dir>] [--expect-remapped | --root-only] FILE... | --print-patterns\n"
@@ -472,16 +472,16 @@ fn remap(script: &Path, cargo_home: &str, extra: &[(&str, &str)]) -> Output {
     for (k, v) in extra {
         cmd.env(k, v);
     }
-    cmd.output().unwrap()
+    output_within(&mut cmd)
 }
 
 /// The sysroot rustc reports in `dir`, as the script asks for it.
 fn sysroot(dir: &Path) -> String {
-    let out = Command::new("rustc")
-        .args(["--print", "sysroot"])
-        .current_dir(dir)
-        .output()
-        .unwrap();
+    let out = output_within(
+        Command::new("rustc")
+            .args(["--print", "sysroot"])
+            .current_dir(dir),
+    );
     assert!(out.status.success(), "{}", stderr(&out));
     String::from_utf8(out.stdout).unwrap().trim().to_string()
 }
@@ -526,11 +526,11 @@ fn remap_rustflags_must_print_root_cargo_home_and_sysroot_ascending_by_length() 
 #[test]
 fn remap_rustflags_must_join_the_flags_with_spaces_for_rustflags() {
     let script = root().join("scripts/remap-rustflags");
-    let out = Command::new(&script)
-        .arg("--rustflags")
-        .env("CARGO_HOME", "/x/cargo")
-        .output()
-        .unwrap();
+    let out = output_within(
+        Command::new(&script)
+            .arg("--rustflags")
+            .env("CARGO_HOME", "/x/cargo"),
+    );
     assert!(out.status.success(), "{}", stderr(&out));
     let want = expected(&repo_roots(), "/x/cargo", &sysroot(&root())).join(" ");
     assert_eq!(stdout(&out), format!("{want}\n"));
@@ -549,10 +549,9 @@ fn remap_rustflags_must_take_the_root_from_its_own_location_not_github_workspace
 
 /// A copy of remap-rustflags at `<dir>/<name>/scripts/remap-rustflags`.
 fn copy_script(dir: &Path, name: &str) -> PathBuf {
-    let scripts = dir.join(name).join("scripts");
-    std::fs::create_dir_all(&scripts).unwrap();
-    let script = scripts.join("remap-rustflags");
-    std::fs::copy(root().join("scripts/remap-rustflags"), &script).unwrap();
+    let script = dir.join(name).join("scripts/remap-rustflags");
+    let text = std::fs::read_to_string(root().join("scripts/remap-rustflags")).unwrap();
+    write_exec(&script, &text);
     script
 }
 

@@ -4,6 +4,7 @@ require "fileutils"
 require "open3"
 require "rbconfig"
 require "rubygems/package"
+require "tmpdir"
 
 # Installs and inspects gems in throwaway GEM_HOMEs, each in a spawned `gem`
 # outside this run's Bundler. Used by gem_files_spec.rb.
@@ -15,16 +16,36 @@ module GemChecks
     defined?(Bundler) ? Bundler.unbundled_env : ENV.to_h
   end
 
+  # The cached .gem files of this run's rspec-support and rspec-core, in that
+  # order: the gem's runtime dependency and its own.
+  def rspec_core_gems
+    %w[rspec-support rspec-core].map do |name|
+      file = Gem.loaded_specs.fetch(name).cache_file
+      raise "no cached #{name} gem at #{file}" unless File.file?(file)
+
+      file
+    end
+  end
+
   # `gem install --local` of the .gem file at `gem` into `home`, with GEM_PATH
-  # holding only `home`; returns `home`.
-  def local_install(gem, home)
+  # holding only `home`, run in a directory holding only copies of the .gem
+  # files `deps`, where `--local` finds the dependencies it installs; returns
+  # `home`.
+  def local_install(gem, home, deps: rspec_core_gems)
     FileUtils.mkdir_p(home)
     env = unbundled_env.merge("GEM_HOME" => home, "GEM_PATH" => home)
-    out, status = Open3.capture2e(env, File.join(RbConfig::CONFIG["bindir"], "gem"), "install", "--local",
-                                  "--no-document", "--install-dir", home, gem, unsetenv_others: true)
-    raise "gem install --local #{File.basename(gem)} failed:\n#{out}" unless status.success?
-
+    Dir.mktmpdir("nmax-local-gems-") do |local|
+      FileUtils.cp(deps, local)
+      out, status = Open3.capture2e(env, File.join(RbConfig::CONFIG["bindir"], "gem"), "install", "--local",
+                                    "--no-document", "--install-dir", home, gem, chdir: local, unsetenv_others: true)
+      raise "gem install --local #{File.basename(gem)} failed:\n#{out}" unless status.success?
+    end
     home
+  end
+
+  # The full names of the gems installed in `home`.
+  def installed(home)
+    Dir.children(File.join(home, "specifications")).map { |f| f.delete_suffix(".gemspec") }.sort
   end
 
   # The files an install compiled into `home`'s extensions dir.

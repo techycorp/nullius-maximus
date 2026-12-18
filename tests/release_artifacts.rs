@@ -467,11 +467,12 @@ fn tar(dir: &Path, top: &str, format: &str, out: &Path) {
         .arg(top));
 }
 
-/// A runtime dependency a fixture gem declares: its name and requirements.
-type Dep<'a> = (&'a str, &'a [&'a str]);
+/// A dependency a fixture gem declares: its name, requirements and type
+/// (`runtime` or `development`).
+type Dep<'a> = (&'a str, &'a [&'a str], &'a str);
 
 /// What every gem nmax ships declares, as nmax.gemspec does.
-const RSPEC_CORE: Dep = ("rspec-core", &[">= 3.13", "< 4"]);
+const RSPEC_CORE: Dep = ("rspec-core", &[">= 3.13", "< 4"], "runtime");
 
 /// A .gem of `stage`'s files for `platform`, built by RubyGems itself.
 fn gem(stage: &Stage, platform: &str, out: &Path) {
@@ -483,7 +484,7 @@ fn gem_spec(stage: &Stage, platform: &str, version: &str, description: &str, out
     gem_with(stage, platform, version, description, &[RSPEC_CORE], out);
 }
 
-/// `gem_spec` declaring `deps` as its runtime dependencies.
+/// `gem_spec` declaring `deps` as its dependencies.
 fn gem_with(
     stage: &Stage,
     platform: &str,
@@ -510,7 +511,9 @@ Dir.chdir(dir) do
     s.files = Dir.glob("**/*", File::FNM_DOTMATCH).select { |f| File.file?(f) }.sort
     s.platform = platform
     s.description = description unless description.empty?
-    JSON.parse(deps).each { |name, requirements| s.add_dependency(name, *requirements) }
+    JSON.parse(deps).each do |name, requirements, type|
+      type == "development" ? s.add_development_dependency(name, *requirements) : s.add_dependency(name, *requirements)
+    end
   end
   FileUtils.mv(Gem::Package.build(spec), out)
 end"#,
@@ -1224,7 +1227,7 @@ fn artifact_check_must_name_each_gem_not_declaring_rspec_core() {
 fn artifact_check_must_name_a_gem_declaring_another_rspec_core_range() {
     let dir = artifacts("gem-rspec-core-range");
     let file = gem_file("aarch64-linux");
-    gem_declaring(&dir, &file, &[("rspec-core", &[">= 3.12"])]);
+    gem_declaring(&dir, &file, &[("rspec-core", &[">= 3.12"], "runtime")]);
     assert_refused(
         &dir,
         &check(&dir),
@@ -1238,12 +1241,35 @@ fn artifact_check_must_name_a_gem_declaring_another_rspec_core_range() {
 fn artifact_check_must_name_a_gem_declaring_another_runtime_dependency() {
     let dir = artifacts("gem-extra-dependency");
     let file = format!("techycorp-nmax-{VERSION}.gem");
-    gem_declaring(&dir, &file, &[RSPEC_CORE, ("webmock", &["~> 3.42.0"])]);
+    gem_declaring(
+        &dir,
+        &file,
+        &[RSPEC_CORE, ("webmock", &["~> 3.42.0"], "runtime")],
+    );
     assert_refused(
         &dir,
         &check(&dir),
         &[&format!(
             "{file}: its gemspec declares the runtime dependency webmock, which nmax doesn't"
+        )],
+    );
+}
+
+// A development dependency isn't installed with the gem, so it doesn't count.
+#[test]
+fn artifact_check_must_name_a_gem_declaring_rspec_core_for_development_only() {
+    let dir = artifacts("gem-rspec-core-development");
+    let file = gem_file("x86_64-linux");
+    gem_declaring(
+        &dir,
+        &file,
+        &[("rspec-core", &[">= 3.13", "< 4"], "development")],
+    );
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[&format!(
+            "{file}: its gemspec declares no runtime dependency on rspec-core (>= 3.13, < 4)"
         )],
     );
 }

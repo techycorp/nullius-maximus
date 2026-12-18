@@ -13,8 +13,10 @@ file.
 `gem "techycorp-nmax", group: :test`. `just gem-build` builds the arm64-darwin gem from this repository instead. It
 ships one gem per platform, `arm64-darwin`, `x86_64-linux` and `aarch64-linux` (glibc), each carrying native
 extensions for Ruby 3.1, 3.2, 3.3, 3.4 and 4.0, and a platform-independent fallback gem with none. Every gem declares
-one runtime dependency, rspec-core `>= 3.13, < 4`, so Bundler or `gem install` installs rspec-core with it (since the
-release after 0.6.0; 0.6.0 declared none, so a project needed rspec in its own `Gemfile`).
+one runtime dependency, rspec-core `>= 3.13, < 4` (since the release after 0.6.0; 0.6.0 declared none, so a project
+needed rspec in its own `Gemfile`). `gem install` installs rspec-core with the gem, and Bundler locks an installed
+rspec-core with it, or refuses the bundle when none fits; Bundler fetching rspec-core from rubygems.org hasn't been
+checked.
 
 When Bundler installs the fallback gem, `require "nmax"` raises a message saying why: the platforms and Rubies nmax
 ships for and this one's, and, where this platform and Ruby are supported (a `Gemfile.lock` without the platform),

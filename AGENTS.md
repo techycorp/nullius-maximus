@@ -12,9 +12,9 @@ wrapper per language:
   test code.
 - TypeScript: `bindings/node`, the npm package `@techycorp/nmax`. `claim`, `source` and `assumption` go at a test file's
   top level.
-- Python: `bindings/python`, installed with `uv` over `git+ssh`; built in PY1-PY12
-  (the archive's python-wrapper plan). The `@nmax.claim` decorator, `nmax.source` and `nmax.assumption` go at
-  a test module's top level.
+- Python: `bindings/python`, the PyPI package `nmax` since 0.6.0 (installing: [docs/python.md](docs/python.md));
+  built in PY1-PY12 (the archive's python-wrapper plan). The `@nmax.claim` decorator, `nmax.source` and
+  `nmax.assumption` go at a test module's top level.
 - Ruby: `bindings/ruby`, the gem `techycorp-nmax`; built in RB0-RB11
   (the archive's ruby-wrapper plan). `Nmax.claim`, `Nmax.source` and `Nmax.assumption` go in a spec or
   support file.
@@ -69,10 +69,10 @@ Run from this repository's root:
 ## CI and the gate's suites
 
 - The gate has four suites, `rust`, `node`, `python` and `ruby` (the justfile's `gate-rust`, then `ts-check`, `py-check` and `py-integration`, `rb-check`), and always-run checks that every gate runs first: the format check, `scripts/conflict-check`, `scripts/actionlint`, `scripts/version-check`, and the root crate's tests (`tests/*.rs`; inside `rust` when it runs). Without `rust`, a `node` or `python` gate also runs its binding crate's clippy and tests.
-- `scripts/gate-scope` maps changed paths to suites (tested by `tests/gate_scope.rs`, which also checks each doc, `docs/**` or a root `*.md`, that a tracked file names by its literal file name outside a comment). Per path, the first rule that matches wins; renames count both paths:
-  1. `README.md`: all (the README example tests and the root crate's package read it).
+- `scripts/gate-scope` maps changed paths to suites (tested by `tests/gate_scope.rs`). A doc, `docs/**` or a root `*.md`, gives exactly the suites whose code reads it, and no suite when no code does: a PR that only edits docs no code reads runs no suite, and the `check (<os>)` jobs still report, green, with every step skipped. The test checks each doc against the tracked files that name it by its literal file name outside a comment: each such file reads it unless the test's `NAMED_NOT_READ` lists the pair (node's and ruby's product examples only name `product.md`). A new test that reads a doc adds that doc's rule here and in the script. Per path, the first rule that matches wins; renames count both paths:
+  1. `README.md`: all (each suite's README example test reads it; the root crate's package holds it).
   2. `CHANGELOG.md`: `always`, no suite but the always-run checks (`scripts/version-check` reads it).
-  3. `docs/python.md`: `python`; `docs/product.md`: `node python ruby` (python's example tests read them; node's and ruby's product examples name `product.md`).
+  3. `docs/python.md` and `docs/product.md`: `python` (python's example tests read them).
   4. Other `docs/**` and root `*.md` files: nothing.
   5. Any `Cargo.toml`, `Cargo.lock` or `THIRD-PARTY-NOTICES`: all.
   6. `bindings/<lang>/**`, a `*.md` there included: that binding's suite.

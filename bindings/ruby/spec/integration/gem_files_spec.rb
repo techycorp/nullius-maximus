@@ -203,6 +203,25 @@ RSpec.describe "the gem" do
         .to raise_error(RuntimeError, /Could not find a valid gem 'rspec-core' \(>= 3\.13, < 4\)/)
     end
 
+    it "lets Bundler lock rspec-core with a Gemfile naming only techycorp-nmax" do
+      home = GemChecks.local_install(build_fallback, File.join(@dir, "gemhome"))
+      out, status, lock = GemChecks.bundle_install_local(@dir, home)
+      expect(status.success?).to be(true), out
+      expect(Bundler::LockfileParser.new(lock).specs.map(&:full_name).sort).to eq(
+        ["rspec-core-#{Gem.loaded_specs.fetch('rspec-core').version}",
+         "rspec-support-#{Gem.loaded_specs.fetch('rspec-support').version}",
+         "techycorp-nmax-#{Nmax::VERSION}"]
+      )
+    end
+
+    it "makes Bundler refuse a Gemfile naming only techycorp-nmax, naming rspec-core, where none is installed" do
+      home = GemChecks.local_install(build_fallback, File.join(@dir, "gemhome"), deps: [],
+                                                                                 flags: ["--ignore-dependencies"])
+      out, status, = GemChecks.bundle_install_local(@dir, home)
+      expect(status.success?).to be(false), out
+      expect(out).to include("every version of techycorp-nmax depends on rspec-core >= 3.13, < 4")
+    end
+
     it "compiles nothing from the fallback gem" do
       home = GemChecks.local_install(build_fallback, File.join(@dir, "gemhome"))
       expect(Dir.exist?(File.join(home, "gems", "techycorp-nmax-#{Nmax::VERSION}"))).to be(true)

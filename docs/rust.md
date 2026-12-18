@@ -26,8 +26,10 @@ authenticates SSH only through a running ssh-agent, so set `[net] git-fetch-with
 to fetch with the git executable instead (the source claim in `crates/nmax/tests/cargo.rs`). It needs SSH access to
 the repository.
 
-Only darwin-arm64 is tested. nmax's gate type-checks the pure-Rust crates for Linux, without building or linking
-them; nothing has been built or run on Linux yet. Windows is not supported.
+nmax's CI (`.github/workflows/ci.yml`) runs the gate, rust suite included, on GitHub-hosted ubuntu-24.04 x86_64 and
+arm64 runners (glibc 2.39) and on macos-latest (arm64), for each pull request whose changes need the suite; green in
+run 49228033716 (2026-12-14). The real tier doesn't run in CI. The gate also type-checks the pure-Rust crates for both
+Linux targets. Windows is not supported.
 
 **Dependency floors.** `nmax-macros` asks for `syn` 3.0.0, `quote` 1.0.35 and `proc-macro2` 1.0.91 or later
 (`syn` 3.0.0's own minimums), so `cargo add` works on a lock already at those; an older lock needs

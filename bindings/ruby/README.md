@@ -6,7 +6,9 @@ from the system's own docs, or a plain note that the belief is only an assumptio
 
 ## Install
 
-Not on a public registry yet. `just gem-build` in this repository builds the gem.
+`gem install techycorp-nmax`, or in the `Gemfile` `gem "techycorp-nmax", group: :test`. It ships gems for
+`arm64-darwin`, `x86_64-linux` and `aarch64-linux` (glibc), for Ruby 3.1 to 4.0, and needs rspec-core `>= 3.13, < 4`.
+`just gem-build` in this repository builds the arm64-darwin gem instead.
 
 ## Example
 

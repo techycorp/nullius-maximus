@@ -148,16 +148,13 @@ fn scope_stub(test: &str, out: Option<&str>) -> (PathBuf, PathBuf) {
         Some(s) => format!("echo {s}"),
         None => "echo 'stub: no base' >&2; exit 1".to_owned(),
     };
-    std::fs::write(
+    common::write_exec(
         &script,
-        format!(
+        &format!(
             "#!/usr/bin/env bash\necho \"args:$*\" >>'{}'\n{body}\n",
             calls.display()
         ),
-    )
-    .unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     (script, calls)
 }
 

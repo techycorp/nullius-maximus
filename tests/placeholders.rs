@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
-use common::{bounded_output, text};
+use common::{bounded_output, output_within, text, write_exec};
 
 const REPO: &str = "https://github.com/techycorp/nullius-maximus";
 const DESCRIPTION: &str = "Reserved for nmax (https://github.com/techycorp/nullius-maximus); its releases are published from CI.";
@@ -106,12 +106,12 @@ fn files(dir: &Path) -> Vec<String> {
 }
 
 fn run(mut cmd: Command) -> Output {
-    let child = cmd
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let child = common::spawn(
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+    )
+    .unwrap();
     bounded_output(child, Duration::from_secs(60))
 }
 
@@ -176,17 +176,13 @@ impl Sandbox {
         std::fs::create_dir_all(&home).unwrap();
         let log = dir.path().join("commands.log");
         for program in ["cargo", "npm"] {
-            let path = bin.join(program);
-            std::fs::write(
-                &path,
-                format!(
+            write_exec(
+                &bin.join(program),
+                &format!(
                     "#!/bin/sh\nprintf '%s\\n' \"{program} $*\" >> '{}'\n",
                     log.display()
                 ),
-            )
-            .unwrap();
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            );
         }
         Sandbox {
             _dir: dir,
@@ -454,12 +450,12 @@ fn publish_refuses_a_directory_missing_a_placeholder() {
 
 /// `just --show <recipe>`'s body.
 fn recipe(name: &str) -> String {
-    let o = Command::new("just")
-        .arg("--show")
-        .arg(name)
-        .current_dir(root())
-        .output()
-        .unwrap();
+    let o = output_within(
+        Command::new("just")
+            .arg("--show")
+            .arg(name)
+            .current_dir(root()),
+    );
     assert!(o.status.success(), "just --show {name}: {}", text(&o));
     String::from_utf8(o.stdout).unwrap()
 }

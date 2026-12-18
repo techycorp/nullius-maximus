@@ -2,6 +2,7 @@ PATH
   remote: .
   specs:
     techycorp-nmax (0.6.0)
+      rspec-core (>= 3.13, < 4)
 
 GEM
   remote: https://rubygems.org/

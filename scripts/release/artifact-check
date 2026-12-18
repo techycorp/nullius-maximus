@@ -18,6 +18,8 @@
 //    pinning each platform package at exactly <version>), a wheel's METADATA,
 //    WHEEL tag (cp310-abi3-<platform>) and the commit compiled into its
 //    extension, a gem's gemspec (version, platform) and build.json;
+//  - a gem's gemspec declares exactly one runtime dependency, rspec-core in
+//    Nmax::RSPEC_CORE's range (bindings/ruby/lib/nmax/version.rb);
 //  - holds no build-machine path (scripts/path-check, with each --build-root
 //    as a root, the repo by default; the release passes each builder's
 //    checkout): native libraries, the .node, .so and .bundle members, get its

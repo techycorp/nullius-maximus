@@ -370,6 +370,55 @@ const gemProvenance = (entry: Entry, art: Unpacked, version: string, commit: str
   ];
 };
 
+type GemDependency = {
+  readonly name?: unknown;
+  readonly type?: unknown;
+  readonly requirement?: { readonly requirements?: unknown };
+};
+
+const RSPEC_CORE_SOURCE = "bindings/ruby/lib/nmax/version.rb";
+
+/** Nmax::RSPEC_CORE, the range nmax.gemspec declares rspec-core in: [">= 3.13", "< 4"]. */
+const rspecCoreRange = (): readonly string[] => {
+  const list = repoText(RSPEC_CORE_SOURCE).match(/RSPEC_CORE = \[([^\]]*)\]/)?.[1] ?? "";
+  return [...list.matchAll(/"([^"]*)"/g)].map((m) => m[1] ?? "");
+};
+
+/** One requirement from the gemspec's YAML, `[">=", {version: "3.13"}]`, as RubyGems prints it. */
+const requirementPart = (part: unknown): string =>
+  Array.isArray(part) ? `${String(part[0])} ${String((part[1] as { readonly version?: unknown } | null)?.version)}` : String(part);
+
+const requirementParts = (dep: GemDependency): readonly string[] =>
+  Array.isArray(dep.requirement?.requirements) ? dep.requirement.requirements.map(requirementPart) : [];
+
+const sameParts = (a: readonly string[], b: readonly string[]): boolean =>
+  [...a].sort().join(", ") === [...b].sort().join(", ");
+
+const runtimeDependencies = (gemspec: unknown): readonly GemDependency[] => {
+  const listed = isObject(gemspec) && Array.isArray(gemspec.dependencies) ? (gemspec.dependencies as readonly GemDependency[]) : [];
+  return listed.filter((d) => d.type !== ":development");
+};
+
+const rspecCoreProblems = (entry: Entry, core: GemDependency | undefined, want: readonly string[]): readonly string[] => {
+  const range = want.join(", ");
+  if (core === undefined) return [`${entry.file}: its gemspec declares no runtime dependency on rspec-core (${range})`];
+  const got = requirementParts(core);
+  return sameParts(got, want) ? [] : [`${entry.file}: its gemspec declares rspec-core ${got.join(", ")}, not ${range}`];
+};
+
+/** A gem's runtime dependencies: exactly rspec-core, in Nmax::RSPEC_CORE's range, as nmax/rspec requires it. */
+const gemDependencyProblems = (entry: Entry, gemspec: unknown): readonly string[] => {
+  const want = rspecCoreRange();
+  if (want.length === 0) return [`${RSPEC_CORE_SOURCE} names no RSPEC_CORE range`];
+  const runtime = runtimeDependencies(gemspec);
+  return [
+    ...rspecCoreProblems(entry, runtime.find((d) => d.name === "rspec-core"), want),
+    ...runtime
+      .filter((d) => d.name !== "rspec-core")
+      .map((d) => `${entry.file}: its gemspec declares the runtime dependency ${String(d.name)}, which nmax doesn't`),
+  ];
+};
+
 /** Where `entry` records its version and commit, each checked against the release's. */
 const provenanceProblems = (entry: Entry, art: Unpacked, version: string, commit: string): readonly string[] => {
   switch (entry.registry) {
@@ -393,6 +442,7 @@ export const artifactProblems = (entry: Entry, art: Unpacked, ref: Reference, ve
   ...listProblems(entry, art.members, ref.list),
   ...copyProblems(entry, art.members, ref.copies),
   ...provenanceProblems(entry, art, version, commit),
+  ...(entry.registry === "rubygems" ? gemDependencyProblems(entry, art.gemspec) : []),
 ];
 
 /** How a served artifact shows which commit it was built from. */

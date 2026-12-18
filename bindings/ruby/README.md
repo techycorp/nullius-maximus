@@ -7,7 +7,8 @@ from the system's own docs, or a plain note that the belief is only an assumptio
 ## Install
 
 `gem install techycorp-nmax`, or in the `Gemfile` `gem "techycorp-nmax", group: :test`. It ships gems for
-`arm64-darwin`, `x86_64-linux` and `aarch64-linux` (glibc), for Ruby 3.1 to 4.0, and needs rspec-core `>= 3.13, < 4`.
+`arm64-darwin`, `x86_64-linux` and `aarch64-linux` (glibc), for Ruby 3.1 to 4.0, and declares rspec-core
+`>= 3.13, < 4` as its dependency, so rspec-core installs with it.
 `just gem-build` in this repository builds the arm64-darwin gem instead.
 
 ## Example

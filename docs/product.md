@@ -1354,12 +1354,16 @@ Each release is in [CHANGELOG.md](../CHANGELOG.md).
        points back. Product code carries no nmax markers.
    - Known limit: the check proves the symbol exists, not that it actually depends on the fact. That stays the
      [author's word](glossary.md#authors-word), but having to name the code forces the author to look.
-2. **Every test that writes an executable and then runs it holds the write/spawn lock** (2026-12-13). A flaky-test
-   design item.
+2. **Done (2026-12-18): every test that writes an executable and then runs it holds the write/spawn lock**
+   (recorded 2026-12-13). A flaky-test design item.
    - `tests/claim_actionlint.rs`, `tests/gate_suites.rs`, `tests/path_check.rs`, `tests/placeholders.rs` and
-     `tests/release_artifacts.rs` write an executable and spawn it without the lock `tests/common` provides
-     (`write_exec`, held also while `output_within` spawns).
-   - That is the pattern behind the ETXTBSY ("Text file busy") flake fixed in #22: a child forked while another
-     thread of the test binary has the file open for writing keeps that descriptor until its exec, and running the
-     file meanwhile fails.
-   - Either guard every write-then-spawn with the lock, or write the executables before any thread spawns.
+     `tests/release_artifacts.rs` wrote an executable and spawned it without the lock `tests/common` provides; so
+     did `tests/registry_scripts.rs`, whose writes held it but whose spawns didn't. They now write with
+     `write_exec` and spawn with `spawn` or `output_within`.
+   - That is the pattern behind the ETXTBSY ("Text file busy") flakes, fixed for the mise tests in #22 and seen again
+     in `tests/path_check.rs`: a child forked while another thread of the test binary has the file open for writing
+     keeps that descriptor until its exec, and running the file meanwhile fails.
+   - `tests/write_spawn_lock.rs` pins the lock's contract; `tests/write_spawn_guard.rs` fails when a test makes a
+     file executable outside `tests/common`, or a binary that calls `write_exec` spawns another way.
+   - In the same change, CI's `scope` job runs `scripts/conflict-check`, so a docs-only PR, whose check jobs skip
+     the gate, still runs it.

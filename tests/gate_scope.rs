@@ -450,13 +450,18 @@ fn a_run_from_a_subdirectory_sees_the_whole_repo() {
 }
 
 /// The docs a suite's code reads give that suite: the python suite's
-/// example tests compare their code with docs/python.md's and
-/// docs/product.md's, and each binding's product example docs/product.md's.
+/// example tests compare their code with docs/python.md's.
 #[test]
 fn a_doc_a_suite_reads_gives_that_suite() {
     assert_eq!(scope(&["docs/python.md"]), "python");
-    assert_eq!(scope(&["docs/product.md"]), "node python ruby");
     assert_eq!(scope(&["docs/python.md", "docs/rust.md"]), "python");
+}
+
+/// A doc gives only the suites whose tests read it: the python suite's
+/// product example reads docs/product.md; node's and ruby's only name it.
+#[test]
+fn a_doc_gives_no_suite_that_only_names_it() {
+    assert_eq!(scope(&["docs/product.md"]), "python");
 }
 
 /// What a file's code needs from a doc it names: a suite, `always` (any
@@ -632,18 +637,62 @@ fn a_comment_is_a_comment_only_in_its_own_language() {
     ));
 }
 
-/// Every doc (docs/** or a root *.md) that a tracked file names outside a
-/// comment maps to what that file needs, so a new test reading a doc can't
-/// be skipped by its scope. Every tracked file but the docs, the *.md files
-/// and the mapping's own two files is scanned; one that isn't UTF-8 fails
-/// it rather than being skipped. What it can't see: a doc named other than
-/// by its literal base name (`python.md`), such as a glob over `docs/` or a
-/// built path (`format!("{lang}.md")`); a mention on a comment line (`//`,
-/// `*`, `/*` or `#`, per language, an extensionless file's from its
-/// shebang), even a doctest's read; and a README.md
-/// under a binding, which is that binding's code anyway.
+/// The suites, in order, that readers with these needs take; `always` when
+/// they need no suite but some need the always-run checks; empty for none.
+fn suites_needed(needs: &[&str]) -> String {
+    let all = needs.contains(&"all");
+    let mut out: Vec<&str> = ["rust", "node", "python", "ruby"]
+        .into_iter()
+        .filter(|s| all || needs.contains(s))
+        .collect();
+    if out.is_empty() && needs.contains(&"always") {
+        out.push("always");
+    }
+    out.join(" ")
+}
+
 #[test]
-fn every_doc_the_code_names_gives_what_its_reader_needs() {
+fn readers_needs_combine_as_the_mapping_does() {
+    assert_eq!(suites_needed(&[]), "");
+    assert_eq!(suites_needed(&["always"]), "always");
+    assert_eq!(suites_needed(&["always", "ruby"]), "ruby");
+    assert_eq!(suites_needed(&["ruby", "python", "ruby"]), "python ruby");
+    assert_eq!(suites_needed(&["node", "all"]), ALL);
+}
+
+/// Files that name a doc outside a comment without reading it, as
+/// (doc, file): the guard counts every other naming as a read.
+const NAMED_NOT_READ: &[(&str, &str)] = &[
+    // A test's name and a toy claim's context, "product.md §5's example".
+    (
+        "docs/product.md",
+        "bindings/node/ts/tests/integration/product-example.test.ts",
+    ),
+    (
+        "docs/product.md",
+        "bindings/ruby/spec/integration/product_example_spec.rb",
+    ),
+    (
+        "docs/product.md",
+        "bindings/ruby/spec/support/product_example.rb",
+    ),
+];
+
+/// Every doc (docs/** or a root *.md) maps to exactly what the tracked
+/// files that read it need, and to nothing when none does, so a new test
+/// reading a doc can't be skipped by its scope and a doc edit runs no
+/// suite that doesn't read it. A file that names a doc by its literal file
+/// name outside a comment reads it, unless `NAMED_NOT_READ` says otherwise.
+/// Every tracked file but the docs, the *.md files and the mapping's own two
+/// files is scanned; one that isn't UTF-8 fails it rather than being
+/// skipped. What it can't see: a doc named other than by its literal base
+/// name (`python.md`), such as a glob over `docs/` or a built path
+/// (`format!("{lang}.md")`); a mention on a comment line (`//`, `*`, `/*`
+/// or `#`, per language, an extensionless file's from its shebang), even a
+/// doctest's read; and a README.md under a binding, which is that binding's
+/// code anyway.
+#[test]
+fn every_doc_gives_exactly_what_its_readers_need() {
     let files = git(root(), &["ls-files"]);
     let files: Vec<&str> = files.lines().collect();
     let docs: Vec<&str> = files
@@ -681,19 +730,31 @@ fn every_doc_the_code_names_gives_what_its_reader_needs() {
         ("CHANGELOG.md", "scripts/version-check", "always"),
         ("CHANGELOG.md", "tests/version_agree.rs", "always"),
         ("README.md", "crates/nmax/tests/readme_example.rs", "all"),
+        (
+            "docs/product.md",
+            "bindings/python/tests/integration/test_product_example.py",
+            "python",
+        ),
     ] {
         assert!(found.contains(&want), "the scan missed {want:?}: {found:?}");
     }
-    for (doc, _, need) in &found {
-        let got = scope(&[doc]);
-        let ok = match *need {
-            "always" => !got.is_empty(),
-            "all" => got == ALL,
-            suite => got.split(' ').any(|s| s == suite),
-        };
+    for named in NAMED_NOT_READ {
         assert!(
-            ok,
-            "{doc} gives {got:?}, but code that needs {need} reads it"
+            found.iter().any(|&(d, r, _)| (d, r) == *named),
+            "{named:?} no longer names its doc: drop it from NAMED_NOT_READ"
+        );
+    }
+    for doc in &docs {
+        let reads: Vec<(&str, &str)> = found
+            .iter()
+            .filter(|&&(d, r, _)| d == *doc && !NAMED_NOT_READ.contains(&(d, r)))
+            .map(|&(_, r, need)| (r, need))
+            .collect();
+        let needs: Vec<&str> = reads.iter().map(|&(_, need)| need).collect();
+        assert_eq!(
+            scope(&[doc]),
+            suites_needed(&needs),
+            "{doc}, read by {reads:?}"
         );
     }
 }

@@ -20,4 +20,6 @@ Gem::Specification.new do |spec|
   spec.executables = %w[nmax-ratchet nmax-real-guard]
   spec.require_paths = ["lib"]
   spec.required_ruby_version = [">= 3.1", "< 4.1.dev"]
+
+  spec.add_dependency "rspec-core", *Nmax::RSPEC_CORE
 end

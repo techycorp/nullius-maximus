@@ -4,6 +4,7 @@ require "fileutils"
 require "open3"
 require "rbconfig"
 require "rubygems/package"
+require "tmpdir"
 
 # Installs and inspects gems in throwaway GEM_HOMEs, each in a spawned `gem`
 # outside this run's Bundler. Used by gem_files_spec.rb.
@@ -15,16 +16,54 @@ module GemChecks
     defined?(Bundler) ? Bundler.unbundled_env : ENV.to_h
   end
 
+  # The cached .gem files of this run's rspec-support (rspec-core's own
+  # dependency) and rspec-core (the gem's runtime dependency).
+  def rspec_core_gems
+    %w[rspec-support rspec-core].map do |name|
+      file = Gem.loaded_specs.fetch(name).cache_file
+      raise "no cached #{name} gem at #{file}" unless File.file?(file)
+
+      file
+    end
+  end
+
   # `gem install --local` of the .gem file at `gem` into `home`, with GEM_PATH
-  # holding only `home`; returns `home`.
-  def local_install(gem, home)
+  # holding only `home`, run in a directory holding only copies of the .gem
+  # files `deps`, where `--local` finds the dependencies it installs; returns
+  # `home`. `flags` go to `gem install`.
+  def local_install(gem, home, deps: rspec_core_gems, flags: [])
     FileUtils.mkdir_p(home)
     env = unbundled_env.merge("GEM_HOME" => home, "GEM_PATH" => home)
-    out, status = Open3.capture2e(env, File.join(RbConfig::CONFIG["bindir"], "gem"), "install", "--local",
-                                  "--no-document", "--install-dir", home, gem, unsetenv_others: true)
-    raise "gem install --local #{File.basename(gem)} failed:\n#{out}" unless status.success?
-
+    Dir.mktmpdir("nmax-local-gems-") do |local|
+      FileUtils.cp(deps, local)
+      out, status = Open3.capture2e(env, File.join(RbConfig::CONFIG["bindir"], "gem"), "install", "--local",
+                                    "--no-document", "--install-dir", home, *flags, gem, chdir: local,
+                                                                                         unsetenv_others: true)
+      raise "gem install --local #{File.basename(gem)} failed:\n#{out}" unless status.success?
+    end
     home
+  end
+
+  # `bundle install --local` in `dir`/app of a Gemfile naming only
+  # techycorp-nmax, against the gems installed in `home`, with Bundler's
+  # home, config and cache inside `dir`: [output, status, the Gemfile.lock's
+  # text or nil].
+  def bundle_install_local(dir, home)
+    app = File.join(dir, "app")
+    FileUtils.mkdir_p([app, File.join(dir, "home")])
+    File.write(File.join(app, "Gemfile"), "source \"https://rubygems.org\"\ngem \"techycorp-nmax\"\n")
+    env = unbundled_env.merge("GEM_HOME" => home, "GEM_PATH" => home, "HOME" => File.join(dir, "home"),
+                              "BUNDLE_USER_HOME" => File.join(dir, "bundle-user"),
+                              "BUNDLE_APP_CONFIG" => File.join(dir, "bundle-config"))
+    out, status = Open3.capture2e(env, File.join(RbConfig::CONFIG["bindir"], "bundle"), "install", "--local",
+                                  chdir: app, unsetenv_others: true)
+    lock = File.join(app, "Gemfile.lock")
+    [out, status, File.exist?(lock) ? File.read(lock) : nil]
+  end
+
+  # The full names of the gems installed in `home`.
+  def installed(home)
+    Dir.children(File.join(home, "specifications")).map { |f| f.delete_suffix(".gemspec") }.sort
   end
 
   # The files an install compiled into `home`'s extensions dir.

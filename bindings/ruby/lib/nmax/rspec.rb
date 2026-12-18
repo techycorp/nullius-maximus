@@ -11,13 +11,13 @@ require_relative "strict_rspec"
 
 module Nmax
   # nmax under RSpec (`require "nmax/rspec"` in spec_helper): rspec-core is
-  # a peer (writer's call 16), checked here; a claim, source claim or
+  # the gem's runtime dependency, its version checked here too; a claim, source claim or
   # assumption defines its own top-level group where it is evaluated
   # (writer's call 6, "Registration"); declarations are refused while an
   # example runs and once loading ended, which nmax's first `before(:suite)`
   # hook marks.
   module RSpecIntegration
-    REQUIRED = [">= 3.13", "< 4"].freeze
+    REQUIRED = Nmax::RSPEC_CORE
 
     # The examples each kind defines, with their metadata's tier:
     # [name, tier, real tier only].

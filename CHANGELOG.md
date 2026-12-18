@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- RubyGems: `techycorp-nmax` declares its rspec-core dependency (`>= 3.13, < 4`), so installing it installs
+  rspec-core; before, a project without rspec got a load error from `require "nmax/rspec"`.
+
 ## [0.6.0] - 2026-12-13
 
 ### Added

@@ -70,12 +70,22 @@ RSpec.describe "the gem" do
     end
   end
 
-  it "gives a platform gem no extensions or runtime dependency, Ruby 3.1 to 4.0, and github_repo" do
+  it "gives a platform gem no extensions, Ruby 3.1 to 4.0, and github_repo" do
     spec = Gem::Package.new(build_gem(abis)).spec
     expect(spec.extensions).to eq([])
-    expect(spec.runtime_dependencies).to eq([])
     expect(spec.required_ruby_version.to_s).to eq(Gem::Requirement.new(">= 3.1", "< 4.1.dev").to_s)
     expect(spec.metadata["github_repo"]).to eq("ssh://github.com/techycorp/nullius-maximus")
+  end
+
+  # nmax/rspec, nmax/listing and the bins' child rspec load rspec-core, so
+  # every gem declares it: installing nmax installs it.
+  [*platforms.map { |platform, key| [key, -> { build_gem(abis, platform: platform) }] },
+   ["fallback", -> { build_fallback }]].each do |key, built|
+    it "declares rspec-core >= 3.13, < 4 as the #{key} gem's one runtime dependency" do
+      deps = Gem::Package.new(instance_exec(&built)).spec.runtime_dependencies
+      expect(deps.map { |d| [d.name, d.requirement.to_s] })
+        .to eq([["rspec-core", Gem::Requirement.new(">= 3.13", "< 4").to_s]])
+    end
   end
 
   # `gem push` refuses any other host for a gem that names one (P2's plan, 2.8).
@@ -177,6 +187,39 @@ RSpec.describe "the gem" do
       expect(GemChecks.compiled_extensions(home)).to eq([])
       expect(%w[nmax-ratchet nmax-real-guard].map { |b| File.executable?(File.join(home, "bin", b)) })
         .to eq([true, true])
+    end
+
+    it "installs rspec-core and rspec-support with the fallback gem" do
+      home = GemChecks.local_install(build_fallback, File.join(@dir, "gemhome"))
+      expect(GemChecks.installed(home)).to eq(
+        ["rspec-core-#{Gem.loaded_specs.fetch('rspec-core').version}",
+         "rspec-support-#{Gem.loaded_specs.fetch('rspec-support').version}",
+         "techycorp-nmax-#{Nmax::VERSION}"]
+      )
+    end
+
+    it "is refused, naming rspec-core, where no rspec-core can be installed" do
+      expect { GemChecks.local_install(build_fallback, File.join(@dir, "gemhome"), deps: []) }
+        .to raise_error(RuntimeError, /Could not find a valid gem 'rspec-core' \(>= 3\.13, < 4\)/)
+    end
+
+    it "lets Bundler lock rspec-core with a Gemfile naming only techycorp-nmax" do
+      home = GemChecks.local_install(build_fallback, File.join(@dir, "gemhome"))
+      out, status, lock = GemChecks.bundle_install_local(@dir, home)
+      expect(status.success?).to be(true), out
+      expect(Bundler::LockfileParser.new(lock).specs.map(&:full_name).sort).to eq(
+        ["rspec-core-#{Gem.loaded_specs.fetch('rspec-core').version}",
+         "rspec-support-#{Gem.loaded_specs.fetch('rspec-support').version}",
+         "techycorp-nmax-#{Nmax::VERSION}"]
+      )
+    end
+
+    it "makes Bundler refuse a Gemfile naming only techycorp-nmax, naming rspec-core, where none is installed" do
+      home = GemChecks.local_install(build_fallback, File.join(@dir, "gemhome"), deps: [],
+                                                                                 flags: ["--ignore-dependencies"])
+      out, status, = GemChecks.bundle_install_local(@dir, home)
+      expect(status.success?).to be(false), out
+      expect(out).to include("every version of techycorp-nmax depends on rspec-core >= 3.13, < 4")
     end
 
     it "compiles nothing from the fallback gem" do

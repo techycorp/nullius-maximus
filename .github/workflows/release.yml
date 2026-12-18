@@ -687,8 +687,11 @@ jobs:
           path: dist
       # The install resolves the gem's rspec-core dependency from
       # rubygems.org, and rspec-core must load from the install dir alone.
-      # `require "nmax"` loads the bundle for this Ruby, which the loader
-      # checks against build.json's version and commit.
+      # The gem installed must be the one built: its copy in the install
+      # dir's cache has the built file's sha256 (a published version of the
+      # same name can't stand in for it). `require "nmax"` loads the bundle
+      # for this Ruby, which the loader checks against build.json's version
+      # and commit; `require "nmax/rspec"` loads the RSpec integration.
       - name: Smoke
         env:
           VERSION: ${{ needs.verify-version.outputs.version }}
@@ -697,8 +700,13 @@ jobs:
           gems="$RUNNER_TEMP/gems"
           if [ "$PLATFORM" = ruby ]; then gem="dist/techycorp-nmax-$VERSION.gem"; else gem="dist/techycorp-nmax-$VERSION-$PLATFORM.gem"; fi
           gem install --no-document --install-dir "$gems" "$gem"
+          export BUILT="$PWD/$gem" CACHED="$gems/cache/${gem#dist/}"
           cd "$RUNNER_TEMP"
           GEM_HOME="$gems" GEM_PATH="$gems" ruby -e '
+            require "digest"
+            built, cached = ENV.fetch("BUILT"), ENV.fetch("CACHED")
+            abort "gem-smoke: #{cached} differs from #{built}" unless Digest::SHA256.file(cached) == Digest::SHA256.file(built)
+            puts "gem-smoke: installed #{File.basename(built)}, sha256 #{Digest::SHA256.file(built)}"
             require "rspec/core"
             puts "gem-smoke: rspec-core #{RSpec::Core::Version::STRING}"
             if ENV["PLATFORM"] == "ruby"
@@ -715,6 +723,8 @@ jobs:
             v = Nmax::Native.version
             abort "gem-smoke: #{v.inspect}" unless v[:version] == ENV.fetch("VERSION") && v[:commit] == ENV.fetch("GITHUB_SHA")
             puts "gem-smoke: #{RUBY_VERSION} #{v.inspect}"
+            require "nmax/rspec"
+            puts "gem-smoke: nmax/rspec loaded"
           '
 
   artifact-check:

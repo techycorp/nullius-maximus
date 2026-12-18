@@ -18,12 +18,15 @@
 
 #![cfg(target_os = "macos")]
 
+mod common;
+
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
+use common::{output_within, write_exec};
 use serde_json::{Value, json};
 
 const VERSION: &str = "0.6.0";
@@ -76,7 +79,7 @@ fn scratch() -> PathBuf {
 }
 
 fn run(cmd: &mut Command) -> Output {
-    let out = cmd.output().unwrap();
+    let out = output_within(cmd);
     assert!(
         out.status.success(),
         "{cmd:?}: {}",
@@ -566,13 +569,19 @@ fn good() -> &'static Path {
     })
 }
 
+/// Copies `from`'s bytes to `to`, a new file with the default mode: the
+/// artifacts are read, never run.
+fn copy_file(from: &Path, to: &Path) {
+    std::fs::write(to, std::fs::read(from).unwrap()).unwrap();
+}
+
 /// A copy of the good set in its own directory.
 fn artifacts(name: &str) -> PathBuf {
     let dir = fresh(name).join("artifacts");
     std::fs::create_dir_all(&dir).unwrap();
     for f in std::fs::read_dir(good()).unwrap() {
         let f = f.unwrap();
-        std::fs::copy(f.path(), dir.join(f.file_name())).unwrap();
+        copy_file(&f.path(), &dir.join(f.file_name()));
     }
     dir
 }
@@ -594,30 +603,30 @@ fn check(dir: &Path) -> Output {
 }
 
 fn check_with(dir: &Path, extra: &[&str]) -> Output {
-    Command::new(root().join("scripts/release/artifact-check"))
-        .arg(dir)
-        .arg(VERSION)
-        .arg(COMMIT)
-        .args(["--node-glibc-floor", "2.17"])
-        .args(["--gem-glibc-floor", "2.17", "--manifest"])
-        .arg(manifest_path(dir))
-        .args(extra)
-        .output()
-        .unwrap()
+    output_within(
+        Command::new(root().join("scripts/release/artifact-check"))
+            .arg(dir)
+            .arg(VERSION)
+            .arg(COMMIT)
+            .args(["--node-glibc-floor", "2.17"])
+            .args(["--gem-glibc-floor", "2.17", "--manifest"])
+            .arg(manifest_path(dir))
+            .args(extra),
+    )
 }
 
 // No floor is assumed for the npm addons: the release names its own.
 #[test]
 fn artifact_check_requires_the_node_glibc_floor() {
     let dir = artifacts("node-floor-required");
-    let out = Command::new(root().join("scripts/release/artifact-check"))
-        .arg(&dir)
-        .arg(VERSION)
-        .arg(COMMIT)
-        .args(["--gem-glibc-floor", "2.17", "--manifest"])
-        .arg(manifest_path(&dir))
-        .output()
-        .unwrap();
+    let out = output_within(
+        Command::new(root().join("scripts/release/artifact-check"))
+            .arg(&dir)
+            .arg(VERSION)
+            .arg(COMMIT)
+            .args(["--gem-glibc-floor", "2.17", "--manifest"])
+            .arg(manifest_path(&dir)),
+    );
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     assert!(
         stderr(&out).contains("--node-glibc-floor is required"),
@@ -1489,7 +1498,7 @@ fn write_served(base: &Path, served: &Served, artifacts: &Path) -> PathBuf {
     }
     for f in std::fs::read_dir(artifacts).unwrap() {
         let f = f.unwrap();
-        std::fs::copy(f.path(), dir.join("files").join(f.file_name())).unwrap();
+        copy_file(&f.path(), &dir.join("files").join(f.file_name()));
     }
     dir
 }
@@ -1532,13 +1541,13 @@ fn setup(name: &str) -> (PathBuf, PathBuf) {
 }
 
 fn verify(base: &Path, artifacts: &Path, served: &Path) -> Output {
-    Command::new(root().join("scripts/release/verify-served"))
-        .arg(base.join("manifest.json"))
-        .arg(artifacts)
-        .arg(base.join("pre-state"))
-        .arg(served)
-        .output()
-        .unwrap()
+    output_within(
+        Command::new(root().join("scripts/release/verify-served"))
+            .arg(base.join("manifest.json"))
+            .arg(artifacts)
+            .arg(base.join("pre-state"))
+            .arg(served),
+    )
 }
 
 fn assert_named(out: &Output, parts: &[&str]) {
@@ -1904,12 +1913,13 @@ fn tar_of(entries: &[(&str, u8, &[u8])]) -> Vec<u8> {
 }
 
 fn gzip(bytes: &[u8]) -> Vec<u8> {
-    let mut child = Command::new("gzip")
-        .args(["-c", "-n"])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut child = common::spawn(
+        Command::new("gzip")
+            .args(["-c", "-n"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped()),
+    )
+    .unwrap();
     std::io::Write::write_all(&mut child.stdin.take().unwrap(), bytes).unwrap();
     let out = child.wait_with_output().unwrap();
     assert!(out.status.success());
@@ -2522,19 +2532,18 @@ fn artifact_check_must_name_a_tool_refusing_without_a_message() {
     let dir = artifacts("silent-tool");
     let bin = scratch();
     let ruby = bin.join("ruby");
-    std::fs::write(&ruby, "#!/bin/sh\nexit 1\n").unwrap();
-    std::fs::set_permissions(&ruby, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    write_exec(&ruby, "#!/bin/sh\nexit 1\n");
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
-    let out = Command::new(root().join("scripts/release/artifact-check"))
-        .arg(&dir)
-        .arg(VERSION)
-        .arg(COMMIT)
-        .args(["--node-glibc-floor", "2.17"])
-        .args(["--gem-glibc-floor", "2.17", "--manifest"])
-        .arg(manifest_path(&dir))
-        .env("PATH", path)
-        .output()
-        .unwrap();
+    let out = output_within(
+        Command::new(root().join("scripts/release/artifact-check"))
+            .arg(&dir)
+            .arg(VERSION)
+            .arg(COMMIT)
+            .args(["--node-glibc-floor", "2.17"])
+            .args(["--gem-glibc-floor", "2.17", "--manifest"])
+            .arg(manifest_path(&dir))
+            .env("PATH", path),
+    );
     assert_refused(
         &dir,
         &out,

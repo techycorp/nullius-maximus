@@ -685,6 +685,8 @@ jobs:
         with:
           name: release-gem-${{ matrix.target.platform }}
           path: dist
+      # The install resolves the gem's rspec-core dependency from
+      # rubygems.org, and rspec-core must load from the install dir alone.
       # `require "nmax"` loads the bundle for this Ruby, which the loader
       # checks against build.json's version and commit.
       - name: Smoke
@@ -694,9 +696,11 @@ jobs:
         run: |
           gems="$RUNNER_TEMP/gems"
           if [ "$PLATFORM" = ruby ]; then gem="dist/techycorp-nmax-$VERSION.gem"; else gem="dist/techycorp-nmax-$VERSION-$PLATFORM.gem"; fi
-          gem install --local --no-document --install-dir "$gems" "$gem"
+          gem install --no-document --install-dir "$gems" "$gem"
           cd "$RUNNER_TEMP"
           GEM_HOME="$gems" GEM_PATH="$gems" ruby -e '
+            require "rspec/core"
+            puts "gem-smoke: rspec-core #{RSpec::Core::Version::STRING}"
             if ENV["PLATFORM"] == "ruby"
               begin
                 require "nmax"

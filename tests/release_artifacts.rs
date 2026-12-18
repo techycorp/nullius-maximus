@@ -467,6 +467,12 @@ fn tar(dir: &Path, top: &str, format: &str, out: &Path) {
         .arg(top));
 }
 
+/// A runtime dependency a fixture gem declares: its name and requirements.
+type Dep<'a> = (&'a str, &'a [&'a str]);
+
+/// What every gem nmax ships declares, as nmax.gemspec does.
+const RSPEC_CORE: Dep = ("rspec-core", &[">= 3.13", "< 4"]);
+
 /// A .gem of `stage`'s files for `platform`, built by RubyGems itself.
 fn gem(stage: &Stage, platform: &str, out: &Path) {
     gem_spec(stage, platform, VERSION, "", out);
@@ -474,6 +480,18 @@ fn gem(stage: &Stage, platform: &str, out: &Path) {
 
 /// `gem` with the gemspec's version and description (none when empty).
 fn gem_spec(stage: &Stage, platform: &str, version: &str, description: &str, out: &Path) {
+    gem_with(stage, platform, version, description, &[RSPEC_CORE], out);
+}
+
+/// `gem_spec` declaring `deps` as its runtime dependencies.
+fn gem_with(
+    stage: &Stage,
+    platform: &str,
+    version: &str,
+    description: &str,
+    deps: &[Dep],
+    out: &Path,
+) {
     let work = scratch();
     write_stage(&work, stage);
     run(Command::new("ruby")
@@ -481,7 +499,8 @@ fn gem_spec(stage: &Stage, platform: &str, version: &str, description: &str, out
         .arg(
             r#"require "rubygems/package"
 require "fileutils"
-dir, platform, version, out, description = ARGV
+require "json"
+dir, platform, version, out, description, deps = ARGV
 Dir.chdir(dir) do
   spec = Gem::Specification.new do |s|
     s.name = "techycorp-nmax"
@@ -491,6 +510,7 @@ Dir.chdir(dir) do
     s.files = Dir.glob("**/*", File::FNM_DOTMATCH).select { |f| File.file?(f) }.sort
     s.platform = platform
     s.description = description unless description.empty?
+    JSON.parse(deps).each { |name, requirements| s.add_dependency(name, *requirements) }
   end
   FileUtils.mv(Gem::Package.build(spec), out)
 end"#,
@@ -499,7 +519,8 @@ end"#,
         .arg(platform)
         .arg(version)
         .arg(out)
-        .arg(description));
+        .arg(description)
+        .arg(serde_json::to_string(deps).unwrap()));
 }
 
 fn pack(e: &Entry, stage: &Stage, out: &Path) {
@@ -1158,6 +1179,72 @@ fn artifact_check_must_name_a_gem_whose_gemspec_has_another_platform() {
             &file,
             "its gemspec's platform is aarch64-linux, not x86_64-linux",
         ],
+    );
+}
+
+/// Each gem file the release ships: the platform gems and the fallback.
+fn gem_files() -> Vec<String> {
+    let mut files: Vec<String> = ["arm64-darwin", "x86_64-linux", "aarch64-linux"]
+        .iter()
+        .map(|p| gem_file(p))
+        .collect();
+    files.push(format!("techycorp-nmax-{VERSION}.gem"));
+    files
+}
+
+/// `file` in `dir` rebuilt from its good stage declaring `deps` instead.
+fn gem_declaring(dir: &Path, file: &str, deps: &[Dep]) {
+    let e = entry(file);
+    let platform = e.key.clone().unwrap();
+    gem_with(&stage(&e), &platform, VERSION, "", deps, &dir.join(file));
+}
+
+// nmax/rspec requires rspec-core: a gem that doesn't declare it fails to
+// load wherever rspec-core isn't installed already.
+#[test]
+fn artifact_check_must_name_each_gem_not_declaring_rspec_core() {
+    let dir = artifacts("gem-no-rspec-core");
+    for file in gem_files() {
+        gem_declaring(&dir, &file, &[]);
+    }
+    let out = check(&dir);
+    for file in gem_files() {
+        assert_refused(
+            &dir,
+            &out,
+            &[
+                &format!("{file}: its gemspec declares no runtime dependency on rspec-core"),
+                ">= 3.13, < 4",
+            ],
+        );
+    }
+}
+
+#[test]
+fn artifact_check_must_name_a_gem_declaring_another_rspec_core_range() {
+    let dir = artifacts("gem-rspec-core-range");
+    let file = gem_file("aarch64-linux");
+    gem_declaring(&dir, &file, &[("rspec-core", &[">= 3.12"])]);
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[&format!(
+            "{file}: its gemspec declares rspec-core >= 3.12, not >= 3.13, < 4"
+        )],
+    );
+}
+
+#[test]
+fn artifact_check_must_name_a_gem_declaring_another_runtime_dependency() {
+    let dir = artifacts("gem-extra-dependency");
+    let file = format!("techycorp-nmax-{VERSION}.gem");
+    gem_declaring(&dir, &file, &[RSPEC_CORE, ("webmock", &["~> 3.42.0"])]);
+    assert_refused(
+        &dir,
+        &check(&dir),
+        &[&format!(
+            "{file}: its gemspec declares the runtime dependency webmock, which nmax doesn't"
+        )],
     );
 }
 

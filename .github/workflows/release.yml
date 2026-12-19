@@ -30,8 +30,10 @@ on:
   # python-source package, the npm package's ts/dist/ (its `files`), the npm
   # platform packages (npm packs a package root's README whatever `files`
   # says) and the gem's exe/ (`Dir["exe/*"]`); and the npm package root's
-  # LICENSE.md and LICENCE.md (npm packs a root's LICENSE and LICENCE files
-  # whatever `files` says).
+  # copying, license and licence `.md` files in any letter case (npm packs a
+  # root's readme, copying, license and licence files whatever `files` says,
+  # matching case-insensitively), `[]` and `*` as GitHub's "Filter pattern
+  # cheat sheet" reads them.
   # Then every README a packaging file names (`scripts/readme-check --list`)
   # is dropped again, in a shipped dir too: readme-check refuses its removal
   # on every pull request, and its content changes no shipped file list.
@@ -44,8 +46,8 @@ on:
       - ".github/workflows/release.yml"
       - "!**.md"
       - "CHANGELOG.md"
-      - "bindings/node/LICENSE.md"
-      - "bindings/node/LICENCE.md"
+      - "bindings/node/[Cc][Oo][Pp][Yy][Ii][Nn][Gg]*.md"
+      - "bindings/node/[Ll][Ii][Cc][Ee][Nn][CcSs][Ee]*.md"
       - "crates/**"
       - "src/**"
       - "bindings/python/src/nmax/**"

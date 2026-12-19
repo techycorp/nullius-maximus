@@ -1491,7 +1491,9 @@ fn a_concurrency_group_without_the_ref_is_refused() {
 // (b) it drops no file the release reaches; (c) nor one the release names
 // (docs aside); (d) the triggers are a push of v* tags, a dispatch and that
 // pull request, unfiltered but for its paths; (e) it keeps every file in a
-// dir whose files ship, Markdown included.
+// dir whose files ship, Markdown included, and the npm package root's
+// copying, license and licence files, but not a README a packaging file
+// names.
 
 const DROP_DOCS: &str = "      - \"!docs/**\"\n";
 const ECHO_CHECKED: &str = "      - run: echo checked\n";
@@ -1636,47 +1638,92 @@ fn a_doc_the_release_names_may_be_dropped() {
     );
 }
 
+/// The dirs whose files ship, each kept again after `!**.md` by `<dir>**`.
+const SHIPPED_DIRS: [&str; 6] = [
+    "crates/",
+    "src/",
+    "bindings/python/src/nmax/",
+    "bindings/node/ts/dist/",
+    "bindings/node/npm/",
+    "bindings/ruby/exe/",
+];
+
+/// The npm package root's copying, license and licence files with `.md`, in
+/// every letter case, kept again after `!**.md`.
+const NPM_ROOT_GLOBS: [&str; 2] = [
+    "bindings/node/[Cc][Oo][Pp][Yy][Ii][Nn][Gg]*.md",
+    "bindings/node/[Ll][Ii][Cc][Ee][Nn][CcSs][Ee]*.md",
+];
+
+/// `!**.md`, then `kept`, in good.yml's paths filter.
+fn markdown_dropped_but(kept: &[String]) -> String {
+    let drops: Vec<&str> = ["!**.md"]
+        .into_iter()
+        .chain(kept.iter().map(String::as_str))
+        .collect();
+    with_run_and_drops("echo built", &drops)
+}
+
 /// Markdown is a doc except where it ships: in a dir whose files ship, and
-/// the npm package root's LICENSE.md and LICENCE.md, which npm packs
-/// whatever `files` says. `!**.md` with every such dir and file but one
-/// kept again drops that one: a new `.md` in the dir, or the file.
+/// the npm package root's copying, license and licence files, which npm
+/// packs whatever `files` says, in any letter case (npm-packlist's
+/// `/license{,.*[^~$]}` and the like, matched `nocase`). `!**.md` with every
+/// such dir and file but one kept again drops that one: a new `.md` in the
+/// dir, or the root's files, named by the first letter case dropped (all
+/// lowercase).
 #[test]
 fn dropping_markdown_that_ships_is_refused() {
-    let shipped = [
-        "crates/",
-        "src/",
-        "bindings/python/src/nmax/",
-        "bindings/node/ts/dist/",
-        "bindings/node/npm/",
-        "bindings/ruby/exe/",
-        "bindings/node/LICENSE.md",
-        "bindings/node/LICENCE.md",
-    ];
-    let kept_again = |entry: &str| -> String {
-        if entry.ends_with('/') {
-            format!("{entry}**")
-        } else {
-            entry.to_string()
-        }
-    };
-    for entry in shipped {
-        let kept: Vec<String> = shipped
+    let dirs = SHIPPED_DIRS
+        .iter()
+        .map(|d| (format!("{d}**"), format!("a new .md in {d}")));
+    let npm_root = NPM_ROOT_GLOBS
+        .iter()
+        .zip(["copying", "license"])
+        .map(|(g, f)| (g.to_string(), format!("bindings/node/{f}.md")));
+    let entries: Vec<(String, String)> = dirs.chain(npm_root).collect();
+    for (entry, dropped) in &entries {
+        let kept: Vec<String> = entries
             .iter()
-            .filter(|e| **e != entry)
-            .map(|e| kept_again(e))
+            .filter(|(e, _)| e != entry)
+            .map(|(e, _)| e.clone())
             .collect();
-        let drops: Vec<&str> = ["!**.md"]
-            .into_iter()
-            .chain(kept.iter().map(String::as_str))
-            .collect();
-        let out = check(&with_run_and_drops("echo built", &drops));
-        let problem = if entry.ends_with('/') {
-            format!("the pull_request paths filter drops a new .md in {entry}, which ships")
-        } else {
-            format!("the pull_request paths filter drops {entry}, which ships")
-        };
+        let out = check(&markdown_dropped_but(&kept));
+        let problem = format!("the pull_request paths filter drops {dropped}, which ships");
         assert_refused(&out, &problem);
     }
+    let all: Vec<String> = entries.into_iter().map(|(e, _)| e).collect();
+    assert_passes(&check(&markdown_dropped_but(&all)), 6);
+}
+
+/// Keeping the npm root's files in one letter case only drops the others,
+/// which npm packs just the same.
+#[test]
+fn keeping_the_npm_roots_markdown_in_one_letter_case_is_refused() {
+    let kept: Vec<String> = SHIPPED_DIRS
+        .iter()
+        .map(|d| format!("{d}**"))
+        .chain(["COPYING.md", "LICENSE.md", "LICENCE.md"].map(|f| format!("bindings/node/{f}")))
+        .collect();
+    let out = check(&markdown_dropped_but(&kept));
+    assert_refused(
+        &out,
+        "the pull_request paths filter drops bindings/node/copying.md, which ships",
+    );
+}
+
+/// A tracked file npm packs at its package root whatever `files` says ships
+/// like one in a shipped dir.
+#[test]
+fn dropping_the_npm_roots_tracked_license_is_refused() {
+    let repo = repo_with(&[("bindings/node/LICENSE", "MIT\n")]);
+    let out = check_in(
+        &with_run_and_drops("echo built", &["!bindings/node/LICENSE"]),
+        repo.path(),
+    );
+    assert_refused(
+        &out,
+        "the pull_request paths filter drops bindings/node/LICENSE, which ships",
+    );
 }
 
 #[test]

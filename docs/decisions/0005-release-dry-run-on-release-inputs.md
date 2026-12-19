@@ -5,16 +5,20 @@
 `.github/workflows/release.yml` runs its [dry run](../glossary.md#dry-run) on a pull request whose changes match its
 `on.pull_request.paths` filter, on a manual dispatch, and before publishing on a `v*` tag push. The filter was an
 allow-list (`crates/**`, `bindings/**`, `src/**`, `scripts/**`, `release/**`, the root manifests, locks and toolchain
-pins). GitHub matches it against the pull request's whole diff on every push: "Three-dot diffs are a comparison between
-the most recent version of the topic branch and the commit where the topic branch was last synced with the base
-branch" (docs.github.com, "Workflow syntax for GitHub Actions", "Git diff comparisons").
+pins, `package-files.txt`, `LICENSE`, `THIRD-PARTY-NOTICES` and `release.yml` itself). GitHub matches it against the
+pull request's whole diff on every push: "Three-dot diffs are a comparison between the most recent version of the
+topic branch and the commit where the topic branch was last synced with the base branch" (docs.github.com, "Workflow
+syntax for GitHub Actions", "Git diff comparisons").
 
-On 2026-12-18 that ran the dry run for 14 pushes of 5 pull requests. 11 of them, every push of #29, #31, #33 and #34,
-changed nothing the release builds: `scripts/**` matched the gate's own scripts (`scripts/gate-scope`,
-`scripts/readme-check`) and `bindings/**` the bindings' READMEs. Those runs took about 360 of the day's 466 Release
-runner-minutes, and their macOS jobs queued for the org's macOS runners alongside CI's required macOS check. Every
-push and its paths are in `tests/fixtures/release-trigger/pushes-2026-12-18.txt`; only #30's three pushes changed the
-release. Should a pull request run the dry run only when it changes what the release reads?
+Of the 17 pushes from `2408979` to `4c3ca88` (20:03Z 12-18 to 04:13Z 12-19 UTC, pull requests #29 to #34), the
+allow-list ran the dry run for 14, of 5 pull requests. 11 of them, every push of #29, #31, #33 and #34, changed nothing
+the release builds: `scripts/**` matched the gate's own scripts (`scripts/gate-scope`, `scripts/readme-check`) and
+`bindings/**` the bindings' READMEs. Those 11 runs took 361 of the 14 runs' 466 Release runner-minutes (77%), counted
+as each job's start to finish on its runner, every attempt included and a rerun's carried-over jobs once, from GitHub's
+jobs API for each run; their macOS jobs queued for the org's macOS runners alongside CI's required macOS check. Every
+push and its paths are in `tests/fixtures/release-trigger/pushes.txt`; only #30's three pushes changed the release.
+Should a pull request run the dry run only when it changes a [release input](../glossary.md#release-input), what the
+release reads?
 
 ## Considered Options
 
@@ -27,16 +31,20 @@ release. Should a pull request run the dry run only when it changes what the rel
 
 ## Decision Outcome
 
-Chosen option: "Run on every path but those the release never reads", because a path nobody thought about still runs
-the dry run, and the drops are checked. The filter is `**`, `.github/workflows/release.yml` kept explicitly, then drops
-for every `*.md` but the root `CHANGELOG.md` (`scripts/version-check` reads it), `docs/`, the root crate's `tests/`,
-`spec/`, the `justfile`, `ci.yml`, `cache-warm.yml` and each of the gate's own top-level scripts by name, so a new
-script runs the dry run until it is dropped. `scripts/release/workflow-check`'s rule 19 refuses a drop of a file the
-release reaches or names (from the workflow, the scripts it runs and every build tool's entry point, as
-`scripts/release/reach.ts` follows them; its blind spots are listed there), and holds the triggers: a push of `v*`
-tags, a dispatch and this pull request, unfiltered but for its paths. The matching takes only the forms of GitHub's
+Chosen option: "Run on every path but those the release never reads: `**`, then named drops, each checked against what
+the release reaches and names", because a path nobody thought about still runs the dry run, and the drops are checked.
+The filter is `**`, `.github/workflows/release.yml` kept explicitly, then drops for every `*.md` but the root
+`CHANGELOG.md` (`scripts/version-check` reads it) and those in a dir whose files ship, kept again (`crates/`, `src/`,
+`bindings/python/src/nmax/`, `bindings/node/ts/dist/`, `bindings/node/npm/`, `bindings/ruby/exe/`, each by its
+package's file rule, as `release.yml` lists them), then `docs/`, the root crate's `tests/`, `spec/`, the `justfile`,
+`ci.yml`, `cache-warm.yml` and each of the gate's own top-level scripts by name, so a new script runs the dry run until
+it is dropped. `scripts/release/workflow-check`'s rule 19 refuses a drop of a file the release reaches or names (from
+the workflow, the scripts it runs and every build tool's entry point, as `scripts/release/reach.ts` follows them; its
+blind spots are listed there) or of any file in a dir whose files ship, a new `.md` there included, and holds the
+triggers: a push of `v*` tags, a dispatch and this pull request, unfiltered but for its paths. The `CHANGELOG.md`
+re-include is held by `tests/release_trigger.rs`, not by rule 19. The matching takes only the forms of GitHub's
 "Patterns to match file paths" that `scripts/release/trigger.ts` quotes; `scripts/release/release-trigger` answers
-for a change set, and `tests/release_trigger.rs` replays the pushes above.
+for a change set, and `tests/release_trigger.rs` replays the pushes above and four later ones (#34's and #36's).
 
 The narrower allow-list fails the other way: a new input it doesn't name skips the dry run. A scope job would make the
 mapping our own tested code, but it adds a job to every pull request and puts a script's output in the tag run's path
@@ -53,13 +61,15 @@ its merge ref, against the user's rule of no repeat full run on master after a m
 ### Consequences
 
 * Good, because a pull request changing only docs, the root crate's tests, the Lean spec, the justfile, the other
-  workflows or the gate's scripts runs no dry run: on 2026-12-18 that is 3 dry runs instead of 14.
+  workflows or the gate's scripts runs no dry run: of the 17 pushes from `2408979` to `4c3ca88`, that is 3 dry runs
+  instead of 14.
 * Good, because a new file or script runs the dry run until it is dropped by name, and rule 19 refuses dropping one the
   release reaches or names.
-* Bad, because `!**.md` drops README content from the pull request's dry run, though npm, the gem and the crates ship
-  READMEs: their presence is still checked on every pull request (`scripts/readme-check`, [ADR
-  0004](0004-docs-trigger-no-suite.md)), their content is first packed by the next dry run that does run, the
-  dispatched one before a tag at the latest.
+* Bad, because `!**.md` drops the root crate's, npm's, the wheel's and the gem's README content from the pull
+  request's dry run, though each package ships its README: their presence is still checked on every pull request
+  (`scripts/readme-check`, [ADR 0004](0004-docs-trigger-no-suite.md)), their content is first packed by the next dry
+  run that does run, the dispatched one before a tag at the latest. The crates' READMEs are in `crates/`, kept again,
+  so a change to one runs the dry run (#36's `5b25579`, a replay row).
 * Bad, because rule 19 sees only the references `reach.ts` follows: a path joined from segments, built from variables
   or globbed, or a build tool's own hop that names no file, can hide a release input among the drops. Its reach reads
   comments, so it errs wide: `scripts/negative-check` stays undropped because `crates/nmax-negative/Cargo.toml`'s

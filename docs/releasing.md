@@ -101,6 +101,22 @@ Do these first: the steps after them start clocks (npm's 2 days, RubyGems' 12 ho
    grep -n '^## \[<version>\] - ' CHANGELOG.md    # one line, with the date
    ```
 
+   There is no bump command; the version is edited by hand, then the generated files follow:
+
+   - Edit the version, and every `=<old version>` path dependency, in `Cargo.toml`, `crates/*/Cargo.toml`,
+     `bindings/node/Cargo.toml`, `bindings/python/Cargo.toml` and `bindings/ruby/ext/nmax/Cargo.toml`.
+   - Edit the version in `bindings/node/package.json`, each `bindings/node/npm/*/package.json`,
+     `bindings/ruby/lib/nmax/version.rb` and the `techycorp-nmax` line of `bindings/ruby/Gemfile.lock`.
+   - Update both Cargo lockfiles, then the `THIRD-PARTY-NOTICES` files (they list nmax's own crates by version), and
+     check:
+
+     ```sh
+     cargo update --workspace
+     (cd bindings/ruby && cargo update --workspace)
+     just notices
+     scripts/version-check <version>
+     ```
+
 2. **The release dry run is green on `master`.** Start one (a dispatched run never publishes), find its id, and watch
    it to the end:
 

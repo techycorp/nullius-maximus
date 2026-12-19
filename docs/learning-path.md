@@ -220,9 +220,9 @@ Where real-tier tests differ:
 2. **TDD's red is the farthest wrong model, not the nearest.** "Nothing
    implemented" fails almost any test. It doesn't show the test rejects a
    nearly-right implementation (an off-by-one, a no-op on an
-   already-running container). That's what mutation testing and rule 2
-   (discrimination) cover.
-3. **"Fails for the right reason"** is a TDD rule, and it's rule 3 here. A
+   already-running container). That's what mutation testing and
+   discrimination cover.
+3. **"Fails for the right reason"** is a TDD rule, and it's one here too. A
    red from a compile error or a missing method isn't the red you wanted;
    the test must fail on its own assertion, as a refusal test must assert
    the refusal's own message.
@@ -232,17 +232,17 @@ Where real-tier tests differ:
 
 Read: [Test-driven development](https://en.wikipedia.org/wiki/Test-driven_development).
 
-## Where each rule comes from
+## Where each idea comes from
 
-| nullius-maximus rule | Comes from |
+| nullius-maximus idea | Comes from |
 |---|---|
-| 1. Soundness: ¬C ⇒ the test fails | contraposition; Popper; Mayo's severity |
-| 2. Discrimination: fails under the nearest wrong model | likelihood ratio; power; mutation testing's coupling effect |
-| 3. Positive control for a refusal | experimental controls; Duhem–Quine |
-| 4. Definedness before properties | Duhem–Quine (a missing value is an unchecked assumption) |
-| 5. Equivalence: the assertion states exactly the claim | measurement validity |
-| 6. Totality: every test backs a claim | bookkeeping, not science: the manifest |
-| 7. Initial state: test an action as a change | Hoare preconditions; confounders; before/after measurement |
+| Soundness: ¬C ⇒ the test fails | contraposition; Popper; Mayo's severity |
+| Discrimination: fails under the nearest wrong model | likelihood ratio; power; mutation testing's coupling effect |
+| Positive control for a refusal | experimental controls; Duhem–Quine |
+| Definedness before properties | Duhem–Quine (a missing value is an unchecked assumption) |
+| Equivalence: the assertion states exactly the claim | measurement validity |
+| Totality: every test backs a claim | bookkeeping, not science |
+| Initial state: test an action as a change | Hoare preconditions; confounders; before/after measurement |
 | The ¬C switch and "seen to fail" | causal intervention; mutation testing |
 | The [claim header](glossary.md#claim-header) (`Claim:`, `Fails if:`, `Control:`) | writing ¬C down, so a reviewer can check it |
 
@@ -267,18 +267,18 @@ where you check it; completeness can only break where the claim is true.
 **2. What makes soundness hold in practice**
 
 - **Discriminating:** it fails under the nearest wrong model, not just a
-  far-off broken one (rule 2).
+  far-off broken one.
 - **Controlled:** a claim that something is refused also shows the allowed
-  case succeeds in the same test (rule 3).
+  case succeeds in the same test.
 - **Fails for the right reason:** it asserts the subject's own signature (an
   error code, a message, a terminal state), never just "it failed"
-  (rule 3).
+ .
 - **Defined first:** it asserts a value exists before asserting a property
-  of it (rule 4).
+  of it.
 - **Equivalent:** the assertion states exactly the claim, no weaker and no
-  stronger (rule 5).
+  stronger.
 - **Independent of the starting state:** a claim about an action is tested
-  as a change, from any state the test might start in (rule 7).
+  as a change, from any state the test might start in.
 
 **3. Evidence it works**
 
@@ -288,7 +288,7 @@ where you check it; completeness can only break where the claim is true.
 
 **4. Where it fits**
 
-- **Relevant:** it backs a claim some fake or code relies on (rule 6), or is
+- **Relevant:** it backs a claim some fake or code relies on, or is
   declared as a measurement.
 - **Readable:** its header states the claim, the ¬C world and the control,
   so a reviewer can judge its soundness without running it.

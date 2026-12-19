@@ -29,15 +29,20 @@ on:
   # package-files.txt), the root crate's src/ (its `include`), the wheel's
   # python-source package, the npm package's ts/dist/ (its `files`), the npm
   # platform packages (npm packs a package root's README whatever `files`
-  # says) and the gem's exe/ (`Dir["exe/*"]`).
+  # says) and the gem's exe/ (`Dir["exe/*"]`); and the npm package root's
+  # LICENSE.md and LICENCE.md (npm packs a root's LICENSE and LICENCE files
+  # whatever `files` says).
   # Only the forms scripts/release/trigger.ts reads; workflow-check's rule 19
-  # refuses dropping a file the release reaches or names, or any in those dirs.
+  # refuses dropping a file the release reaches or names, or any in those
+  # dirs, or those files.
   pull_request:
     paths:
       - "**"
       - ".github/workflows/release.yml"
       - "!**.md"
       - "CHANGELOG.md"
+      - "bindings/node/LICENSE.md"
+      - "bindings/node/LICENCE.md"
       - "crates/**"
       - "src/**"
       - "bindings/python/src/nmax/**"

@@ -151,7 +151,9 @@ fn of_the_replayed_pushes_only_those_changing_a_release_input_run_the_dry_run() 
 /// and package-files.txt), the root crate's src/ (its `include`), the
 /// wheel's python-source package, the npm package's ts/dist/ (its `files`),
 /// the npm platform packages (npm packs a package root's README whatever
-/// `files` says) and the gem's exe/ (`Dir["exe/*"]`).
+/// `files` says), the gem's exe/ (`Dir["exe/*"]`), and the npm package
+/// root's LICENSE.md and LICENCE.md (npm packs a root's LICENSE and LICENCE
+/// files whatever `files` says).
 #[test]
 fn a_change_to_a_release_input_runs_the_dry_run() {
     let inputs = [
@@ -193,6 +195,8 @@ fn a_change_to_a_release_input_runs_the_dry_run() {
         "bindings/node/ts/dist/NOTES.md",
         "bindings/node/npm/linux-x64-gnu/README.md",
         "bindings/ruby/exe/NOTES.md",
+        "bindings/node/LICENSE.md",
+        "bindings/node/LICENCE.md",
     ];
     let rows: Vec<(&[&str], &str)> = inputs
         .iter()

@@ -1636,33 +1636,46 @@ fn a_doc_the_release_names_may_be_dropped() {
     );
 }
 
-/// Markdown is a doc except in a dir whose files ship: `!**.md` with every
-/// such dir but one kept again drops a new one in that dir.
+/// Markdown is a doc except where it ships: in a dir whose files ship, and
+/// the npm package root's LICENSE.md and LICENCE.md, which npm packs
+/// whatever `files` says. `!**.md` with every such dir and file but one
+/// kept again drops that one: a new `.md` in the dir, or the file.
 #[test]
-fn dropping_markdown_in_a_shipped_dir_is_refused() {
-    let dirs = [
+fn dropping_markdown_that_ships_is_refused() {
+    let shipped = [
         "crates/",
         "src/",
         "bindings/python/src/nmax/",
         "bindings/node/ts/dist/",
         "bindings/node/npm/",
         "bindings/ruby/exe/",
+        "bindings/node/LICENSE.md",
+        "bindings/node/LICENCE.md",
     ];
-    for dir in dirs {
-        let kept: Vec<String> = dirs
+    let kept_again = |entry: &str| -> String {
+        if entry.ends_with('/') {
+            format!("{entry}**")
+        } else {
+            entry.to_string()
+        }
+    };
+    for entry in shipped {
+        let kept: Vec<String> = shipped
             .iter()
-            .filter(|d| **d != dir)
-            .map(|d| format!("{d}**"))
+            .filter(|e| **e != entry)
+            .map(|e| kept_again(e))
             .collect();
         let drops: Vec<&str> = ["!**.md"]
             .into_iter()
             .chain(kept.iter().map(String::as_str))
             .collect();
         let out = check(&with_run_and_drops("echo built", &drops));
-        assert_refused(
-            &out,
-            &format!("the pull_request paths filter drops a new .md in {dir}, which ships"),
-        );
+        let problem = if entry.ends_with('/') {
+            format!("the pull_request paths filter drops a new .md in {entry}, which ships")
+        } else {
+            format!("the pull_request paths filter drops {entry}, which ships")
+        };
+        assert_refused(&out, &problem);
     }
 }
 

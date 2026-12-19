@@ -125,9 +125,9 @@ fn pushes() -> Vec<(String, String, Vec<String>)> {
 
 /// The 17 pushes from 2408979 to 4c3ca88 (20:03Z 12-18 to 04:13Z 12-19
 /// UTC), then #34's three later pushes and #36's one, as GitHub compared
-/// each (the PR's whole three-dot diff): #30, which changed the release,
-/// and #36, which changed the READMEs the crates ship, run the dry run; the
-/// doc, test and gate-script PRs don't.
+/// each (the PR's whole three-dot diff): only #30, which changed the
+/// release, runs the dry run; the doc, test and gate-script PRs don't, nor
+/// #36, which changed only READMEs the packages name.
 #[test]
 fn of_the_replayed_pushes_only_those_changing_a_release_input_run_the_dry_run() {
     let pushes = pushes();
@@ -189,7 +189,6 @@ fn a_change_to_a_release_input_runs_the_dry_run() {
         "scripts/new-thing",
         "new-top-level-file.txt",
         "crates/nmax-core/NOTES.md",
-        "crates/nmax/README.md",
         "src/NOTES.md",
         "bindings/python/src/nmax/NOTES.md",
         "bindings/node/ts/dist/NOTES.md",
@@ -201,6 +200,34 @@ fn a_change_to_a_release_input_runs_the_dry_run() {
     let rows: Vec<(&[&str], &str)> = inputs
         .iter()
         .map(|p| (std::slice::from_ref(p), "run"))
+        .collect();
+    let bad = mismatches(&release_yml(), &rows);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// A README a package manifest names skips the dry run, in a dir whose
+/// files ship too (ADR 0005): scripts/readme-check, run on every pull
+/// request, refuses its removal, and its content changes no shipped file
+/// list. Each one `scripts/readme-check --list` prints for this repo, so a
+/// new package's README is dropped with it; a crate's other Markdown runs
+/// (crates/nmax-core/NOTES.md, above).
+#[test]
+fn a_readme_a_package_names_skips_the_dry_run() {
+    let out = output_within(
+        Command::new(root().join("scripts/readme-check"))
+            .arg("--list")
+            .current_dir(root()),
+    );
+    assert!(out.status.success(), "{}", text(&out));
+    let listed = String::from_utf8_lossy(&out.stdout).to_string();
+    let readmes: Vec<&str> = listed.lines().collect();
+    assert!(
+        readmes.contains(&"crates/nmax-core/README.md"),
+        "{readmes:?}"
+    );
+    let rows: Vec<(&[&str], &str)> = readmes
+        .iter()
+        .map(|p| (std::slice::from_ref(p), "skip"))
         .collect();
     let bad = mismatches(&release_yml(), &rows);
     assert!(bad.is_empty(), "{}", bad.join("\n"));

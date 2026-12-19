@@ -1692,6 +1692,46 @@ fn dropping_a_tracked_file_in_a_shipped_dir_is_refused() {
     );
 }
 
+/// A README a package manifest names may be dropped though its dir ships
+/// (ADR 0005): scripts/readme-check, run on every pull request, refuses its
+/// removal, and its content changes no shipped file list. The exemption is
+/// the READMEs `scripts/readme-check --list` prints.
+#[test]
+fn dropping_a_readme_a_package_names_in_a_shipped_dir_passes() {
+    let repo = repo_with(&[
+        (
+            "crates/x/Cargo.toml",
+            "[package]\nname = \"x\"\nreadme = \"README.md\"\n",
+        ),
+        ("crates/x/README.md", "# x\n"),
+    ]);
+    assert_passes(
+        &check_in(
+            &with_run_and_drops("echo built", &["!crates/x/README.md"]),
+            repo.path(),
+        ),
+        6,
+    );
+}
+
+/// A README no manifest names is not exempt: it ships with its dir like any
+/// other file there.
+#[test]
+fn dropping_a_readme_no_package_names_in_a_shipped_dir_is_refused() {
+    let repo = repo_with(&[
+        ("crates/x/Cargo.toml", "[package]\nname = \"x\"\n"),
+        ("crates/x/README.md", "# x\n"),
+    ]);
+    let out = check_in(
+        &with_run_and_drops("echo built", &["!crates/x/README.md"]),
+        repo.path(),
+    );
+    assert_refused(
+        &out,
+        "the pull_request paths filter drops crates/x/README.md, which ships",
+    );
+}
+
 #[test]
 fn a_push_to_a_branch_is_refused() {
     let out = check(&broken(

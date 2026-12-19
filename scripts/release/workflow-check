@@ -112,7 +112,10 @@
 //     only its paths; (e) it keeps every file in a dir whose files ship
 //     (SHIPPED, each with its package's rule), each tracked one and a new
 //     `.md`, so an `.md` there is not a doc, and each file SHIPPED names,
-//     tracked or not. Not held here: the root
+//     tracked or not; but not a README a package manifest names, exactly
+//     those `scripts/readme-check --list` prints in --repo, which
+//     readme-check keeps present on every pull request and whose content
+//     changes no shipped file list. Not held here: the root
 //     CHANGELOG.md's re-include (scripts/version-check reads it), which
 //     tests/release_trigger.rs holds.
 // Names every problem on stderr and exits 1; prints `<file>: N jobs, every
@@ -662,8 +665,18 @@ if (filter.problems.length === 0) {
   for (const f of tracked.filter((f) => droppedNonDoc(f) && !reached.has(f) && named.has(f))) {
     say(`the release names ${f}, which the pull_request paths filter drops`);
   }
+  // A README a package manifest names may be dropped wherever it is: readme-check
+  // refuses its removal on every pull request, and its content changes no
+  // shipped file list.
+  let readmes = new Set<string>();
+  try {
+    const listed = execFileSync(join(ROOT, "scripts/readme-check"), ["--list"], { cwd: repo, encoding: "utf8" });
+    readmes = new Set(listed.split("\n").filter((f) => f !== ""));
+  } catch (e) {
+    usage(`scripts/readme-check --list failed in ${repo}: ${e instanceof Error ? e.message : String(e)}`);
+  }
   const shippedFiles = new Set([...tracked.filter(shipped), ...SHIPPED.filter((e) => !isDir(e))]);
-  for (const f of [...shippedFiles].filter((f) => !kept(filter.patterns, f))) {
+  for (const f of [...shippedFiles].filter((f) => !readmes.has(f) && !kept(filter.patterns, f))) {
     say(`the pull_request paths filter drops ${f}, which ships`);
   }
   for (const dir of SHIPPED.filter((e) => isDir(e) && !kept(filter.patterns, `${e}new.md`))) {

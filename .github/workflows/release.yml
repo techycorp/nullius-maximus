@@ -32,6 +32,9 @@ on:
   # says) and the gem's exe/ (`Dir["exe/*"]`); and the npm package root's
   # LICENSE.md and LICENCE.md (npm packs a root's LICENSE and LICENCE files
   # whatever `files` says).
+  # Then every README a package manifest names (`scripts/readme-check --list`)
+  # is dropped again, in a shipped dir too: readme-check refuses its removal
+  # on every pull request, and its content changes no shipped file list.
   # Only the forms scripts/release/trigger.ts reads; workflow-check's rule 19
   # refuses dropping a file the release reaches or names, or any in those
   # dirs, or those files.
@@ -49,6 +52,16 @@ on:
       - "bindings/node/ts/dist/**"
       - "bindings/node/npm/**"
       - "bindings/ruby/exe/**"
+      - "!README.md"
+      - "!bindings/node/README.md"
+      - "!bindings/python/README.md"
+      - "!bindings/ruby/README.md"
+      - "!crates/nmax/README.md"
+      - "!crates/nmax-core/README.md"
+      - "!crates/nmax-fetch/README.md"
+      - "!crates/nmax-html/README.md"
+      - "!crates/nmax-macros/README.md"
+      - "!crates/nmax-source/README.md"
       - "!docs/**"
       - "!tests/**"
       - "!spec/**"

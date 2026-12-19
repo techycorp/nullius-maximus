@@ -3,8 +3,8 @@
 # paths GitHub's pull_request paths filter compared for it: the PR's
 # three-dot diff (GitHub's compare API, the merge base with master to the
 # pushed commit), and whether the release dry run should run for it (ADR
-# 0005). #30 changed what the release builds; #36 changed the crates'
-# READMEs, which the crates ship. tests/release_trigger.rs reads it.
+# 0005). #30 changed what the release builds; #36 changed only READMEs the
+# packages name, which skip it. tests/release_trigger.rs reads it.
 == 2408979 #29 docs/binding-readmes-registry skip
 bindings/node/README.md
 bindings/python/README.md
@@ -177,7 +177,7 @@ docs/glossary.md
 justfile
 scripts/readme-check
 tests/readme_check.rs
-== 5b25579 #36 docs/q7-subject-framing run
+== 5b25579 #36 docs/q7-subject-framing skip
 README.md
 bindings/node/README.md
 bindings/python/README.md

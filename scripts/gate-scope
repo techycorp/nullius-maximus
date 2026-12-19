@@ -19,8 +19,8 @@
 # --paths: the paths given.
 #
 # Per path, first match wins. A doc gives no suite, even one an example test
-# reads (README.md, docs/python.md, docs/product.md): that test runs with
-# its suite's next run.
+# reads (README.md, docs/python.md, docs/product.md): the next run of that
+# suite runs the test (docs/decisions/0004-docs-trigger-no-suite.md).
 #   CHANGELOG.md: always (scripts/version-check reads it)
 #   docs/**, and any other *.md anywhere: nothing
 #   Cargo.toml, Cargo.lock or THIRD-PARTY-NOTICES anywhere: all

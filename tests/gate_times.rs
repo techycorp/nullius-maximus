@@ -170,6 +170,47 @@ fn calls(d: &Path) -> String {
     std::fs::read_to_string(d.join("calls")).unwrap_or_default()
 }
 
+/// Each suite recipe with several commands times them as its sub-steps:
+/// it sources the timer under its own name and ends with the summary, which
+/// prints only when the recipe runs alone.
+#[test]
+fn the_suite_recipes_time_their_sub_steps() {
+    for recipe in [
+        "gate-always",
+        "gate-node-rust",
+        "gate-python-rust",
+        "gate-rust",
+        "ts-check",
+        "py-check",
+        "py-integration",
+        "rb-check",
+    ] {
+        let o = common::output_within(
+            Command::new("just")
+                .arg("--justfile")
+                .arg(root().join("justfile"))
+                .args(["--show", recipe]),
+        );
+        assert!(o.status.success(), "just --show {recipe}: {o:?}");
+        let text = String::from_utf8(o.stdout).unwrap();
+        let lines: Vec<&str> = text.lines().map(str::trim).collect();
+        assert!(
+            lines.iter().any(|l| l.starts_with("source ")
+                && l.ends_with(&format!("/scripts/gate-steps.sh\" {recipe}"))),
+            "{recipe} doesn't source the timer under its name:\n{text}"
+        );
+        assert!(
+            lines.iter().filter(|l| l.starts_with("gate_step ")).count() >= 2,
+            "{recipe} times fewer than two sub-steps:\n{text}"
+        );
+        assert_eq!(
+            lines.iter().rfind(|l| !l.is_empty()),
+            Some(&"gate_steps_summary"),
+            "{recipe}:\n{text}"
+        );
+    }
+}
+
 #[test]
 fn each_step_prints_its_time_and_the_summary_lists_every_step_and_the_total() {
     let d = fixture("pass");

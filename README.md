@@ -2,13 +2,18 @@
 
 *Nullius in verba*: take nobody's word for it.
 
-nmax checks what your tests believe about systems you don't own: an API, a CLI, a library, the OS. You write
-each belief as a [claim](docs/glossary.md#claim) in your test code. nmax then checks the evidence for it: a test
-against the real system, exact quotes from the system's own docs, or a plain note that the belief is only an
-[assumption](docs/glossary.md#assumption).
+nmax checks what your tests believe about hosted services you can't run yourself, such as a payments API or a
+public data feed. You write each belief as a [claim](docs/glossary.md#claim) in your test code. nmax then checks
+the evidence for it: a test against the real system, exact quotes from the system's own docs, or a plain note that
+the belief is only an [assumption](docs/glossary.md#assumption).
 
 The repository is `nullius-maximus`. The library and its binary are `nmax`. It works in Rust, TypeScript, Python
 and Ruby.
+
+What you can run yourself (a library, a local program, your own other repository, a database in Docker on localhost)
+gets ordinary tests instead, and build and CI infrastructure counts as "works in CI". Not every belief about a hosted
+service needs a claim either: [docs/when-to-use-nmax.md](docs/when-to-use-nmax.md) says when one is worth writing,
+and what to do instead when it isn't.
 
 ## Why
 
@@ -253,6 +258,7 @@ Each language's guide covers the gate steps, the real tier and the details of th
 ## Documentation
 
 - [docs/product.md](docs/product.md): what nmax does, precisely. Section 10 has the status and the roadmap.
+- [docs/when-to-use-nmax.md](docs/when-to-use-nmax.md): when a claim is worth writing, and what to do instead.
 - [docs/glossary.md](docs/glossary.md): the terms nmax uses.
 - [docs/migrating-from-vendor-claims.md](docs/migrating-from-vendor-claims.md): moving a repository off the old
   `vendor-claims.toml` manifest. The old CLI, `nmax check`, still ships until each repository has moved.

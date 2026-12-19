@@ -116,6 +116,36 @@ fn each_missing_readme_is_named_by_its_manifest() {
     }
 }
 
+/// `--list` prints each README a manifest names by its path from the repo
+/// root, one a line, present or not, and checks nothing: workflow-check's
+/// rule 19 reads it.
+#[test]
+fn list_prints_each_named_readme_by_its_repo_path() {
+    let d = repo(&MANIFESTS);
+    let o = common::output_within(isolated(
+        Command::new(root().join("scripts/readme-check"))
+            .arg("--list")
+            .current_dir(d.path()),
+    ));
+    assert_eq!(o.status.code(), Some(0), "{}", common::text(&o));
+    let mut got: Vec<String> = String::from_utf8_lossy(&o.stdout)
+        .lines()
+        .map(str::to_string)
+        .collect();
+    got.sort();
+    assert_eq!(
+        got,
+        [
+            "README.md",
+            "bindings/node/README.md",
+            "crates/b/docs/intro.md",
+            "py/README.md",
+            "rb/README.md",
+        ]
+    );
+    assert_eq!(String::from_utf8_lossy(&o.stderr), "");
+}
+
 /// A README counts only beside its own manifest: the root's doesn't stand in
 /// for a crate's.
 #[test]

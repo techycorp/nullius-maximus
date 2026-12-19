@@ -247,12 +247,12 @@ gives, not a finished review of each repo.
 |---|---|
 | Stripe | **tested claim** (the worked example) |
 | S3 | ordinary tests against a local emulator for our code; an emulator is a stand-in, so claims for the S3 behaviours we rely on where emulators may differ (error codes, edge cases) |
-| Cloudflare Turnstile | **claim candidate**: sign-up depends on the siteverify response, and Cloudflare's test keys make the real tier cheap |
+| Cloudflare Turnstile | **claim candidate**: sign-up depends on the siteverify response, and test keys make the real tier cheap ("Use dummy sitekeys and secret keys to test your Turnstile implementation", [Cloudflare's testing page](https://developers.cloudflare.com/turnstile/troubleshooting/testing/), read 2026-12-18) |
 | Resend | **claim candidate** if we read its error or rate-limit responses |
 | The Anthropic and OpenAI APIs | **claim candidate** for the response and error shapes we parse; model output itself is not a claim |
 | Public data feeds the product parses (NOAA, GHCN, HRRR, CoCoRaHS) and Google's APIs | **claim candidates**: formats that drift over time, the classic real-tier case |
 | Other SaaS APIs whose responses the product reads | claim candidates |
-| Pwned Passwords (Have I Been Pwned's range API) | a candidate whose real tier is cheap (public, no auth); its docs state the format plainly, so a source claim if even that is too much |
+| Pwned Passwords (Have I Been Pwned's range API) | a candidate whose real tier is cheap ("The Pwned Passwords API is freely accessible without the need for a subscription and API key", [HIBP's API docs](https://haveibeenpwned.com/API/v3), read 2026-12-18); its docs state the format plainly, so a source claim if even that is too much |
 | healthchecks.io, Pushover | a broken alert path fails silently, so ask "worth testing?" honestly; in the review, one `curl` line relied on healthchecks.io, and nmax there would have been a new dependency for 2 claims, so they stayed source-claim notes |
 | Heroku's router | **assumption**: the heartbeat is our code, already tested; only the router is Heroku's, and a production observation already backs its facts ("Evidence", below) |
 | The Hacker News API | claim candidate (item times rise with the id, which the code relies on) |
@@ -298,8 +298,12 @@ Bad, deleted:
 
 Not worth testing: **Heroku's router (the heartbeat).** The test had no target, passed when not run, and even a real
 pass couldn't tell the router from the dyno. The heartbeat itself is our code, tested locally. The only
-Heroku-specific facts are the router's: it forwards pings, passes pongs back, and has a 55 s idle timeout. A test app
-could isolate them, but a production observation already backs them, so they stay assumptions.
+Heroku-specific facts are the router's: it forwards pings, passes pongs back, and closes an idle connection. A test
+app could isolate them, but a production observation already backs them, so they stay assumptions. Heroku's docs
+state the idle rule (read 2026-12-18): "The normal Heroku HTTP routing timeout rules apply to WebSocket connections"
+([WebSockets](https://devcenter.heroku.com/articles/websockets)), and "each byte sent (either from the client or from
+your app process) resets a rolling 55 second window"
+([HTTP routing, Timeouts](https://devcenter.heroku.com/articles/http-routing#timeouts)).
 
 A simple system test beats claims: **the Node write stall.** Three claims (kernel back-pressure, Node's write
 callback, ws's callback) were replaced by one integration test that stalls a real client and asserts the server

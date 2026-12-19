@@ -58,16 +58,18 @@ setting stays as before:
 * `required_status_checks`: `strict_required_status_checks_policy: false`; the same three checks.
 * `merge_queue`: `merge_method: SQUASH`, `grouping_strategy: ALLGREEN`, `max_entries_to_build: 2`,
   `min_entries_to_merge: 1`, `max_entries_to_merge: 2`, `min_entries_to_merge_wait_minutes: 0`,
-  `check_response_timeout_minutes: 100`.
-  * `check_response_timeout_minutes: 100`: above the check jobs' `timeout-minutes: 90` in `ci.yml`, so the queue
-    never gives up on a run that can still report.
+  `check_response_timeout_minutes: 180`.
+  * `check_response_timeout_minutes: 180`: the check jobs' `timeout-minutes: 90` in `ci.yml` doesn't count the
+    `scope` job before them or time spent waiting for a runner, and the organization's macOS runners are shared, so
+    the limit leaves room for both.
   * `max_entries_to_build: 2`: each build is three jobs, one of them on macOS, and the organization's plan runs at
     most 5 macOS jobs at once (GitHub's "Actions limits", Free plan, "Maximum concurrent macOS jobs": 5; plan `free`
     from `gh api orgs/techycorp`, 2026-12-18). Two queue builds leave three for PR runs.
 * Repository: `squash_merge_commit_title: PR_TITLE`, `squash_merge_commit_message: PR_BODY`.
-* Repository: `allow_auto_merge` stays `false`. GitHub's "Merging a pull request with a merge queue": when a pull
-  request can't be added to the queue at once, GitHub "enables auto-merge and adds the pull request to the queue when
-  requirements are met, even if **Allow auto-merge** is disabled for the repository".
+* Repository: `allow_auto_merge: true`. `gh pr merge` joins a queue through the `enablePullRequestAutoMerge`
+  mutation (gh's `pkg/cmd/pr/merge/http.go`), which a repository with auto-merge off refuses with "Auto merge is not
+  allowed for this repository" (cli/cli#13398, open). The web UI's **Merge when ready** works without it; `gh` does
+  not.
 
 ### Consequences
 
@@ -80,5 +82,5 @@ setting stays as before:
   be a Conventional Commits subject. That the queue's squash takes it is checked on the first queue merge.
 * Bad, because a queue run builds without a PR cache. Its ref is its own `gh-readonly-queue/...` branch, and GitHub's
   "Dependency caching reference", "Restrictions for accessing a cache": "Workflow runs can restore caches created in
-  either the current branch or the default branch"; no run saves a cargo cache on master. It saves none either
+  either the current branch or the default branch", so it can restore only master's. It saves none
   (`save-if` in `ci.yml`), so one-off caches don't churn the repository's cache space (10 GB by default, same page).

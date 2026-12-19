@@ -113,7 +113,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
-        # As ci.yml's check job.
+        # As ci.yml's check job, one warm per runner: its two macOS halves
+        # restore one cache.
         include:
           - os: ubuntu-24.04
             mise_sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6

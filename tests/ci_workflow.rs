@@ -2,21 +2,27 @@
 //! suites"): pull requests and the merge queue run it, never a push to
 //! master; a `scope` job maps the change to the gate's suites
 //! (`scripts/gate-scope` against the merge base with the PR's base, or with
-//! the merge group's base); the `check` matrix, whose three job names are
-//! the ruleset's required checks, always reports, runs `just gate` with that
-//! scope, and skips every step when the scope is empty, so a docs-only PR or
-//! queue entry still gets its required checks, green. Read as text, line by
-//! line: the file is flat enough.
+//! the merge group's base) and splits it between two macOS halves
+//! (`scripts/gate-split`); the `check` matrix, one job per Linux runner and
+//! one per macOS half, always reports, runs `just gate` with its share of
+//! that scope, and skips every step when its share is empty, so a docs-only
+//! PR or queue entry still gets its required checks, green. The ruleset's
+//! required checks are the two Linux jobs and the `macos` job, `check
+//! (macos-latest)`, green only when every check job is. Read as text, line
+//! by line: the file is flat enough.
 
 mod workflow;
 
-use workflow::{block, children, field, lines, steps};
+use workflow::{block, children, field, include, lines, steps};
 
 fn workflow() -> String {
     workflow::read("ci.yml")
 }
 
-const ON_SUITES: &str = "needs.scope.outputs.suites != ''";
+/// A check job's steps after `Scope` run when its share of the scope isn't
+/// empty: the scope job's output the job's `share` names, the whole scope
+/// (`suites`) for a Linux runner, `half1` or `half2` for a macOS half.
+const ON_SUITES: &str = "needs.scope.outputs[matrix.share] != ''";
 
 /// Every pull request, with no filter, and every merge group the queue
 /// asks checks of: the queue waits for the required checks on its own
@@ -89,11 +95,16 @@ fn every_action_is_pinned_by_a_full_sha() {
 fn the_scope_job_maps_the_changes_against_the_merge_base_with_the_base() {
     let text = workflow();
     let ls = lines(&text);
-    assert_eq!(children(&ls, "jobs", 0), ["scope", "check"]);
+    assert_eq!(children(&ls, "jobs", 0), ["scope", "check", "macos"]);
     let job = block(&ls, "scope", 2);
-    assert!(
-        job.contains(&"      suites: ${{ steps.scope.outputs.suites }}"),
-        "{job:?}"
+    assert_eq!(
+        block(&job, "outputs", 4),
+        [
+            "    outputs:",
+            "      suites: ${{ steps.scope.outputs.suites }}",
+            "      half1: ${{ steps.split.outputs.half1 }}",
+            "      half2: ${{ steps.split.outputs.half2 }}",
+        ]
     );
     let steps = steps(&job);
     let checkout = &steps[0];
@@ -134,6 +145,33 @@ fn the_scope_job_maps_the_changes_against_the_merge_base_with_the_base() {
     );
 }
 
+/// The macOS halves' shares, from the scope step's suites by
+/// `scripts/gate-split` (tested by `tests/gate_split.rs`), right after it.
+/// Exactly, as the scope step: the job's shell is `bash -e`, so a refused
+/// word fails the job, and every check job with it, instead of leaving a
+/// half empty.
+#[test]
+fn the_scope_job_splits_the_scope_between_the_macos_halves() {
+    let text = workflow();
+    let ls = lines(&text);
+    let all = steps(&block(&ls, "scope", 2));
+    let at = all
+        .iter()
+        .position(|s| field(s, "id") == Some("scope"))
+        .expect("a step with id scope");
+    assert_eq!(
+        all.get(at + 1).map(Vec::as_slice),
+        Some(
+            &[
+                "      - id: split",
+                "        env:",
+                "          SUITES: ${{ steps.scope.outputs.suites }}",
+                "        run: scripts/gate-split $SUITES >>\"$GITHUB_OUTPUT\"",
+            ][..]
+        )
+    );
+}
+
 /// The conflict-marker check and the README check run on every PR and
 /// every merge group, in the scope job, which has no `if:` and whose steps
 /// have none either: a run with an empty scope (docs only) skips every
@@ -159,22 +197,122 @@ fn the_scope_job_runs_the_conflict_and_readme_checks_on_every_pr() {
     }
 }
 
+/// The ruleset's required contexts, which the merge queue also waits for on
+/// its own runs.
+const REQUIRED: [&str; 3] = [
+    "check (macos-latest)",
+    "check (ubuntu-24.04)",
+    "check (ubuntu-24.04-arm)",
+];
+
+/// Each check job: its runner, its name's label, and the scope job's output
+/// with its share of the scope. A Linux runner runs the whole scope; macOS
+/// runs it as two halves on two runners, in parallel.
+const CHECK_JOBS: [(&str, &str, &str); 4] = [
+    ("ubuntu-24.04", "ubuntu-24.04", "suites"),
+    ("ubuntu-24.04-arm", "ubuntu-24.04-arm", "suites"),
+    ("macos-latest", "macos-latest, 1 of 2", "half1"),
+    ("macos-latest", "macos-latest, 2 of 2", "half2"),
+];
+
+/// The value of `key` in a matrix item.
+fn value<'a>(item: &[(&str, &'a str)], key: &str) -> Option<&'a str> {
+    item.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
+}
+
 #[test]
-fn the_check_matrix_always_reports_under_the_required_names() {
+fn the_check_matrix_runs_each_linux_runner_whole_and_macos_as_two_halves() {
     let text = workflow();
     let ls = lines(&text);
     let job = block(&ls, "check", 2);
     assert!(
-        job.contains(&"    name: check (${{ matrix.os }})"),
+        job.contains(&"    name: check (${{ matrix.label }})"),
         "{job:?}"
     );
-    // The ruleset's required contexts, `check (<os>)` for these three: the
-    // merge queue waits for exactly these on its own runs.
-    assert!(job.contains(&"        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]"));
+    assert!(job.contains(&"    runs-on: ${{ matrix.os }}"), "{job:?}");
+    let strategy = block(&job, "strategy", 4);
+    assert_eq!(children(&strategy, "strategy", 4), ["fail-fast", "matrix"]);
+    assert!(strategy.contains(&"      fail-fast: false"), "{strategy:?}");
+    // Only `include`: each item is one job, none crossed with another key.
+    assert_eq!(children(&strategy, "matrix", 6), ["include"]);
+    let got: Vec<(&str, &str, &str)> = include(&job)
+        .iter()
+        .map(|item| {
+            (
+                value(item, "os").unwrap_or_default(),
+                value(item, "label").unwrap_or_default(),
+                value(item, "share").unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(got, CHECK_JOBS);
+    // The shares are the scope job's outputs.
+    let scope = block(&ls, "scope", 2);
+    let outputs = children(&scope, "outputs", 4);
+    for (_, label, share) in CHECK_JOBS {
+        assert!(outputs.iter().any(|o| o == share), "{label}: {share}");
+    }
     assert!(job.contains(&"    needs: scope"), "{job:?}");
     // Even when scope fails, so the required checks report (red) instead of
     // being skipped.
     assert!(job.contains(&"    if: ${{ !cancelled() }}"), "{job:?}");
+}
+
+/// Every required check reports, each from exactly one job: the Linux check
+/// jobs under their own names, `check (macos-latest)` from the `macos` job
+/// alone, never from a check job.
+#[test]
+fn each_required_check_has_exactly_one_job() {
+    let text = workflow();
+    let ls = lines(&text);
+    let mut names: Vec<String> = include(&block(&ls, "check", 2))
+        .iter()
+        .map(|item| format!("check ({})", value(item, "label").unwrap_or_default()))
+        .collect();
+    let macos = block(&ls, "macos", 2);
+    names.push(
+        field(&macos, "name")
+            .expect("the macos job's name")
+            .to_owned(),
+    );
+    for required in REQUIRED {
+        let n = names.iter().filter(|n| *n == required).count();
+        assert_eq!(n, 1, "{required}: {names:?}");
+    }
+}
+
+/// `check (macos-latest)`, after every check job, whatever their results
+/// (`always()`): green only when the scope job and every check job
+/// succeeded, so a failed, cancelled or skipped macOS half fails it. A
+/// half with an empty share is still a job that succeeded (its steps after
+/// `Scope` skip), so only a whole skipped job reads as `skipped`, and that
+/// fails. A failed Linux check job fails it too: `needs.check.result` is the
+/// whole matrix's. Exactly, so nothing turns it green: no `if:` on the step,
+/// no other step.
+#[test]
+fn the_macos_check_passes_only_when_every_check_job_did() {
+    let text = workflow();
+    let ls = lines(&text);
+    assert_eq!(
+        block(&ls, "macos", 2),
+        [
+            "  macos:",
+            "    name: check (macos-latest)",
+            "    needs: [scope, check]",
+            "    if: always()",
+            "    runs-on: ubuntu-24.04",
+            "    timeout-minutes: 5",
+            "    steps:",
+            "      - name: Halves",
+            "        env:",
+            "          SCOPE: ${{ needs.scope.result }}",
+            "          CHECK: ${{ needs.check.result }}",
+            "        run: |",
+            "          echo \"scope: $SCOPE; check jobs: $CHECK\"",
+            "          [ \"$SCOPE\" = success ] || exit 1",
+            "          [ \"$CHECK\" = success ] || exit 1",
+        ]
+    );
 }
 
 #[test]
@@ -189,7 +327,7 @@ fn the_check_jobs_first_step_fails_unless_scope_succeeded() {
             "      - name: Scope",
             "        env:",
             "          RESULT: ${{ needs.scope.result }}",
-            "          SUITES: ${{ needs.scope.outputs.suites }}",
+            "          SUITES: ${{ needs.scope.outputs[matrix.share] }}",
             "        run: |",
             "          echo \"scope: $RESULT; suites: ${SUITES:-none}\"",
             "          [ \"$RESULT\" = success ] || exit 1",
@@ -197,9 +335,10 @@ fn the_check_jobs_first_step_fails_unless_scope_succeeded() {
     );
 }
 
-/// Any non-empty scope runs them, `always` (the always-run checks, no
-/// suite) included; only an empty one skips them. Nothing else in the
-/// condition can widen it.
+/// Any non-empty share runs them, `always` (the always-run checks, no
+/// suite) included; only an empty one skips them, so a macOS half with
+/// nothing in scope reports green after its first step, with no setup.
+/// Nothing else in the condition can widen it.
 #[test]
 fn every_other_check_step_runs_exactly_when_the_scope_is_not_empty() {
     let text = workflow();
@@ -222,7 +361,7 @@ fn every_other_check_step_runs_exactly_when_the_scope_is_not_empty() {
 }
 
 #[test]
-fn the_gate_step_runs_the_scoped_suites() {
+fn the_gate_step_runs_the_jobs_share_of_the_scope() {
     let text = workflow();
     let ls = lines(&text);
     let steps = steps(&block(&ls, "check", 2));
@@ -234,9 +373,9 @@ fn the_gate_step_runs_the_scoped_suites() {
         *gate,
         [
             "      - name: Gate",
-            "        if: needs.scope.outputs.suites != ''",
+            "        if: needs.scope.outputs[matrix.share] != ''",
             "        env:",
-            "          SUITES: ${{ needs.scope.outputs.suites }}",
+            "          SUITES: ${{ needs.scope.outputs[matrix.share] }}",
             "        run: just gate $SUITES",
         ]
     );
@@ -312,37 +451,32 @@ fn mise_is_pinned_and_checked_on_every_runner() {
     // for the runner's platform (ADR 0002). Given here, not left to
     // mise-action's own detection of the lock, which can turn off unseen.
     assert_eq!(field(&mise, "install_args"), Some("--locked"), "{mise:?}");
-    let strategy = block(&job, "strategy", 4);
-    assert_eq!(children(&strategy, "matrix", 6), ["os", "include"]);
-    // The runners, from the matrix's own os list, none empty.
-    let os_line = strategy
-        .iter()
-        .find_map(|l| l.strip_prefix("        os: "))
-        .expect("an os list");
-    let runners: Vec<&str> = os_line
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .split(',')
-        .map(str::trim)
-        .collect();
-    assert!(runners.iter().all(|r| !r.is_empty()), "{os_line}");
-    // The include block is exactly one two-line entry per runner, in the
-    // os list's order: `- os: <runner>`, then `mise_sha256: <64 hex>`. No
-    // other item or key, since a later include item would overwrite the
-    // pin. Which platform's checksum belongs to which runner isn't checked
-    // here (that needs the release's checksums file); a swap fails closed,
-    // with a mismatch on every run.
-    let include = &block(&strategy, "include", 8)[1..];
-    assert_eq!(include.len(), 2 * runners.len(), "{include:?}");
-    for (runner, pair) in runners.iter().zip(include.chunks(2)) {
-        assert_eq!(pair[0], format!("          - os: {runner}"), "{include:?}");
-        let sha = pair[1]
-            .strip_prefix("            mise_sha256: ")
-            .unwrap_or_else(|| panic!("{runner}: {:?} is not its mise_sha256", pair[1]));
+    // Each include item is exactly its four keys, in this order: `- os:
+    // <runner>`, then `mise_sha256: <64 hex>` (scripts/mise-pinned's test
+    // reads the line after a runner's first `- os:`), then the label and
+    // the share. No other key, none twice. Which platform's checksum
+    // belongs to which runner isn't checked here (that needs the release's
+    // checksums file); a swap fails closed, with a mismatch on every run.
+    let items = include(&job);
+    assert!(!items.is_empty());
+    let mut sums: Vec<(&str, &str)> = Vec::new();
+    for item in &items {
+        let keys: Vec<&str> = item.iter().map(|(k, _)| *k).collect();
+        assert_eq!(keys, ["os", "mise_sha256", "label", "share"], "{item:?}");
+        let (runner, sha) = (item[0].1, item[1].1);
+        assert!(!runner.is_empty(), "{item:?}");
         assert!(
             // Lowercase: mise-action compares it with a lowercase hex digest.
             sha.len() == 64 && sha.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')),
             "{runner}: {sha}"
+        );
+        sums.push((runner, sha));
+    }
+    // A runner's halves run the same binary.
+    for (runner, sha) in &sums {
+        assert!(
+            sums.iter().all(|(r, s)| r != runner || s == sha),
+            "{runner}: {sums:?}"
         );
     }
 }

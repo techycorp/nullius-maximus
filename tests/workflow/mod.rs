@@ -73,6 +73,31 @@ pub fn field<'a>(step: &[&'a str], key: &str) -> Option<&'a str> {
     })
 }
 
+/// The job's `strategy.matrix.include` items, each as its `key: value`
+/// pairs in order; every line is one pair, an item's first at 10 spaces
+/// after `- `, its others at 12.
+pub fn include<'a>(job: &[&'a str]) -> Vec<Vec<(&'a str, &'a str)>> {
+    let strategy = block(job, "strategy", 4);
+    let ls = block(&strategy, "include", 8);
+    let mut out: Vec<Vec<(&str, &str)>> = Vec::new();
+    for l in &ls[1..] {
+        let t = l.trim_start();
+        let (first, pair) = match t.strip_prefix("- ") {
+            Some(rest) => (true, rest),
+            None => (false, t),
+        };
+        assert_eq!(indent(l), if first { 10 } else { 12 }, "{l:?}");
+        let (k, v) = pair
+            .split_once(": ")
+            .unwrap_or_else(|| panic!("not a key: value line: {l:?}"));
+        if first {
+            out.push(Vec::new());
+        }
+        out.last_mut().expect("an item").push((k, v));
+    }
+    out
+}
+
 /// Each `uses:` value is pinned by a full commit SHA.
 pub fn assert_pinned(text: &str) {
     let uses: Vec<&str> = lines(text)

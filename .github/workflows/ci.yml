@@ -1,6 +1,6 @@
 # The gate on GitHub-hosted Linux, x86_64 and arm64, and macOS, for the
 # suites a change needs (scripts/gate-scope; AGENTS.md, "CI and the gate's
-# suites"). Pull requests and the merge queue run it, never a push to
+# suites"); on macOS split between two jobs (scripts/gate-split, ADR 0007). Pull requests and the merge queue run it, never a push to
 # master: the queue's run is the merged-tree check, on the PR applied to
 # master and the entries ahead of it (ADR 0006). No secrets, read-only
 # token, no real-tier, publish or token steps.
@@ -32,6 +32,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       suites: ${{ steps.scope.outputs.suites }}
+      half1: ${{ steps.split.outputs.half1 }}
+      half2: ${{ steps.split.outputs.half2 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,27 +53,48 @@ jobs:
           echo "suites: ${suites:-none}"
           echo "suites=$suites" >>"$GITHUB_OUTPUT"
 
-  # The ruleset requires these three job names. They always report: with
-  # nothing in scope (an empty scope; `always` still runs the gate's
-  # always-run checks) every step after the first is skipped and the job is
-  # green; if scope failed, the first step fails it.
+      # The macOS halves' shares: rust and node, python and ruby (`always`
+      # alone in half 1), so the slowest required check runs as two macOS
+      # jobs in parallel (ADR 0007).
+      - id: split
+        env:
+          SUITES: ${{ steps.scope.outputs.suites }}
+        run: scripts/gate-split $SUITES >>"$GITHUB_OUTPUT"
+
+  # One job per item: each Linux runner runs the whole scope (`suites`),
+  # under the required name `check (<os>)`; macOS runs it as two halves,
+  # each its share (`half1`, `half2`), whose results the `macos` job
+  # reports as the required `check (macos-latest)`. They always report: with
+  # nothing in a job's share (an empty scope, or a half with none of the
+  # scope's suites; `always` still runs the gate's always-run checks) every
+  # step after the first is skipped and the job is green, with no setup; if
+  # scope failed, the first step fails it.
   check:
-    name: check (${{ matrix.os }})
+    name: check (${{ matrix.label }})
     needs: scope
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
         # mise 2026.11.14's binary for each runner (linux-x64, linux-arm64,
         # macos-arm64), as its release's SHASUMS256.txt publishes it.
         include:
           - os: ubuntu-24.04
             mise_sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+            label: ubuntu-24.04
+            share: suites
           - os: ubuntu-24.04-arm
             mise_sha256: 7bd3b2d5ffff077a7662ba186c09600e5b40c1eee9df0c264ed67642ce0a8698
+            label: ubuntu-24.04-arm
+            share: suites
           - os: macos-latest
             mise_sha256: ad39dddb61236cc546ecbd0294aa3fc72a5ae7f1f8c7e6dc6fd4211f99eb3b79
+            label: macos-latest, 1 of 2
+            share: half1
+          - os: macos-latest
+            mise_sha256: ad39dddb61236cc546ecbd0294aa3fc72a5ae7f1f8c7e6dc6fd4211f99eb3b79
+            label: macos-latest, 2 of 2
+            share: half2
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
@@ -80,13 +103,13 @@ jobs:
       - name: Scope
         env:
           RESULT: ${{ needs.scope.result }}
-          SUITES: ${{ needs.scope.outputs.suites }}
+          SUITES: ${{ needs.scope.outputs[matrix.share] }}
         run: |
           echo "scope: $RESULT; suites: ${SUITES:-none}"
           [ "$RESULT" = success ] || exit 1
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.scope.outputs.suites != ''
+        if: needs.scope.outputs[matrix.share] != ''
         with:
           persist-credentials: false
 
@@ -94,7 +117,7 @@ jobs:
       # rustup's own installer gives the proxies tests/claim_rust_toolchain.rs
       # checks (one file, rustup), as the Linux images have.
       - name: rustup (macOS)
-        if: runner.os == 'macOS' && needs.scope.outputs.suites != ''
+        if: runner.os == 'macOS' && needs.scope.outputs[matrix.share] != ''
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
             sh -s -- -y --no-modify-path --default-toolchain none --profile minimal
@@ -103,7 +126,7 @@ jobs:
       # rust-toolchain.toml's channel, installed before anything runs cargo,
       # with the two Linux targets `just linux-targets` checks.
       - name: Rust
-        if: needs.scope.outputs.suites != ''
+        if: needs.scope.outputs[matrix.share] != ''
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
           rustup toolchain install "$channel" --profile minimal --component rustfmt,clippy \
@@ -111,7 +134,7 @@ jobs:
           rustc --version
 
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
-        if: needs.scope.outputs.suites != ''
+        if: needs.scope.outputs[matrix.share] != ''
         with:
           just-version: "1.59.0"
 
@@ -119,7 +142,7 @@ jobs:
       # other Rubies too.
       # v5.3.0 (2026-11-21): the newest release two weeks old (ci-runners.md).
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
-        if: needs.scope.outputs.suites != ''
+        if: needs.scope.outputs[matrix.share] != ''
         with:
           # mise 2026.11.14 (2026-11-24), the newest release two weeks old; the
           # binary it installs must match the matrix's SHA-256.
@@ -145,7 +168,7 @@ jobs:
       # with -Werror, fail, and leave socket unbuilt (ext/socket/mkmf.log). So
       # 3.1.7 is built without that warning there, and must load socket.
       - name: Other Rubies
-        if: needs.scope.outputs.suites != ''
+        if: needs.scope.outputs[matrix.share] != ''
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
             CFLAGS=-Wno-default-const-init-field-unsafe mise install ruby@3.1.7
@@ -168,9 +191,11 @@ jobs:
       # against (mise's Ruby, uv's Python), which rust-cache's own hash
       # doesn't see. Every step before this one but Scope is cache-warm.yml's
       # too, so the keys match. Only a pull request's run saves on a miss; a
-      # merge group's ref is thrown away after it (ADR 0006).
+      # merge group's ref is thrown away after it (ADR 0006). The two macOS
+      # halves restore the same cache; on a miss the first to save reserves
+      # the key and the other's save is refused, logged as info (ADR 0007).
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: needs.scope.outputs.suites != ''
+        if: needs.scope.outputs[matrix.share] != ''
         with:
           shared-key: gate-${{ hashFiles('mise.toml', 'mise.lock', 'bindings/python/.python-version') }}
           save-if: ${{ github.event_name == 'pull_request' }}
@@ -180,7 +205,7 @@ jobs:
 
       # The runner image's versions, for the claims' scopes.
       - name: Runner
-        if: needs.scope.outputs.suites != ''
+        if: needs.scope.outputs[matrix.share] != ''
         run: |
           uname -a
           git --version
@@ -189,7 +214,29 @@ jobs:
           rustup --version
 
       - name: Gate
-        if: needs.scope.outputs.suites != ''
+        if: needs.scope.outputs[matrix.share] != ''
         env:
-          SUITES: ${{ needs.scope.outputs.suites }}
+          SUITES: ${{ needs.scope.outputs[matrix.share] }}
         run: just gate $SUITES
+
+  # The ruleset's required `check (macos-latest)`, once every check job has
+  # ended, whatever its result: green only when scope and every check job
+  # succeeded, so a failed, cancelled or skipped macOS half fails it. A
+  # half with nothing in its share still succeeds (its steps after Scope
+  # skip). `needs.check.result` is the whole matrix's, so a red Linux job
+  # turns this red too, as its own required check already is.
+  macos:
+    name: check (macos-latest)
+    needs: [scope, check]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Halves
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          CHECK: ${{ needs.check.result }}
+        run: |
+          echo "scope: $SCOPE; check jobs: $CHECK"
+          [ "$SCOPE" = success ] || exit 1
+          [ "$CHECK" = success ] || exit 1

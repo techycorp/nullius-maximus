@@ -136,7 +136,12 @@ fn only_tests_common_makes_a_file_executable() {
         })
         .filter(|(_, h)| !h.is_empty())
         .collect();
-    assert_eq!(found, Vec::new());
+    assert_eq!(
+        found,
+        Vec::new(),
+        "write executables with common::write_exec, and copy files as bytes \
+         (std::fs::write of std::fs::read, as release_artifacts.rs's copy_file), not fs::copy"
+    );
 }
 
 #[test]
@@ -162,5 +167,10 @@ fn a_test_binary_that_writes_executables_spawns_only_under_the_lock() {
         assert!(writers.contains(&PathBuf::from(known)), "{writers:?}");
     }
     found.sort();
-    assert_eq!(found, Vec::new());
+    assert_eq!(
+        found,
+        Vec::new(),
+        "a test binary that calls write_exec spawns only through common::spawn or \
+         common::output_within"
+    );
 }

@@ -1,9 +1,10 @@
 # The release (P2's plan, part 7): builds every artifact release/expected.txt
 # lists, smokes each on its platform, checks them all (artifact-check), and
 # only on a v* tag push publishes them, checks what the registries serve and
-# makes the GitHub release. A pull request touching a build input, or a
-# manual dispatch, runs everything up to artifact-check: a dry run, which
-# publishes nothing and never enters the `release` environment.
+# makes the GitHub release. A pull request changing a release input (the
+# paths filter below), or a manual dispatch, runs everything up to
+# artifact-check: a dry run, which publishes nothing and never enters the
+# `release` environment.
 # scripts/release/workflow-check holds this file to its rules
 # (tests/release_workflow.rs).
 # [A<n>] marks an assumption, recorded with how it was formed in
@@ -19,22 +20,46 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+  # Every path but those the release never reads (ADR 0005,
+  # docs/decisions/0005-release-dry-run-on-release-inputs.md): docs, the root
+  # crate's tests, the Lean spec, the justfile, the other workflows and the
+  # gate's own scripts. A new file runs the dry run until it is dropped here.
+  # Only the forms scripts/release/trigger.ts reads; workflow-check's rule 19
+  # refuses dropping a file the release reaches or names.
   pull_request:
     paths:
-      - "crates/**"
-      - "bindings/**"
-      - "src/**"
-      - "scripts/**"
-      - "release/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
+      - "**"
       - ".github/workflows/release.yml"
-      - "mise.toml"
-      - "mise.lock"
-      - "rust-toolchain.toml"
-      - "package-files.txt"
-      - "LICENSE"
-      - "THIRD-PARTY-NOTICES"
+      - "!**.md"
+      - "CHANGELOG.md"
+      - "!docs/**"
+      - "!tests/**"
+      - "!spec/**"
+      - "!justfile"
+      - "!.github/workflows/ci.yml"
+      - "!.github/workflows/cache-warm.yml"
+      - "!scripts/actionlint"
+      - "!scripts/conflict-check"
+      - "!scripts/crate-files-check"
+      - "!scripts/deps-check"
+      - "!scripts/gate-memo.sh"
+      - "!scripts/gate-scope"
+      - "!scripts/linux-targets"
+      - "!scripts/lock-agree"
+      - "!scripts/mise-lock"
+      - "!scripts/mise-pinned"
+      - "!scripts/negative-check"
+      - "!scripts/notices"
+      - "!scripts/notices-check"
+      - "!scripts/npm-platform-check"
+      - "!scripts/pack-check"
+      - "!scripts/readme-check"
+      - "!scripts/run-timed"
+      - "!scripts/spec-check"
+      - "!scripts/spec-mutants"
+      - "!scripts/ts-fresh-check"
+      - "!scripts/ts-negative-check.mjs"
+      - "!scripts/ts-red-check.mjs"
 
 permissions:
   contents: read

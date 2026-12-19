@@ -61,12 +61,15 @@ const FIXTURE: &[&str] = &[
     "!scripts/gate-scope",
     "!tests/**",
     "tests/keep.txt",
+    "!bindings/**",
+    "bindings/keep/**",
 ];
 
 /// Each form, from GitHub's "Patterns to match file paths": `**` matches
 /// any path, slashes and dot paths included; `!**.md` drops every `.md`
-/// file; `!docs/**` everything under docs/; `!<path>` that one path, not
-/// a path ending in it; a later pattern overrides an earlier one, either
+/// file; `!docs/**` everything under docs/, and `bindings/keep/**` keeps
+/// everything under that dir again; `!<path>` drops that one path, not a
+/// path ending in it; a later pattern overrides an earlier one, either
 /// way; a change set runs when any path in it is kept, and an empty one
 /// doesn't.
 #[test]
@@ -89,9 +92,101 @@ fn the_last_matching_pattern_decides_each_path() {
         (&["tests/keep.txt"], "run"),
         (&["docs/a.md", "scripts/gate-scope"], "skip"),
         (&["docs/a.md", "src/lib.rs"], "run"),
+        (&["bindings/node/src/lib.rs"], "skip"),
+        (&["bindings/keep/a.rb"], "run"),
+        (&["bindings/keepx/a.rb"], "skip"),
         (&[], "skip"),
     ];
     let bad = mismatches(&file, rows);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+fn release_yml() -> PathBuf {
+    root().join(".github/workflows/release.yml")
+}
+
+/// tests/fixtures/release-trigger/pushes-2026-12-18.txt: each push's
+/// header (`== <sha> #<pr> <branch> <run|skip>`) and its changed paths.
+fn pushes() -> Vec<(String, String, Vec<String>)> {
+    let text = std::fs::read_to_string(
+        root().join("tests/fixtures/release-trigger/pushes-2026-12-18.txt"),
+    )
+    .unwrap();
+    let lines: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
+    lines
+        .split(|l| l.starts_with("== "))
+        .skip(1)
+        .zip(lines.iter().filter(|l| l.starts_with("== ")))
+        .map(|(files, header)| {
+            let want = header.rsplit(' ').next().unwrap().to_string();
+            let files = files.iter().map(|f| f.to_string()).collect();
+            (header.to_string(), want, files)
+        })
+        .collect()
+}
+
+/// Every push of PRs #29 to #34 on 2026-12-18, as GitHub compared it (the
+/// PR's whole three-dot diff, on each push): only #30, which changed the
+/// release, runs the dry run; the doc, test and gate-script PRs don't.
+#[test]
+fn of_the_pushes_on_2026_12_18_only_the_release_change_runs_the_dry_run() {
+    let pushes = pushes();
+    assert_eq!(pushes.len(), 17, "{pushes:?}");
+    let bad: Vec<String> = pushes
+        .iter()
+        .filter_map(|(header, want, files)| {
+            let paths: Vec<&str> = files.iter().map(String::as_str).collect();
+            let wrong = mismatches(&release_yml(), &[(&paths, want.as_str())]);
+            (!wrong.is_empty()).then(|| format!("{header}: {}", wrong.join("; ")))
+        })
+        .collect();
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// What the release reads runs the dry run, one changed path at a time: the
+/// workflow, manifests and locks, the toolchain, every package's sources,
+/// the build and release scripts, the version's changelog, and any path the
+/// filter doesn't name (a new script, a new top-level file).
+#[test]
+fn a_change_to_a_release_input_runs_the_dry_run() {
+    let inputs = [
+        ".github/workflows/release.yml",
+        "CHANGELOG.md",
+        "Cargo.toml",
+        "Cargo.lock",
+        "mise.toml",
+        "mise.lock",
+        "rust-toolchain.toml",
+        "package-files.txt",
+        "LICENSE",
+        "THIRD-PARTY-NOTICES",
+        "release/expected.txt",
+        "src/lib.rs",
+        "crates/nmax-core/src/lib.rs",
+        "crates/nmax/Cargo.toml",
+        "bindings/node/package.json",
+        "bindings/node/src/lib.rs",
+        "bindings/python/pyproject.toml",
+        "bindings/ruby/lib/nmax/rspec.rb",
+        "bindings/ruby/Rakefile",
+        "bindings/ruby/ext/nmax/extconf.rb",
+        "scripts/build-addon.mjs",
+        "scripts/addon-build.mjs",
+        "scripts/build-wheel",
+        "scripts/npm-assemble.mjs",
+        "scripts/path-check",
+        "scripts/remap-rustflags",
+        "scripts/version-check",
+        "scripts/release/artifact-check",
+        "scripts/release/trigger.ts",
+        "scripts/new-thing",
+        "new-top-level-file.txt",
+    ];
+    let rows: Vec<(&[&str], &str)> = inputs
+        .iter()
+        .map(|p| (std::slice::from_ref(p), "run"))
+        .collect();
+    let bad = mismatches(&release_yml(), &rows);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
@@ -107,8 +202,9 @@ fn a_pattern_outside_the_quoted_forms_is_refused() {
         "!**/*.md",
         "a?b",
         "!x[ab]",
-        "docs/**",
+        "docs/**/x",
         "!src/**/x",
+        "*",
     ] {
         let (_dir, file) = workflow(&["**", pattern]);
         let out = trigger(&file, &["src/lib.rs"]);

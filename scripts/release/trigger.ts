@@ -6,8 +6,8 @@
 // GitHub's:
 //   `**`            "The `**` wildcard matches any character including slash (`/`)."
 //   `!**.<ext>`     the `'**.js'` row: "Matches all `.js` files in the repository."
-//   `!<dir>/**`     the `docs/**` row: "Any files in the `docs` directory and its
-//                   subdirectories at the root of the repository."
+//   `<dir>/**`, `!<dir>/**`  the `docs/**` row: "Any files in the `docs`
+//                   directory and its subdirectories at the root of the repository."
 //   `!<path>`, `<path>`  a path, from the root: "Path patterns must match the
 //                   whole path, and start from the repository's root."
 // and the order: "A matching negative pattern (prefixed with `!`) after a
@@ -18,7 +18,7 @@
 export type Pattern =
   | { readonly kind: "all"; readonly text: string }
   | { readonly kind: "extension"; readonly text: string; readonly suffix: string }
-  | { readonly kind: "directory"; readonly text: string; readonly prefix: string }
+  | { readonly kind: "directory"; readonly text: string; readonly negated: boolean; readonly prefix: string }
   | { readonly kind: "path"; readonly text: string; readonly negated: boolean; readonly path: string };
 
 export type Parsed = { readonly patterns: readonly Pattern[]; readonly problems: readonly string[] };
@@ -26,9 +26,9 @@ export type Parsed = { readonly patterns: readonly Pattern[]; readonly problems:
 const SEGMENT = "[A-Za-z0-9_.-]+";
 const PATH = new RegExp(`^${SEGMENT}(/${SEGMENT})*$`);
 const EXTENSION = /^!\*\*\.([A-Za-z0-9]+)$/;
-const DIRECTORY = new RegExp(`^!(${SEGMENT}(?:/${SEGMENT})*)/\\*\\*$`);
+const DIRECTORY = new RegExp(`^(!?)(${SEGMENT}(?:/${SEGMENT})*)/\\*\\*$`);
 
-const FORMS = "`**`, `!**.<ext>`, `!<dir>/**`, `!<path>` or `<path>`";
+const FORMS = "`**`, `!**.<ext>`, `[!]<dir>/**` or `[!]<path>`";
 
 /** One entry as a pattern, or undefined when it isn't one of the forms. */
 const patternOf = (text: string): Pattern | undefined => {
@@ -36,8 +36,8 @@ const patternOf = (text: string): Pattern | undefined => {
   const extension = text.match(EXTENSION);
   if (extension) return { kind: "extension", text, suffix: `.${extension[1]}` };
   const directory = text.match(DIRECTORY);
-  if (directory && !directory[1].split("/").includes("..")) {
-    return { kind: "directory", text, prefix: `${directory[1]}/` };
+  if (directory && !directory[2].split("/").some((s) => s === "." || s === "..")) {
+    return { kind: "directory", text, negated: directory[1] === "!", prefix: `${directory[2]}/` };
   }
   const negated = text.startsWith("!");
   const path = negated ? text.slice(1) : text;
@@ -77,7 +77,7 @@ const matches = (pattern: Pattern, path: string): boolean => {
 };
 
 const positive = (pattern: Pattern): boolean =>
-  pattern.kind === "all" || (pattern.kind === "path" && !pattern.negated);
+  pattern.kind === "all" || ((pattern.kind === "path" || pattern.kind === "directory") && !pattern.negated);
 
 /** Whether the filter keeps `path`: the last pattern matching it is positive. */
 export const kept = (patterns: readonly Pattern[], path: string): boolean => {

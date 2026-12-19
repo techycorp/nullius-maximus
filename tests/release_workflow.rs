@@ -1469,20 +1469,3 @@ fn mise_action_with_locked_tools_or_installing_nothing_passes() {
         assert_passes(&check(&broken(LOCKED_LINE, args)), 6);
     }
 }
-
-/// A pull request changing a root build-tool pin runs the dry run, which
-/// installs and builds with it: mise.toml, mise.lock, rust-toolchain.toml.
-#[test]
-fn a_change_to_a_build_tool_pin_runs_the_dry_run() {
-    let text = std::fs::read_to_string(root().join(".github/workflows/release.yml")).unwrap();
-    let paths: Vec<&str> = text
-        .lines()
-        .skip_while(|l| *l != "  pull_request:")
-        .skip(2)
-        .take_while(|l| l.starts_with("      - "))
-        .map(|l| l.trim_start_matches("      - ").trim_matches('"'))
-        .collect();
-    for pin in ["mise.toml", "mise.lock", "rust-toolchain.toml"] {
-        assert!(paths.contains(&pin), "{pin} isn't in {paths:?}");
-    }
-}

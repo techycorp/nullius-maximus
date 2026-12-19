@@ -101,6 +101,35 @@ fn the_last_matching_pattern_decides_each_path() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// A path whose segments hold `[...]` and `*`, from GitHub's "Filter
+/// pattern cheat sheet": `[]` "Matches one alphanumeric character listed in
+/// the brackets or included in ranges", `*` "Matches zero or more
+/// characters, but does not match the `/` character". So a class matches
+/// one character it lists, `*` doesn't cross a slash, and the whole path
+/// must match, from the root; negated or not.
+#[test]
+fn a_glob_path_matches_a_listed_character_and_a_star_within_one_segment() {
+    let (_dir, file) = workflow(&["**", "!**.md", "pkg/[Ll][Ii]*.md", "!out/[a-c0-1]*"]);
+    let rows: &[(&[&str], &str)] = &[
+        (&["pkg/LICENSE.md"], "run"),
+        (&["pkg/license.md"], "run"),
+        (&["pkg/lI.md"], "run"),
+        (&["pkg/LICENSE.x.md"], "run"),
+        (&["pkg/XI.md"], "skip"),
+        (&["pkg/i.md"], "skip"),
+        (&["pkg/sub/LICENSE.md"], "skip"),
+        (&["pkg/LI/x.md"], "skip"),
+        (&["xpkg/LICENSE.md"], "skip"),
+        (&["out/b.txt"], "skip"),
+        (&["out/1"], "skip"),
+        (&["out/B.txt"], "run"),
+        (&["out/d.txt"], "run"),
+        (&["out/a/x.txt"], "run"),
+    ];
+    let bad = mismatches(&file, rows);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 fn release_yml() -> PathBuf {
     root().join(".github/workflows/release.yml")
 }
@@ -235,8 +264,10 @@ fn a_readme_a_package_names_skips_the_dry_run() {
 }
 
 /// A pattern outside the quoted forms is refused, so the matcher can't
-/// read it differently from GitHub: `*` anywhere but `**`, `?`, `[...]`
-/// and `**/`. `[!]<dir>/**` is one of the forms, kept or dropped.
+/// read it differently from GitHub: `*` at a segment's start or doubled
+/// but as `**` or `<dir>/**`, `?`, a class of anything but letters, digits
+/// and upward ranges, and `**/`. `[!]<dir>/**` is one of the forms, kept or
+/// dropped, and so is a glob path (`x[ab]*`).
 #[test]
 fn a_pattern_outside_the_quoted_forms_is_refused() {
     for pattern in [
@@ -245,7 +276,13 @@ fn a_pattern_outside_the_quoted_forms_is_refused() {
         "**/README.md",
         "!**/*.md",
         "a?b",
-        "!x[ab]",
+        "!x[^ab]",
+        "x[a-]",
+        "x[z-a]",
+        "x[]",
+        "x[a**",
+        "x**y",
+        "x[ab]/../y*",
         "docs/**/x",
         "!src/**/x",
         "*",

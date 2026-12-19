@@ -1,10 +1,11 @@
 //! `scripts/readme-check`, an always-run check (`just gate-always` and CI's
-//! `scope` job): refuses when a README that a tracked package manifest names
-//! is missing (`readme = "<path>"` in a Cargo.toml or pyproject.toml, a
-//! quoted `README…` in a *.gemspec, each beside its manifest, and a README
+//! `scope` job): refuses when a README that a tracked
+//! [packaging file](../docs/glossary.md#packaging-file) names is missing
+//! (`readme = "<path>"` in a Cargo.toml or pyproject.toml, a quoted
+//! `README…` in a *.gemspec, each beside its packaging file, and a README
 //! entry of the npm list, bindings/node/ts/package-files.txt, resolved from
-//! bindings/node), naming each `<manifest>: <path>`; exits 2 when a tracked
-//! manifest can't be read. A doc change runs no suite (ADR 0004), so this
+//! bindings/node), naming each `<packaging file>: <path>`; exits 2 when a
+//! tracked packaging file can't be read. A doc change runs no suite (ADR 0004), so this
 //! keeps a docs-only change from dropping a README a package ships.
 
 mod common;
@@ -71,8 +72,8 @@ const GEMSPEC: &str = "Gem::Specification.new do |spec|\n  \
 const NPM_LIST: &str = "bindings/node/ts/package-files.txt";
 const NPM_FILES: &str = "LICENSE\nREADME.md\nts/dist/index.js\n";
 
-/// The manifests every fixture below holds.
-const MANIFESTS: [(&str, &str); 5] = [
+/// The packaging files every fixture below holds.
+const PACKAGING_FILES: [(&str, &str); 5] = [
     ("Cargo.toml", CARGO),
     ("crates/b/Cargo.toml", CARGO_DOCS),
     ("py/pyproject.toml", PYPROJECT),
@@ -82,7 +83,7 @@ const MANIFESTS: [(&str, &str); 5] = [
 
 #[test]
 fn every_named_readme_present_passes() {
-    let mut files = MANIFESTS.to_vec();
+    let mut files = PACKAGING_FILES.to_vec();
     files.extend([
         ("README.md", "r\n"),
         ("crates/b/docs/intro.md", "r\n"),
@@ -97,8 +98,8 @@ fn every_named_readme_present_passes() {
 }
 
 #[test]
-fn each_missing_readme_is_named_by_its_manifest() {
-    let d = repo(&MANIFESTS);
+fn each_missing_readme_is_named_by_its_packaging_file() {
+    let d = repo(&PACKAGING_FILES);
     let o = check(d.path());
     assert_eq!(o.status.code(), Some(1), "{}", common::text(&o));
     let err = String::from_utf8_lossy(&o.stderr);
@@ -121,10 +122,10 @@ fn each_missing_readme_is_named_by_its_manifest() {
     }
 }
 
-/// A README counts only beside its own manifest: the root's doesn't stand in
-/// for a crate's.
+/// A README counts only beside its own packaging file: the root's doesn't
+/// stand in for a crate's.
 #[test]
-fn a_readme_is_looked_for_beside_its_manifest() {
+fn a_readme_is_looked_for_beside_its_packaging_file() {
     let d = repo(&[
         ("Cargo.toml", CARGO),
         ("README.md", "r\n"),
@@ -182,12 +183,12 @@ fn a_readme_deleted_from_the_working_tree_is_missing() {
     );
 }
 
-/// A tracked manifest deleted from the working tree, which the gate checks,
-/// fails the check, naming it, rather than passing with nothing read.
+/// A tracked packaging file deleted from the working tree, which the gate
+/// checks, fails the check, naming it, rather than passing with nothing read.
 #[test]
-fn a_tracked_manifest_deleted_from_the_working_tree_fails() {
-    for (gone, _) in MANIFESTS {
-        let d = repo(&MANIFESTS);
+fn a_tracked_packaging_file_deleted_from_the_working_tree_fails() {
+    for (gone, _) in PACKAGING_FILES {
+        let d = repo(&PACKAGING_FILES);
         std::fs::remove_file(d.path().join(gone)).unwrap();
         let o = check(d.path());
         assert_eq!(o.status.code(), Some(2), "{gone}: {}", common::text(&o));
@@ -197,10 +198,10 @@ fn a_tracked_manifest_deleted_from_the_working_tree_fails() {
     }
 }
 
-/// A tracked manifest that can't be read (here, a directory in the working
-/// tree) fails the check, naming it.
+/// A tracked packaging file that can't be read (here, a directory in the
+/// working tree) fails the check, naming it.
 #[test]
-fn an_unreadable_tracked_manifest_fails() {
+fn an_unreadable_tracked_packaging_file_fails() {
     let d = repo(&[("Cargo.toml", CARGO), ("README.md", "r\n")]);
     std::fs::remove_file(d.path().join("Cargo.toml")).unwrap();
     std::fs::create_dir(d.path().join("Cargo.toml")).unwrap();
@@ -214,10 +215,10 @@ fn an_unreadable_tracked_manifest_fails() {
     );
 }
 
-/// Only tracked manifests are read: cargo's own unpacked copies under
+/// Only tracked packaging files are read: cargo's own unpacked copies under
 /// target/ and other untracked files are not the repo's.
 #[test]
-fn an_untracked_manifest_is_not_read() {
+fn an_untracked_packaging_file_is_not_read() {
     let d = repo(&[("Cargo.toml", CARGO), ("README.md", "r\n")]);
     let stray = d.path().join("target/package/x/Cargo.toml");
     std::fs::create_dir_all(stray.parent().unwrap()).unwrap();
@@ -270,7 +271,7 @@ fn a_git_failure_fails_the_check() {
 /// Every tracked file of a kind the script reads (a Cargo.toml, a
 /// pyproject.toml, a *.gemspec, the npm list) whose text mentions a README
 /// (`readme`, any case), with its text.
-fn readme_manifests() -> Vec<(String, String)> {
+fn readme_packaging_files() -> Vec<(String, String)> {
     let o = common::output_within(isolated(
         Command::new("git").args(["ls-files"]).current_dir(root()),
     ));
@@ -293,14 +294,14 @@ fn readme_manifests() -> Vec<(String, String)> {
         .collect()
 }
 
-/// Each of this repo's manifests that mentions a README, copied as it is
-/// into a repo without the READMEs, is read: the script names a missing
-/// README for every one, so a manifest that drifts to a form the script
-/// doesn't read fails here.
+/// Each of this repo's packaging files that mentions a README, copied as it
+/// is into a repo without the READMEs, is read: the script names a missing
+/// README for every one, so a packaging file that drifts to a form the
+/// script doesn't read fails here.
 #[test]
-fn every_repo_manifest_that_mentions_a_readme_is_read() {
-    let manifests = readme_manifests();
-    let names: Vec<&str> = manifests.iter().map(|(m, _)| m.as_str()).collect();
+fn every_repo_packaging_file_that_mentions_a_readme_is_read() {
+    let packaging_files = readme_packaging_files();
+    let names: Vec<&str> = packaging_files.iter().map(|(p, _)| p.as_str()).collect();
     for kind in [
         "Cargo.toml",
         "crates/nmax/Cargo.toml",
@@ -310,25 +311,26 @@ fn every_repo_manifest_that_mentions_a_readme_is_read() {
     ] {
         assert!(names.contains(&kind), "{kind} not found: {names:?}");
     }
-    let files: Vec<(&str, &str)> = manifests
+    let files: Vec<(&str, &str)> = packaging_files
         .iter()
-        .map(|(m, t)| (m.as_str(), t.as_str()))
+        .map(|(p, t)| (p.as_str(), t.as_str()))
         .collect();
     let d = repo(&files);
     let o = check(d.path());
     assert_eq!(o.status.code(), Some(1), "{}", common::text(&o));
     let err = String::from_utf8_lossy(&o.stderr);
-    for m in names {
-        let read = format!("{m}: ");
+    for p in names {
+        let read = format!("{p}: ");
         assert!(
             err.lines().any(|l| l.starts_with(&read)),
-            "{m} wasn't read:\n{err}"
+            "{p} wasn't read:\n{err}"
         );
     }
 }
 
-/// Every README this repo's manifests name exists: with
-/// `every_repo_manifest_that_mentions_a_readme_is_read`, each one is checked.
+/// Every README this repo's packaging files name exists: with
+/// `every_repo_packaging_file_that_mentions_a_readme_is_read`, each one is
+/// checked.
 #[test]
 fn this_repo_passes() {
     let o = check(root());

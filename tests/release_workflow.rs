@@ -9,7 +9,7 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use common::{output_within, text};
+use common::{output_within, text, write_exec};
 
 const TAG_IF: &str = "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')";
 const SHA: &str = "3d3c42e5aac5ba805825da76410c181273ba90b1";
@@ -1468,4 +1468,196 @@ fn mise_action_with_locked_tools_or_installing_nothing_passes() {
     ] {
         assert_passes(&check(&broken(LOCKED_LINE, args)), 6);
     }
+}
+
+// 9. The concurrency group holds the ref, so no other ref's run (a pull
+// request's, whose cancel-in-progress is true) shares a tag run's group.
+
+#[test]
+fn a_concurrency_group_without_the_ref_is_refused() {
+    let out = check(&broken(
+        "  group: release-${{ github.ref }}\n",
+        "  group: release\n",
+    ));
+    assert_refused(
+        &out,
+        "the concurrency group must be exactly release-${{ github.ref }}",
+    );
+}
+
+// 19. A pull request runs the dry run unless it changes only what the
+// release never reads (docs/decisions/0005): (a) the paths filter is `**`,
+// then drops and re-included paths, in scripts/release/trigger.ts's forms;
+// (b) it drops no file the release reaches; (c) nor one the release names
+// (docs aside); (d) the triggers are a push of v* tags, a dispatch and that
+// pull request, unfiltered but for its paths.
+
+const DROP_DOCS: &str = "      - \"!docs/**\"\n";
+const ECHO_CHECKED: &str = "      - run: echo checked\n";
+
+/// `text` with `from`, which must occur exactly once, replaced by `to`.
+fn edited(text: &str, from: &str, to: &str) -> String {
+    assert_eq!(
+        text.matches(from).count(),
+        1,
+        "the text holds {from:?} once"
+    );
+    text.replacen(from, to, 1)
+}
+
+/// good.yml with artifact-check's step running `run` and `drops` added to
+/// the paths filter.
+fn with_run_and_drops(run: &str, drops: &[&str]) -> String {
+    let extra: String = drops.iter().map(|d| format!("      - \"{d}\"\n")).collect();
+    let text = edited(&good(), ECHO_CHECKED, &format!("      - run: {run}\n"));
+    edited(&text, DROP_DOCS, &format!("{DROP_DOCS}{extra}"))
+}
+
+/// A git repo tracking `files`, each written with its text.
+fn repo_with(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = repo();
+    for (file, body) in files {
+        write_exec(&dir.path().join(file), body);
+    }
+    let add = output_within(
+        Command::new("git")
+            .args(["add", "-A"])
+            .current_dir(dir.path()),
+    );
+    assert!(add.status.success(), "{}", text(&add));
+    dir
+}
+
+#[test]
+fn a_paths_filter_not_starting_with_everything_is_refused() {
+    let out = check(&broken("      - \"**\"\n", "      - \"src/**\"\n"));
+    assert_refused(&out, "the pull_request paths filter must start with \"**\"");
+}
+
+#[test]
+fn a_paths_pattern_outside_the_forms_is_refused() {
+    let out = check(&broken(DROP_DOCS, "      - \"!docs/*\"\n"));
+    assert_refused(&out, "the paths pattern \"!docs/*\" isn't one of");
+}
+
+#[test]
+fn a_pull_request_without_a_paths_filter_is_refused() {
+    let out = check(&broken(
+        "  pull_request:\n    paths:\n      - \"**\"\n      - \"!docs/**\"\n",
+        "  pull_request:\n",
+    ));
+    assert_refused(&out, "the pull_request trigger needs a paths list");
+}
+
+#[test]
+fn dropping_a_script_the_release_runs_is_refused() {
+    let repo = repo_with(&[("scripts/build-x", "#!/bin/sh\necho built\n")]);
+    let out = check_in(
+        &with_run_and_drops("scripts/build-x", &["!scripts/build-x"]),
+        repo.path(),
+    );
+    assert_refused(
+        &out,
+        "the release reaches scripts/build-x, which the pull_request paths filter drops",
+    );
+}
+
+#[test]
+fn dropping_a_file_a_reached_script_imports_is_refused() {
+    let repo = repo_with(&[
+        (
+            "scripts/release/x.ts",
+            "import { a } from \"../helper.mjs\";\nconsole.log(a);\n",
+        ),
+        ("scripts/helper.mjs", "export const a = 1;\n"),
+    ]);
+    let out = check_in(
+        &with_run_and_drops("scripts/release/x.ts", &["!scripts/helper.mjs"]),
+        repo.path(),
+    );
+    assert_refused(
+        &out,
+        "the release reaches scripts/helper.mjs, which the pull_request paths filter drops",
+    );
+}
+
+/// The gem's build runs extconf.rb through rake, not through the workflow's
+/// text: a build tool's entry point is read wherever it is.
+#[test]
+fn dropping_a_file_a_build_tool_entry_point_runs_is_refused() {
+    let repo = repo_with(&[
+        (
+            "bindings/ruby/ext/nmax/extconf.rb",
+            "flags = `#{File.expand_path(\"../../../../scripts/remap-x\", __dir__)}`\n",
+        ),
+        ("scripts/remap-x", "#!/bin/sh\necho flags\n"),
+    ]);
+    let out = check_in(
+        &with_run_and_drops("echo built", &["!scripts/remap-x"]),
+        repo.path(),
+    );
+    assert_refused(
+        &out,
+        "the release reaches scripts/remap-x, which the pull_request paths filter drops",
+    );
+}
+
+#[test]
+fn dropping_a_file_the_release_names_is_refused() {
+    let repo = repo_with(&[("tests/data.txt", "data\n")]);
+    let out = check_in(
+        &with_run_and_drops("cat tests/data.txt", &["!tests/**"]),
+        repo.path(),
+    );
+    assert_refused(
+        &out,
+        "the release names tests/data.txt, which the pull_request paths filter drops",
+    );
+}
+
+/// Docs are dropped whoever names them (ADR 0005): a reached script's
+/// comment pointing at one is no reason to run the dry run for it.
+#[test]
+fn a_doc_the_release_names_may_be_dropped() {
+    let repo = repo_with(&[
+        (
+            "scripts/build-x",
+            "#!/bin/sh\n# See docs/releasing.md.\necho built\n",
+        ),
+        ("docs/releasing.md", "# Releasing\n"),
+    ]);
+    assert_passes(
+        &check_in(&with_run_and_drops("scripts/build-x", &[]), repo.path()),
+        6,
+    );
+}
+
+#[test]
+fn a_push_to_a_branch_is_refused() {
+    let out = check(&broken(
+        "    tags: [\"v*\"]\n",
+        "    tags: [\"v*\"]\n    branches: [master]\n",
+    ));
+    assert_refused(&out, "the push trigger must be exactly tags: [\"v*\"]");
+}
+
+#[test]
+fn a_paths_filter_on_the_tag_push_is_refused() {
+    let out = check(&broken(
+        "    tags: [\"v*\"]\n",
+        "    tags: [\"v*\"]\n    paths: [\"src/**\"]\n",
+    ));
+    assert_refused(&out, "the push trigger must be exactly tags: [\"v*\"]");
+}
+
+#[test]
+fn another_trigger_is_refused() {
+    let out = check(&broken(
+        "  workflow_dispatch:\n",
+        "  workflow_dispatch:\n  pull_request_target:\n",
+    ));
+    assert_refused(
+        &out,
+        "the triggers must be exactly push, workflow_dispatch and pull_request",
+    );
 }

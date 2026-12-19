@@ -18,7 +18,10 @@
 //     of its own;
 //  7. every actions/checkout has persist-credentials: false;
 //  8. every runs-on is a GitHub-hosted label, a matrix value included;
-//  9. concurrency never cancels a tag run; no cache action, mise-action has
+//  9. concurrency never cancels a tag run: cancel-in-progress is false or
+//     true only for a pull request, and the group is exactly
+//     release-${{ github.ref }}, so no other ref's run (whose own
+//     cancel-in-progress decides) shares a tag run's group; no cache action, mise-action has
 //     cache: false and setup-node package-manager-cache: false, no other
 //     cache input is on; no publish job installs anything after its first
 //     credential step (a registry auth or publish action, or npm publish);
@@ -93,6 +96,20 @@
 //     entry for the platform (ADR 0002). mise-action adds --locked itself
 //     once it finds the lock; this keeps that from turning off unseen. Not
 //     seen: `bootstrap: true`, which runs `mise bootstrap` instead.
+// 19. a pull request runs the dry run unless it changes only what the
+//     release never reads (docs/decisions/0005): (a) on.pull_request.paths
+//     is `**`, then drops and re-included paths, each in a form
+//     scripts/release/trigger.ts reads; (b) it drops no tracked file (`git
+//     ls-files` in --repo) the release reaches (scripts/release/reach.ts:
+//     from the workflow's values and every build tool's entry point, by
+//     the references it follows; its blind spots are listed there); (c)
+//     nor one the workflow's values or a reached file name by its whole
+//     path, comments included; docs (any `*.md`, docs/) are dropped by
+//     policy and exempt from (b) and (c), so a comment pointing at one
+//     ("see docs/releasing.md") is no reason to run the dry run for it;
+//     (d) the triggers are exactly a push of tags ["v*"] (no branches, no
+//     paths), workflow_dispatch with no filter, and pull_request with only
+//     its paths.
 // Names every problem on stderr and exits 1; prints `<file>: N jobs, every
 // rule holds` and exits 0 when there is none; exits 2 on bad usage or a file
 // that isn't a workflow.
@@ -100,11 +117,15 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { namedPaths, reach } from "./reach.ts";
+import { kept, parsePatterns } from "./trigger.ts";
 
 const SCRIPT = "workflow-check";
 const ROOT = resolve(import.meta.dir, "../..");
 const TAG_IF = "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')";
 const PR_CANCEL = "${{ github.event_name == 'pull_request' }}";
+const GROUP = "release-${{ github.ref }}";
+const TAG_PUSH = "the push trigger must be exactly tags: [\"v*\"], with no branches or paths filter";
 // The only rustup lines the release may run, verbatim (rule 17).
 const RUSTUP_TOOLCHAIN = String.raw`"$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"`;
 const RUSTUP_LINES = new Set([
@@ -295,6 +316,10 @@ const pinnedTo = (value: unknown, form: RegExp, env: Map): boolean => {
   });
 };
 
+
+/** Every string value in a parsed document, keys left out. */
+const stringsOf = (v: unknown): string[] =>
+  typeof v === "string" ? [v] : Array.isArray(v) ? v.flatMap(stringsOf) : isMap(v) ? Object.values(v).flatMap(stringsOf) : [];
 
 const action = (step: Step): string => (typeof step.uses === "string" ? step.uses : "");
 
@@ -555,6 +580,9 @@ const cancel = concurrency["cancel-in-progress"];
 if (!isMap(doc.concurrency) || (cancel !== false && cancel !== PR_CANCEL)) {
   say(`concurrency may cancel a tag run: cancel-in-progress must be false or ${PR_CANCEL}`);
 }
+if (isMap(doc.concurrency) && concurrency.group !== GROUP) {
+  say(`the concurrency group must be exactly ${GROUP}, so no other ref's run shares a tag run's group`);
+}
 
 // 10: registry redirects.
 for (const name of REDIRECTS) {
@@ -567,6 +595,54 @@ try {
   usage(`git ls-files failed in ${repo}: ${e instanceof Error ? e.message : String(e)}`);
 }
 for (const f of tracked.filter((f) => TRACKED.test(f))) say(`the repo tracks ${f}, which can redirect a registry`);
+
+// 19: when a pull request runs the dry run.
+const on: Map = isMap(doc.on) ? doc.on : {};
+const triggers = Object.keys(on).sort().join(", ");
+if (triggers !== "pull_request, push, workflow_dispatch") {
+  say(`the triggers must be exactly push, workflow_dispatch and pull_request, not ${triggers || "none"}`);
+}
+const tagPush = on.push;
+if (
+  on.push !== undefined &&
+  !(isMap(tagPush) && Object.keys(tagPush).join() === "tags" && JSON.stringify(tagPush.tags) === '["v*"]')
+) {
+  say(TAG_PUSH);
+}
+if (on.workflow_dispatch !== undefined && on.workflow_dispatch !== null) say("workflow_dispatch must have no filter");
+const pullRequest: Map = isMap(on.pull_request) ? on.pull_request : {};
+const others = Object.keys(pullRequest).filter((k) => k !== "paths");
+if (others.length > 0) say(`the pull_request trigger must have only its paths filter, not ${others.join(", ")}`);
+const filter = parsePatterns(pullRequest.paths);
+for (const p of filter.problems) say(p);
+if (Array.isArray(pullRequest.paths) && pullRequest.paths[0] !== "**") {
+  say(`the pull_request paths filter must start with "**", so a path it doesn't name runs the dry run`);
+}
+if (filter.problems.length === 0) {
+  const isDoc = (f: string): boolean => f.endsWith(".md") || f.startsWith("docs/");
+  const droppedNonDoc = (f: string): boolean => !kept(filter.patterns, f) && !isDoc(f);
+  const readTracked = (f: string): string | undefined => {
+    try {
+      const text = readFileSync(join(repo, f), "utf8");
+      return text.includes("\0") ? undefined : text;
+    } catch {
+      return undefined;
+    }
+  };
+  // The triggers left out: the paths filter names what it drops.
+  const values = stringsOf({ ...doc, on: undefined }).join("\n");
+  const keptFiles = tracked.filter((f) => kept(filter.patterns, f));
+  const reached = reach(values, keptFiles, tracked, readTracked);
+  for (const f of [...reached].filter(droppedNonDoc).sort()) {
+    say(`the release reaches ${f}, which the pull_request paths filter drops`);
+  }
+  const named = new Set(
+    [values, ...[...reached].map(readTracked)].flatMap((t) => (t === undefined ? [] : [...namedPaths(t)])),
+  );
+  for (const f of tracked.filter((f) => droppedNonDoc(f) && !reached.has(f) && named.has(f))) {
+    say(`the release names ${f}, which the pull_request paths filter drops`);
+  }
+}
 
 if (problems.length > 0) {
   for (const p of problems) console.error(`${SCRIPT}: ${p}`);

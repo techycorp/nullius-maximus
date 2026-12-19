@@ -49,8 +49,11 @@ const patternOf = (text: string): Pattern | undefined => {
 
 /** The patterns of a paths list, and a problem per entry outside the forms. */
 export const parsePatterns = (list: unknown): Parsed => {
-  if (!Array.isArray(list)) return { patterns: [], problems: ["on.pull_request.paths isn't a list"] };
-  const entries = list.map((v) => ({ text: typeof v === "string" ? v : JSON.stringify(v), pattern: typeof v === "string" ? patternOf(v) : undefined }));
+  if (!Array.isArray(list)) return { patterns: [], problems: ["the pull_request trigger needs a paths list"] };
+  const entries = list.map((v) => ({
+    text: typeof v === "string" ? v : JSON.stringify(v),
+    pattern: typeof v === "string" ? patternOf(v) : undefined,
+  }));
   return {
     patterns: entries.flatMap((e) => (e.pattern ? [e.pattern] : [])),
     problems: entries

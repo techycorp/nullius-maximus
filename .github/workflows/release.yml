@@ -48,7 +48,6 @@ on:
       - "!scripts/lock-agree"
       - "!scripts/mise-lock"
       - "!scripts/mise-pinned"
-      - "!scripts/negative-check"
       - "!scripts/notices"
       - "!scripts/notices-check"
       - "!scripts/npm-platform-check"

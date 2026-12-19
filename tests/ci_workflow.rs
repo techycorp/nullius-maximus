@@ -114,9 +114,12 @@ fn the_scope_job_maps_the_changes_against_the_merge_base_with_the_base() {
     // Exactly, so nothing can swallow the mapping's exit code (`|| :`,
     // `export`, `set +e`, a `shell:` without -e, a second output line, an
     // `if:`): a failed mapping must fail the job, not give an empty scope.
-    // The base is the merge group's parent on a `merge_group` run (master,
-    // or the entry ahead in the queue), the PR's base otherwise; each event
-    // carries only its own.
+    // The base is the merge group's `base_sha` on a `merge_group` run, "The
+    // SHA of the merge group's parent commit" (octokit/webhooks, merge_group
+    // checks_requested schema), the PR's base otherwise; each event carries
+    // only its own. That parent is assumed to be the entry ahead in the
+    // queue, or master with none ahead; were it master's tip, the scope
+    // would only be wider.
     assert_eq!(
         *scope,
         [

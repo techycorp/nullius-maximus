@@ -22,7 +22,11 @@ concurrency:
 
 jobs:
   # The suites the change needs, from the merge base with its base: the
-  # PR's base, or the merge group's parent (master, or the entry ahead).
+  # PR's base, or the merge group's base_sha, "The SHA of the merge group's
+  # parent commit" (octokit/webhooks, merge_group checks_requested schema).
+  # That parent is assumed to be the entry ahead in the queue, or master
+  # with none ahead. The scope is right either way: were it master's tip,
+  # the scope would only be wider.
   scope:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

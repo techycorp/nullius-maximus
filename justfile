@@ -96,7 +96,7 @@ gate *suites:
 
 # Run by every gate: the format check (the root workspace's crates, the node
 # and python bindings' included), committed conflict markers
-# (scripts/conflict-check), every README a package manifest names present
+# (scripts/conflict-check), every README a packaging file names present
 # (scripts/readme-check), the workflow lint (scripts/actionlint) and every
 # stated version agreeing (scripts/version-check).
 [doc("run the always-run checks")]

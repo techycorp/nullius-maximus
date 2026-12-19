@@ -42,9 +42,9 @@ The narrower allow-list fails the other way: a new input it doesn't name skips t
 mapping our own tested code, but it adds a job to every pull request and puts a script's output in the tag run's path
 to publishing.
 
-No push trigger on `master`. Tag pushes and dispatches are not filtered: "Path filters are not evaluated for pushes of
-tags" (docs.github.com, "Workflow syntax for GitHub Actions", `on.<push|pull_request|pull_request_target>.<paths|paths-ignore>`),
-and the dispatch has no filter. Release is not a required check, so a pull request can merge with its dry run red,
+No push trigger on `master`. Tag pushes and dispatches are not filtered. GitHub's docs say: "Path filters are not
+evaluated for pushes of tags." (docs.github.com, "Workflow syntax for GitHub Actions",
+`on.<push|pull_request|pull_request_target>.<paths|paths-ignore>`), and the dispatch has no filter. Release is not a required check, so a pull request can merge with its dry run red,
 cancelled or never run. `master`'s release health is proven only by the dispatched dry run before each tag
 (`docs/releasing.md`, section 2, step 2, and section 5, step 1, which tags only the commit whose dry run went green). A
 push trigger on `master` would repeat, after each merge of a release input, the dry run the pull request already ran on
@@ -67,6 +67,7 @@ its merge ref, against the user's rule of no repeat full run on master after a m
 * Bad, because a skipped Release shows no check on the pull request at all. Release must not become a required check
   while it is path-filtered: GitHub leaves a skipped workflow's checks "Pending", and "A pull request that requires
   those checks to be successful will be blocked from merging" (docs.github.com, "Workflow syntax for GitHub Actions").
-* Neutral, because what GitHub does with the filter is CI infrastructure, so its evidence is CI's own behaviour, not
-  a claim test: the first gate-only or doc-only pull request after this merges shows no Release run, and the first one
-  changing a release input shows one.
+* Neutral, because what GitHub does with the filter is build and CI infrastructure, whose evidence the user's claims
+  rules set as "works in CI", not a claim test; so `tests/release_trigger.rs` proves only our reading of the quoted
+  pattern forms. The evidence is the first gate-only or doc-only pull request after this merges showing no Release
+  run, and the first one changing a release input showing one.

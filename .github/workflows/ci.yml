@@ -1,22 +1,32 @@
 # The gate on GitHub-hosted Linux, x86_64 and arm64, and macOS, for the
-# suites a pull request's changes need (scripts/gate-scope; AGENTS.md, "CI
-# and the gate's suites"). Only pull requests run it: the ruleset keeps a PR
-# up to date with master before it merges, so its run covered the merged
-# tree. No secrets, read-only token, no real-tier, publish or token steps.
+# suites a change needs (scripts/gate-scope; AGENTS.md, "CI and the gate's
+# suites"). Pull requests and the merge queue run it, never a push to
+# master: the queue's run is the merged-tree check, on the PR applied to
+# master and the entries ahead of it (ADR 0006). No secrets, read-only
+# token, no real-tier, publish or token steps.
 name: CI
 
 on:
   pull_request:
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
 
+# Only a pull request's newer push cancels its older run; a merge group's
+# run, on its own gh-readonly-queue/... ref, is never cancelled.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The suites the PR's changes need, from the merge base with its base.
+  # The suites the change needs, from the merge base with its base: the
+  # PR's base, or the merge group's base_sha, "The SHA of the merge group's
+  # parent commit" (octokit/webhooks, merge_group checks_requested schema).
+  # That parent is assumed to be the entry ahead in the queue, or master
+  # with none ahead. The scope is right either way: were it master's tip,
+  # the scope would only be wider.
   scope:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -28,14 +38,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Here, not only in the gate, so a docs-only PR (an empty scope) runs
-      # them.
+      # Here, not only in the gate, so a docs-only PR or queue entry (an
+      # empty scope) runs them.
       - run: scripts/conflict-check
       - run: scripts/readme-check
 
       - id: scope
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
         run: |
           suites=$(scripts/gate-scope --base "$BASE")
           echo "suites: ${suites:-none}"
@@ -157,11 +167,13 @@ jobs:
       # nothing. The hash adds the tool versions the extension crates build
       # against (mise's Ruby, uv's Python), which rust-cache's own hash
       # doesn't see. Every step before this one but Scope is cache-warm.yml's
-      # too, so the keys match.
+      # too, so the keys match. Only a pull request's run saves on a miss; a
+      # merge group's ref is thrown away after it (ADR 0006).
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: needs.scope.outputs.suites != ''
         with:
           shared-key: gate-${{ hashFiles('mise.toml', 'mise.lock', 'bindings/python/.python-version') }}
+          save-if: ${{ github.event_name == 'pull_request' }}
           workspaces: |
             . -> target
             bindings/ruby -> target

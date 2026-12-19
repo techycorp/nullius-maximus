@@ -248,9 +248,14 @@ fn bare(step: &[&str]) -> Vec<String> {
         .collect()
 }
 
+/// The check job's rust-cache `save-if`: a pull request's run saves, a
+/// merge group's doesn't (ADR 0006). The warm, a push run, has none, or it
+/// would never save.
+const PR_ONLY_SAVE: &str = "          save-if: ${{ github.event_name == 'pull_request' }}";
+
 /// The job's steps up to and including its rust-cache step (all of them
-/// without one), without the scope condition (`bare`), and without the
-/// check job's `Scope` step.
+/// without one), without the scope condition (`bare`), without the check
+/// job's `Scope` step, and without its PR-only `save-if` line.
 fn steps_to_cargo_cache(job: &[&str]) -> Vec<Vec<String>> {
     let all: Vec<Vec<&str>> = steps(job)
         .into_iter()
@@ -260,7 +265,10 @@ fn steps_to_cargo_cache(job: &[&str]) -> Vec<Vec<String>> {
         .iter()
         .position(|s| field(s, "uses").is_some_and(|u| u.starts_with("Swatinem/rust-cache@")))
         .map_or(all.len(), |at| at + 1);
-    all[..end].iter().map(|s| bare(s)).collect()
+    all[..end]
+        .iter()
+        .map(|s| bare(s).into_iter().filter(|l| l != PR_ONLY_SAVE).collect())
+        .collect()
 }
 
 /// Everything up to the cargo cache, as the check job runs it: the same
@@ -353,10 +361,17 @@ fn the_cargo_cache_has_one_key_for_every_scope_and_the_warm() {
         );
         assert!(paths.contains(&file), "{file} doesn't trigger the warm");
     }
-    // Saved when the job succeeds only, and never by an exact hit: the
-    // defaults (the source claims above).
+    // Saved by a pull request's run only, when the job succeeds, and never
+    // by an exact hit: the defaults (the source claims above) but `save-if`.
+    assert_eq!(
+        field(&cargo, "save-if"),
+        PR_ONLY_SAVE.trim().strip_prefix("save-if: "),
+        "{cargo:?}"
+    );
+    let warm_text = warm();
+    let warm_cargo = cargo_cache(&block(&lines(&warm_text), "warm", 2));
+    assert_eq!(field(&warm_cargo, "save-if"), None, "{warm_cargo:?}");
     for input in [
-        "save-if",
         "cache-on-failure",
         "add-job-id-key",
         "add-rust-environment-hash-key",

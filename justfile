@@ -89,7 +89,8 @@ gate *suites:
 
 # Run by every gate: the format check (the root workspace's crates, the node
 # and python bindings' included), committed conflict markers
-# (scripts/conflict-check), the workflow lint (scripts/actionlint) and every
+# (scripts/conflict-check), every README a package manifest names present
+# (scripts/readme-check), the workflow lint (scripts/actionlint) and every
 # stated version agreeing (scripts/version-check).
 [doc("run the always-run checks")]
 gate-always:
@@ -97,6 +98,7 @@ gate-always:
     set -euo pipefail
     cargo fmt --all -- --check
     scripts/conflict-check
+    scripts/readme-check
     scripts/actionlint
     # The first `version = ` line of Cargo.toml is [workspace.package]'s.
     mise exec -- scripts/version-check "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"

@@ -18,19 +18,16 @@
 # Paths are the repo root's, wherever it runs from.
 # --paths: the paths given.
 #
-# Per path, first match wins. A doc gives exactly the suites whose code
-# reads it, and nothing when none does (tests/gate_scope.rs checks it):
-#   README.md: all (each suite's README example test reads it, and the root
-#   crate's package holds it)
+# Per path, first match wins. A doc gives no suite, even one an example test
+# reads (README.md, docs/python.md, docs/product.md): the next run of that
+# suite runs the test (docs/decisions/0004-docs-trigger-no-suite.md).
 #   CHANGELOG.md: always (scripts/version-check reads it)
-#   docs/python.md, docs/product.md: python, whose example tests read them
-#   other docs/**, and other *.md at the root: nothing
+#   docs/**, and any other *.md anywhere: nothing
 #   Cargo.toml, Cargo.lock or THIRD-PARTY-NOTICES anywhere: all
 #   bindings/node/**: node; bindings/python/**: python; bindings/ruby/**: ruby
 #   src/**, tests/**, nmax-assumptions, package-files.txt: rust
 #   anything else (crates/, justfile, scripts/, .github/, mise.toml,
 #   mise.lock, release/, any unknown path): all
-# A *.md inside a code dir is that dir's code.
 # Bash 3.2 (macOS's /bin/bash) runs it too: no mapfile, no associative arrays.
 set -euo pipefail
 
@@ -42,12 +39,8 @@ usage() {
 # The suites one path needs: rust, node, python, ruby, all, always, or nothing.
 suite_of() {
     case $1 in
-    README.md) echo all ;;
     CHANGELOG.md) echo always ;;
-    docs/python.md | docs/product.md) echo python ;;
-    docs/*) ;;
-    */*.md) suite_of_code "$1" ;;
-    *.md) ;;
+    docs/* | *.md) ;;
     *) suite_of_code "$1" ;;
     esac
 }

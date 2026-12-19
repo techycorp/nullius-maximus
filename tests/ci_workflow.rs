@@ -95,11 +95,12 @@ fn the_scope_job_maps_the_changes_against_the_merge_base_with_the_base() {
     );
 }
 
-/// The conflict-marker check runs on every PR, in the scope job, which
-/// has no `if:` and whose steps have none either: a PR with an empty scope (docs only) skips every check
-/// step after `Scope`, the gate's own conflict-check included.
+/// The conflict-marker check and the README check run on every PR, in the
+/// scope job, which has no `if:` and whose steps have none either: a PR
+/// with an empty scope (docs only) skips every check step after `Scope`,
+/// the gate's own runs of both included.
 #[test]
-fn the_scope_job_runs_the_conflict_check_on_every_pr() {
+fn the_scope_job_runs_the_conflict_and_readme_checks_on_every_pr() {
     let text = workflow();
     let ls = lines(&text);
     let keys = children(&ls, "scope", 2);
@@ -110,10 +111,10 @@ fn the_scope_job_runs_the_conflict_check_on_every_pr() {
     );
     let job = block(&ls, "scope", 2);
     let steps = steps(&job);
-    assert!(
-        steps.contains(&vec!["      - run: scripts/conflict-check"]),
-        "{steps:?}"
-    );
+    for check in ["scripts/conflict-check", "scripts/readme-check"] {
+        let step = format!("      - run: {check}");
+        assert!(steps.contains(&vec![step.as_str()]), "{check}: {steps:?}");
+    }
     for step in &steps {
         assert_eq!(field(step, "if"), None, "{step:?}");
     }

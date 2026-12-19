@@ -28,8 +28,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Here, not only in the gate, so a docs-only PR (an empty scope) runs it.
+      # Here, not only in the gate, so a docs-only PR (an empty scope) runs
+      # them.
       - run: scripts/conflict-check
+      - run: scripts/readme-check
 
       - id: scope
         env:

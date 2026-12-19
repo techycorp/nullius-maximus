@@ -1354,8 +1354,8 @@ Each release is in [CHANGELOG.md](../CHANGELOG.md).
        points back. Product code carries no nmax markers.
    - Known limit: the check proves the symbol exists, not that it actually depends on the fact. That stays the
      [author's word](glossary.md#authors-word), but having to name the code forces the author to look.
-2. **Done (2026-12-18): every test that writes an executable and then runs it holds the write/spawn lock**
-   (recorded 2026-12-13). A flaky-test design item.
+2. **Done (2026-12-18): every test that writes an executable and then runs it holds the
+   [write/spawn lock](glossary.md#writespawn-lock)** (recorded 2026-12-13). A flaky-test design item.
    - `tests/claim_actionlint.rs`, `tests/gate_suites.rs`, `tests/path_check.rs`, `tests/placeholders.rs` and
      `tests/release_artifacts.rs` wrote an executable and spawned it without the lock `tests/common` provides; so
      did `tests/registry_scripts.rs`, whose writes held it but whose spawns didn't. They now write with

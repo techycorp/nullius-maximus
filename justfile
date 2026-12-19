@@ -45,7 +45,8 @@ check-all:
 # with it, its workspace-wide clippy and tests cover them. A suite set
 # already passed on this tree is skipped (scripts/gate-memo.sh, keyed by the
 # suites; NMAX_GATE_FORCE=1 runs it anyway). NMAX_GATE_DRY_RUN=1 prints the
-# plan and runs nothing.
+# plan and runs nothing. Each step, and each sub-step a suite recipe times,
+# prints its time; a summary ends the run (scripts/gate-steps.sh).
 [doc("run the always-run checks and the named suites")]
 gate *suites:
     #!/usr/bin/env bash

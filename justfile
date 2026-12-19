@@ -80,12 +80,18 @@ gate *suites:
         printf 'gate: just %s\n' "${plan[@]}" >&2
         exit 0
     fi
+    source "{{justfile_directory()}}/scripts/gate-steps.sh"
+    gate_memo_skipped() {
+        for r in "${plan[@]}"; do gate_step_skip "$r" "gate memo"; done
+        gate_steps_summary
+    }
     source "{{justfile_directory()}}/scripts/gate-memo.sh" "gate always${names:+ $names}"
     for r in "${plan[@]}"; do
         echo "gate: just $r" >&2
-        just "$r"
+        gate_step "$r" just "$r"
     done
     gate_memo_record
+    gate_steps_summary
 
 # Run by every gate: the format check (the root workspace's crates, the node
 # and python bindings' included), committed conflict markers

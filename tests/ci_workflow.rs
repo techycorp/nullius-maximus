@@ -95,13 +95,19 @@ fn the_scope_job_maps_the_changes_against_the_merge_base_with_the_base() {
     );
 }
 
-/// The conflict-marker check runs on every PR, in the scope job, whose
-/// steps never skip: a PR with an empty scope (docs only) skips every check
+/// The conflict-marker check runs on every PR, in the scope job, which
+/// has no `if:` and whose steps have none either: a PR with an empty scope (docs only) skips every check
 /// step after `Scope`, the gate's own conflict-check included.
 #[test]
 fn the_scope_job_runs_the_conflict_check_on_every_pr() {
     let text = workflow();
     let ls = lines(&text);
+    let keys = children(&ls, "scope", 2);
+    assert!(keys.contains(&"steps".to_string()), "{keys:?}");
+    assert!(
+        !keys.contains(&"if".to_string()),
+        "the scope job has an if: {keys:?}"
+    );
     let job = block(&ls, "scope", 2);
     let steps = steps(&job);
     assert!(

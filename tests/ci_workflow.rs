@@ -1,11 +1,12 @@
 //! `.github/workflows/ci.yml`'s shape (AGENTS.md, "CI and the gate's
-//! suites"): only pull requests run it, never a push to master; a `scope`
-//! job maps the PR's changes to the gate's suites (`scripts/gate-scope`
-//! against the merge base with the PR's base); the `check` matrix, whose
-//! three job names are the ruleset's required checks, always reports, runs
-//! `just gate` with that scope, and skips every step when the scope is
-//! empty, so a docs-only PR still gets its required checks, green. Read as
-//! text, line by line: the file is flat enough.
+//! suites"): pull requests and the merge queue run it, never a push to
+//! master; a `scope` job maps the change to the gate's suites
+//! (`scripts/gate-scope` against the merge base with the PR's base, or with
+//! the merge group's base); the `check` matrix, whose three job names are
+//! the ruleset's required checks, always reports, runs `just gate` with that
+//! scope, and skips every step when the scope is empty, so a docs-only PR or
+//! queue entry still gets its required checks, green. Read as text, line by
+//! line: the file is flat enough.
 
 mod workflow;
 
@@ -17,10 +18,39 @@ fn workflow() -> String {
 
 const ON_SUITES: &str = "needs.scope.outputs.suites != ''";
 
+/// Every pull request, with no filter, and every merge group the queue
+/// asks checks of: the queue waits for the required checks on its own
+/// `merge_group` run (ADR 0006).
 #[test]
-fn only_pull_requests_run_it() {
+fn pull_requests_and_the_merge_queue_run_it() {
     let text = workflow();
-    assert_eq!(children(&lines(&text), "on", 0), ["pull_request"]);
+    let ls = lines(&text);
+    assert_eq!(children(&ls, "on", 0), ["pull_request", "merge_group"]);
+    assert_eq!(block(&ls, "pull_request", 2), ["  pull_request:"]);
+    assert_eq!(
+        block(&ls, "merge_group", 2),
+        ["  merge_group:", "    types: [checks_requested]"]
+    );
+}
+
+/// A new push to a pull request cancels that pull request's run still in
+/// progress: the group is the ref (`refs/pull/<n>/merge`), so no other
+/// pull request's run, and no other ref's, shares it. A merge group's run
+/// is never cancelled: its ref is its own `gh-readonly-queue/...` branch,
+/// and only a pull request's run cancels at all, so the queue always gets
+/// its result.
+#[test]
+fn a_new_push_cancels_the_running_check_of_the_same_ref() {
+    let text = workflow();
+    let ls = lines(&text);
+    assert_eq!(
+        block(&ls, "concurrency", 0),
+        [
+            "concurrency:",
+            "  group: ci-${{ github.ref }}",
+            "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+        ]
+    );
 }
 
 #[test]
@@ -74,6 +104,9 @@ fn the_scope_job_maps_the_changes_against_the_merge_base_with_the_base() {
     );
     assert_eq!(field(checkout, "fetch-depth"), Some("0"), "{checkout:?}");
     assert_eq!(field(checkout, "persist-credentials"), Some("false"));
+    // HEAD is the event's commit: the PR's merge commit, or the merge
+    // group's head_sha. Its full history holds the base below.
+    assert_eq!(field(checkout, "ref"), None, "{checkout:?}");
     let scope = steps
         .iter()
         .find(|s| field(s, "id") == Some("scope"))
@@ -81,12 +114,15 @@ fn the_scope_job_maps_the_changes_against_the_merge_base_with_the_base() {
     // Exactly, so nothing can swallow the mapping's exit code (`|| :`,
     // `export`, `set +e`, a `shell:` without -e, a second output line, an
     // `if:`): a failed mapping must fail the job, not give an empty scope.
+    // The base is the merge group's parent on a `merge_group` run (master,
+    // or the entry ahead in the queue), the PR's base otherwise; each event
+    // carries only its own.
     assert_eq!(
         *scope,
         [
             "      - id: scope",
             "        env:",
-            "          BASE: ${{ github.event.pull_request.base.sha }}",
+            "          BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}",
             "        run: |",
             "          suites=$(scripts/gate-scope --base \"$BASE\")",
             "          echo \"suites: ${suites:-none}\"",
@@ -95,10 +131,10 @@ fn the_scope_job_maps_the_changes_against_the_merge_base_with_the_base() {
     );
 }
 
-/// The conflict-marker check and the README check run on every PR, in the
-/// scope job, which has no `if:` and whose steps have none either: a PR
-/// with an empty scope (docs only) skips every check step after `Scope`,
-/// the gate's own runs of both included.
+/// The conflict-marker check and the README check run on every PR and
+/// every merge group, in the scope job, which has no `if:` and whose steps
+/// have none either: a run with an empty scope (docs only) skips every
+/// check step after `Scope`, the gate's own runs of both included.
 #[test]
 fn the_scope_job_runs_the_conflict_and_readme_checks_on_every_pr() {
     let text = workflow();
@@ -129,6 +165,8 @@ fn the_check_matrix_always_reports_under_the_required_names() {
         job.contains(&"    name: check (${{ matrix.os }})"),
         "{job:?}"
     );
+    // The ruleset's required contexts, `check (<os>)` for these three: the
+    // merge queue waits for exactly these on its own runs.
     assert!(job.contains(&"        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]"));
     assert!(job.contains(&"    needs: scope"), "{job:?}");
     // Even when scope fails, so the required checks report (red) instead of

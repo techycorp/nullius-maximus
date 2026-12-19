@@ -260,39 +260,73 @@ fn a_git_failure_fails_the_check() {
     );
 }
 
-/// This repo's own manifests that name a README, copied as they are into a
-/// repo without the READMEs: the script reads each one's form.
+/// Every tracked file of a kind the script reads (a Cargo.toml, a
+/// pyproject.toml, a *.gemspec, the npm list) whose text mentions a README
+/// (`readme`, any case), with its text.
+fn readme_manifests() -> Vec<(String, String)> {
+    let o = common::output_within(isolated(
+        Command::new("git").args(["ls-files"]).current_dir(root()),
+    ));
+    assert!(o.status.success(), "git ls-files: {}", common::text(&o));
+    String::from_utf8(o.stdout)
+        .unwrap()
+        .lines()
+        .filter(|f| {
+            let name = f.rsplit('/').next().unwrap();
+            name == "Cargo.toml"
+                || name == "pyproject.toml"
+                || name.ends_with(".gemspec")
+                || *f == NPM_LIST
+        })
+        .map(|f| {
+            let text = std::fs::read_to_string(root().join(f)).unwrap();
+            (f.to_owned(), text)
+        })
+        .filter(|(_, text)| text.to_lowercase().contains("readme"))
+        .collect()
+}
+
+/// Each of this repo's manifests that mentions a README, copied as it is
+/// into a repo without the READMEs, is read: the script names a missing
+/// README for every one, so a manifest that drifts to a form the script
+/// doesn't read fails here.
 #[test]
-fn the_repos_own_manifests_are_read() {
-    let manifests = [
+fn every_repo_manifest_that_mentions_a_readme_is_read() {
+    let manifests = readme_manifests();
+    let names: Vec<&str> = manifests.iter().map(|(m, _)| m.as_str()).collect();
+    for kind in [
         "Cargo.toml",
         "crates/nmax/Cargo.toml",
         "bindings/python/pyproject.toml",
         "bindings/ruby/nmax.gemspec",
-    ];
-    let texts: Vec<String> = manifests
-        .iter()
-        .map(|m| std::fs::read_to_string(root().join(m)).unwrap())
-        .collect();
+        NPM_LIST,
+    ] {
+        assert!(names.contains(&kind), "{kind} not found: {names:?}");
+    }
     let files: Vec<(&str, &str)> = manifests
         .iter()
-        .copied()
-        .zip(texts.iter().map(String::as_str))
+        .map(|(m, t)| (m.as_str(), t.as_str()))
         .collect();
     let d = repo(&files);
     let o = check(d.path());
     assert_eq!(o.status.code(), Some(1), "{}", common::text(&o));
     let err = String::from_utf8_lossy(&o.stderr);
-    for m in manifests {
-        let want = format!("{m}: README.md");
-        assert!(err.lines().any(|l| l.trim() == want), "{want}:\n{err}");
+    for m in names {
+        let read = format!("{m}: ");
+        assert!(
+            err.lines().any(|l| l.starts_with(&read)),
+            "{m} wasn't read:\n{err}"
+        );
     }
 }
 
+/// Every README this repo's manifests name exists: with
+/// `every_repo_manifest_that_mentions_a_readme_is_read`, each one is checked.
 #[test]
 fn this_repo_passes() {
     let o = check(root());
     assert_eq!(o.status.code(), Some(0), "{}", common::text(&o));
+    assert_eq!(common::text(&o), "");
 }
 
 /// `just gate-always`, the always-run checks every gate runs first, runs it.

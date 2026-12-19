@@ -9,7 +9,7 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use common::{output_within, text};
+use common::{output_within, text, write_exec};
 
 const TAG_IF: &str = "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')";
 const SHA: &str = "3d3c42e5aac5ba805825da76410c181273ba90b1";
@@ -1470,19 +1470,381 @@ fn mise_action_with_locked_tools_or_installing_nothing_passes() {
     }
 }
 
-/// A pull request changing a root build-tool pin runs the dry run, which
-/// installs and builds with it: mise.toml, mise.lock, rust-toolchain.toml.
+// 9. The concurrency group holds the ref, so no other ref's run (a pull
+// request's, whose cancel-in-progress is true) shares a tag run's group.
+
 #[test]
-fn a_change_to_a_build_tool_pin_runs_the_dry_run() {
-    let text = std::fs::read_to_string(root().join(".github/workflows/release.yml")).unwrap();
-    let paths: Vec<&str> = text
-        .lines()
-        .skip_while(|l| *l != "  pull_request:")
-        .skip(2)
-        .take_while(|l| l.starts_with("      - "))
-        .map(|l| l.trim_start_matches("      - ").trim_matches('"'))
-        .collect();
-    for pin in ["mise.toml", "mise.lock", "rust-toolchain.toml"] {
-        assert!(paths.contains(&pin), "{pin} isn't in {paths:?}");
+fn a_concurrency_group_without_the_ref_is_refused() {
+    let out = check(&broken(
+        "  group: release-${{ github.ref }}\n",
+        "  group: release\n",
+    ));
+    assert_refused(
+        &out,
+        "the concurrency group must be exactly release-${{ github.ref }}",
+    );
+}
+
+// 19. A pull request runs the dry run unless it changes only what the
+// release never reads (docs/decisions/0005): (a) the paths filter is `**`,
+// then drops and re-included paths, in scripts/release/trigger.ts's forms;
+// (b) it drops no file the release reaches; (c) nor one the release names
+// (docs aside); (d) the triggers are a push of v* tags, a dispatch and that
+// pull request, unfiltered but for its paths; (e) it keeps every file in a
+// dir whose files ship, Markdown included, and the npm package root's
+// copying, license and licence files, but not a README a packaging file
+// names.
+
+const DROP_DOCS: &str = "      - \"!docs/**\"\n";
+const ECHO_CHECKED: &str = "      - run: echo checked\n";
+
+/// `text` with `from`, which must occur exactly once, replaced by `to`.
+fn edited(text: &str, from: &str, to: &str) -> String {
+    assert_eq!(
+        text.matches(from).count(),
+        1,
+        "the text holds {from:?} once"
+    );
+    text.replacen(from, to, 1)
+}
+
+/// good.yml with artifact-check's step running `run` and `drops` added to
+/// the paths filter.
+fn with_run_and_drops(run: &str, drops: &[&str]) -> String {
+    let extra: String = drops.iter().map(|d| format!("      - \"{d}\"\n")).collect();
+    let text = edited(&good(), ECHO_CHECKED, &format!("      - run: {run}\n"));
+    edited(&text, DROP_DOCS, &format!("{DROP_DOCS}{extra}"))
+}
+
+/// A git repo tracking `files`, each written with its text.
+fn repo_with(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = repo();
+    for (file, body) in files {
+        write_exec(&dir.path().join(file), body);
     }
+    let add = output_within(
+        Command::new("git")
+            .args(["add", "-A"])
+            .current_dir(dir.path()),
+    );
+    assert!(add.status.success(), "{}", text(&add));
+    dir
+}
+
+#[test]
+fn a_paths_filter_not_starting_with_everything_is_refused() {
+    let out = check(&broken(
+        "      - \"**\"\n",
+        "      - \"crates/**\"\n      - \"src/**\"\n      - \"bindings/**\"\n",
+    ));
+    assert_refused(&out, "the pull_request paths filter must start with \"**\"");
+}
+
+#[test]
+fn a_paths_pattern_outside_the_forms_is_refused() {
+    let out = check(&broken(DROP_DOCS, "      - \"!docs/*\"\n"));
+    assert_refused(&out, "the paths pattern \"!docs/*\" isn't one of");
+}
+
+#[test]
+fn a_pull_request_without_a_paths_filter_is_refused() {
+    let out = check(&broken(
+        "  pull_request:\n    paths:\n      - \"**\"\n      - \"!docs/**\"\n",
+        "  pull_request:\n",
+    ));
+    assert_refused(&out, "the pull_request trigger needs a paths list");
+}
+
+#[test]
+fn dropping_a_script_the_release_runs_is_refused() {
+    let repo = repo_with(&[("scripts/build-x", "#!/bin/sh\necho built\n")]);
+    let out = check_in(
+        &with_run_and_drops("scripts/build-x", &["!scripts/build-x"]),
+        repo.path(),
+    );
+    assert_refused(
+        &out,
+        "the release reaches scripts/build-x, which the pull_request paths filter drops",
+    );
+}
+
+#[test]
+fn dropping_a_file_a_reached_script_imports_is_refused() {
+    let repo = repo_with(&[
+        (
+            "scripts/release/x.ts",
+            "import { a } from \"../helper.mjs\";\nconsole.log(a);\n",
+        ),
+        ("scripts/helper.mjs", "export const a = 1;\n"),
+    ]);
+    let out = check_in(
+        &with_run_and_drops("scripts/release/x.ts", &["!scripts/helper.mjs"]),
+        repo.path(),
+    );
+    assert_refused(
+        &out,
+        "the release reaches scripts/helper.mjs, which the pull_request paths filter drops",
+    );
+}
+
+/// The gem's build runs extconf.rb through rake, not through the workflow's
+/// text: a build tool's entry point is read wherever it is.
+#[test]
+fn dropping_a_file_a_build_tool_entry_point_runs_is_refused() {
+    let repo = repo_with(&[
+        (
+            "bindings/ruby/ext/nmax/extconf.rb",
+            "flags = `#{File.expand_path(\"../../../../scripts/remap-x\", __dir__)}`\n",
+        ),
+        ("scripts/remap-x", "#!/bin/sh\necho flags\n"),
+    ]);
+    let out = check_in(
+        &with_run_and_drops("echo built", &["!scripts/remap-x"]),
+        repo.path(),
+    );
+    assert_refused(
+        &out,
+        "the release reaches scripts/remap-x, which the pull_request paths filter drops",
+    );
+}
+
+#[test]
+fn dropping_a_file_the_release_names_is_refused() {
+    let repo = repo_with(&[("tests/data.txt", "data\n")]);
+    let out = check_in(
+        &with_run_and_drops("cat tests/data.txt", &["!tests/**"]),
+        repo.path(),
+    );
+    assert_refused(
+        &out,
+        "the release names tests/data.txt, which the pull_request paths filter drops",
+    );
+}
+
+/// Docs are dropped whoever names them (ADR 0005): a reached script's
+/// comment pointing at one is no reason to run the dry run for it.
+#[test]
+fn a_doc_the_release_names_may_be_dropped() {
+    let repo = repo_with(&[
+        (
+            "scripts/build-x",
+            "#!/bin/sh\n# See docs/releasing.md.\necho built\n",
+        ),
+        ("docs/releasing.md", "# Releasing\n"),
+    ]);
+    assert_passes(
+        &check_in(&with_run_and_drops("scripts/build-x", &[]), repo.path()),
+        6,
+    );
+}
+
+/// The dirs whose files ship, each kept again after `!**.md` by `<dir>**`.
+const SHIPPED_DIRS: [&str; 6] = [
+    "crates/",
+    "src/",
+    "bindings/python/src/nmax/",
+    "bindings/node/ts/dist/",
+    "bindings/node/npm/",
+    "bindings/ruby/exe/",
+];
+
+/// The npm package root's copying, license and licence files with `.md`, in
+/// every letter case, kept again after `!**.md`.
+const NPM_ROOT_GLOBS: [&str; 2] = [
+    "bindings/node/[Cc][Oo][Pp][Yy][Ii][Nn][Gg]*.md",
+    "bindings/node/[Ll][Ii][Cc][Ee][Nn][CcSs][Ee]*.md",
+];
+
+/// `!**.md`, then `kept`, in good.yml's paths filter.
+fn markdown_dropped_but(kept: &[String]) -> String {
+    let drops: Vec<&str> = ["!**.md"]
+        .into_iter()
+        .chain(kept.iter().map(String::as_str))
+        .collect();
+    with_run_and_drops("echo built", &drops)
+}
+
+/// Markdown is a doc except where it ships: in a dir whose files ship, and
+/// the npm package root's copying, license and licence files, which npm
+/// packs whatever `files` says, in any letter case (npm-packlist's
+/// `/license{,.*[^~$]}` and the like, matched `nocase`). `!**.md` with every
+/// such dir and file but one kept again drops that one: a new `.md` in the
+/// dir, or the root's files, named by the first letter case dropped (all
+/// lowercase).
+#[test]
+fn dropping_markdown_that_ships_is_refused() {
+    let dirs = SHIPPED_DIRS
+        .iter()
+        .map(|d| (format!("{d}**"), format!("a new .md in {d}")));
+    let npm_root = NPM_ROOT_GLOBS
+        .iter()
+        .zip(["copying", "license"])
+        .map(|(g, f)| (g.to_string(), format!("bindings/node/{f}.md")));
+    let entries: Vec<(String, String)> = dirs.chain(npm_root).collect();
+    for (entry, dropped) in &entries {
+        let kept: Vec<String> = entries
+            .iter()
+            .filter(|(e, _)| e != entry)
+            .map(|(e, _)| e.clone())
+            .collect();
+        let out = check(&markdown_dropped_but(&kept));
+        let problem = format!("the pull_request paths filter drops {dropped}, which ships");
+        assert_refused(&out, &problem);
+    }
+    let all: Vec<String> = entries.into_iter().map(|(e, _)| e).collect();
+    assert_passes(&check(&markdown_dropped_but(&all)), 6);
+}
+
+/// Keeping the npm root's files in one letter case only drops the others,
+/// which npm packs just the same.
+#[test]
+fn keeping_the_npm_roots_markdown_in_one_letter_case_is_refused() {
+    let kept: Vec<String> = SHIPPED_DIRS
+        .iter()
+        .map(|d| format!("{d}**"))
+        .chain(["COPYING.md", "LICENSE.md", "LICENCE.md"].map(|f| format!("bindings/node/{f}")))
+        .collect();
+    let out = check(&markdown_dropped_but(&kept));
+    assert_refused(
+        &out,
+        "the pull_request paths filter drops bindings/node/copying.md, which ships",
+    );
+}
+
+/// A tracked file npm packs at its package root whatever `files` says ships
+/// like one in a shipped dir.
+#[test]
+fn dropping_the_npm_roots_tracked_license_is_refused() {
+    let repo = repo_with(&[("bindings/node/LICENSE", "MIT\n")]);
+    let out = check_in(
+        &with_run_and_drops("echo built", &["!bindings/node/LICENSE"]),
+        repo.path(),
+    );
+    assert_refused(
+        &out,
+        "the pull_request paths filter drops bindings/node/LICENSE, which ships",
+    );
+}
+
+#[test]
+fn dropping_a_tracked_file_in_a_shipped_dir_is_refused() {
+    let repo = repo_with(&[("bindings/ruby/exe/notes.txt", "notes\n")]);
+    let out = check_in(
+        &with_run_and_drops("echo built", &["!bindings/ruby/exe/notes.txt"]),
+        repo.path(),
+    );
+    assert_refused(
+        &out,
+        "the pull_request paths filter drops bindings/ruby/exe/notes.txt, which ships",
+    );
+}
+
+/// A README a packaging file names may be dropped though its dir ships
+/// (ADR 0005): scripts/readme-check, run on every pull request, refuses its
+/// removal, and its content changes no shipped file list. The exemption is
+/// the READMEs `scripts/readme-check --list` prints.
+#[test]
+fn dropping_a_readme_a_package_names_in_a_shipped_dir_passes() {
+    let repo = repo_with(&[
+        (
+            "crates/x/Cargo.toml",
+            "[package]\nname = \"x\"\nreadme = \"README.md\"\n",
+        ),
+        ("crates/x/README.md", "# x\n"),
+    ]);
+    assert_passes(
+        &check_in(
+            &with_run_and_drops("echo built", &["!crates/x/README.md"]),
+            repo.path(),
+        ),
+        6,
+    );
+}
+
+/// A README no packaging file names is not exempt: it ships with its dir like any
+/// other file there.
+#[test]
+fn dropping_a_readme_no_package_names_in_a_shipped_dir_is_refused() {
+    let repo = repo_with(&[
+        ("crates/x/Cargo.toml", "[package]\nname = \"x\"\n"),
+        ("crates/x/README.md", "# x\n"),
+    ]);
+    let out = check_in(
+        &with_run_and_drops("echo built", &["!crates/x/README.md"]),
+        repo.path(),
+    );
+    assert_refused(
+        &out,
+        "the pull_request paths filter drops crates/x/README.md, which ships",
+    );
+}
+
+/// Rule 19 (e) can't tell which READMEs are exempt when
+/// `scripts/readme-check --list` fails in --repo, as with a tracked
+/// packaging file gone from the working tree: that is usage, exit 2.
+#[test]
+fn a_failing_readme_list_exits_2() {
+    let repo = repo_with(&[(
+        "crates/x/Cargo.toml",
+        "[package]\nname = \"x\"\nreadme = \"README.md\"\n",
+    )]);
+    std::fs::remove_file(repo.path().join("crates/x/Cargo.toml")).unwrap();
+    let out = check_in(&good(), repo.path());
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("scripts/readme-check --list failed"),
+        "{}",
+        text(&out)
+    );
+}
+
+#[test]
+fn a_push_to_a_branch_is_refused() {
+    let out = check(&broken(
+        "    tags: [\"v*\"]\n",
+        "    tags: [\"v*\"]\n    branches: [master]\n",
+    ));
+    assert_refused(&out, "the push trigger must be exactly tags: [\"v*\"]");
+}
+
+#[test]
+fn a_paths_filter_on_the_tag_push_is_refused() {
+    let out = check(&broken(
+        "    tags: [\"v*\"]\n",
+        "    tags: [\"v*\"]\n    paths: [\"src/**\"]\n",
+    ));
+    assert_refused(&out, "the push trigger must be exactly tags: [\"v*\"]");
+}
+
+#[test]
+fn a_dispatch_with_inputs_is_refused() {
+    let out = check(&broken(
+        "  workflow_dispatch:\n",
+        "  workflow_dispatch:\n    inputs:\n      skip:\n        type: string\n",
+    ));
+    assert_refused(&out, "workflow_dispatch must be bare, with no inputs");
+}
+
+#[test]
+fn a_pull_request_filtered_by_branch_is_refused() {
+    let out = check(&broken(
+        "  pull_request:\n",
+        "  pull_request:\n    branches: [master]\n",
+    ));
+    assert_refused(
+        &out,
+        "the pull_request trigger must have only its paths filter, not branches",
+    );
+}
+
+#[test]
+fn another_trigger_is_refused() {
+    let out = check(&broken(
+        "  workflow_dispatch:\n",
+        "  workflow_dispatch:\n  pull_request_target:\n",
+    ));
+    assert_refused(
+        &out,
+        "the triggers must be exactly push, workflow_dispatch and pull_request",
+    );
 }

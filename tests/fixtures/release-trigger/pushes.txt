@@ -1,0 +1,193 @@
+# The 17 pushes from 2408979 to 4c3ca88 (20:03Z 12-18 to 04:13Z 12-19 UTC,
+# PRs #29 to #34), then #34's three later pushes and #36's one, each with the
+# paths GitHub's pull_request paths filter compared for it: the PR's
+# three-dot diff (GitHub's compare API, the merge base with master to the
+# pushed commit), and whether the release dry run should run for it (ADR
+# 0005). #30 changed what the release builds; #36 changed only READMEs the
+# packages name, which skip it. tests/release_trigger.rs reads it.
+== 2408979 #29 docs/binding-readmes-registry skip
+bindings/node/README.md
+bindings/python/README.md
+bindings/ruby/README.md
+docs/rust.md
+== 8ebc14d #30 gem-rspec-core-dep run
+.github/workflows/release.yml
+CHANGELOG.md
+bindings/ruby/Gemfile.lock
+bindings/ruby/lib/nmax/rspec.rb
+bindings/ruby/lib/nmax/version.rb
+bindings/ruby/nmax.gemspec
+bindings/ruby/spec/integration/gem_files_spec.rb
+bindings/ruby/spec/support/gem_checks.rb
+docs/decisions/0003-gem-declares-rspec-core.md
+docs/ruby.md
+scripts/release/artifact-check
+scripts/release/artifacts.ts
+tests/release_artifacts.rs
+== 5d23f0e #30 gem-rspec-core-dep run
+.github/workflows/release.yml
+CHANGELOG.md
+bindings/ruby/Gemfile.lock
+bindings/ruby/README.md
+bindings/ruby/lib/nmax/rspec.rb
+bindings/ruby/lib/nmax/version.rb
+bindings/ruby/nmax.gemspec
+bindings/ruby/spec/integration/gem_files_spec.rb
+bindings/ruby/spec/support/gem_checks.rb
+docs/decisions/0003-gem-declares-rspec-core.md
+docs/ruby.md
+scripts/release/artifact-check
+scripts/release/artifacts.ts
+tests/release_artifacts.rs
+== 5b2feb2 #30 gem-rspec-core-dep run
+.github/workflows/release.yml
+CHANGELOG.md
+bindings/ruby/Gemfile.lock
+bindings/ruby/README.md
+bindings/ruby/lib/nmax/rspec.rb
+bindings/ruby/lib/nmax/version.rb
+bindings/ruby/nmax.gemspec
+bindings/ruby/spec/integration/gem_files_spec.rb
+bindings/ruby/spec/support/gem_checks.rb
+docs/decisions/0003-gem-declares-rspec-core.md
+docs/ruby.md
+scripts/release/artifact-check
+scripts/release/artifacts.ts
+tests/release_artifacts.rs
+== 19044a2 #31 ci-doc-scope skip
+AGENTS.md
+scripts/gate-scope
+tests/gate_scope.rs
+== cde5a99 #31 ci-doc-scope skip
+AGENTS.md
+scripts/gate-scope
+tests/gate_scope.rs
+== 313f37b #31 ci-doc-scope skip
+AGENTS.md
+scripts/gate-scope
+tests/gate_scope.rs
+== 8af8c34 #31 ci-doc-scope skip
+AGENTS.md
+scripts/gate-scope
+tests/gate_scope.rs
+== 64b64a6 #31 ci-doc-scope skip
+AGENTS.md
+scripts/gate-scope
+tests/gate_scope.rs
+== 028d878 #32 test/spawn-race skip
+.github/workflows/ci.yml
+AGENTS.md
+docs/product.md
+tests/ci_workflow.rs
+tests/claim_actionlint.rs
+tests/common/mod.rs
+tests/gate_suites.rs
+tests/path_check.rs
+tests/placeholders.rs
+tests/registry_scripts.rs
+tests/release_artifacts.rs
+tests/write_spawn_guard.rs
+tests/write_spawn_lock.rs
+== 19e4afe #32 test/spawn-race skip
+.github/workflows/ci.yml
+AGENTS.md
+docs/glossary.md
+docs/product.md
+tests/ci_workflow.rs
+tests/claim_actionlint.rs
+tests/common/mod.rs
+tests/gate_suites.rs
+tests/path_check.rs
+tests/placeholders.rs
+tests/registry_scripts.rs
+tests/release_artifacts.rs
+tests/write_spawn_guard.rs
+tests/write_spawn_lock.rs
+== 2d2d16f #32 test/spawn-race skip
+.github/workflows/ci.yml
+AGENTS.md
+docs/glossary.md
+docs/product.md
+tests/ci_workflow.rs
+tests/claim_actionlint.rs
+tests/common/mod.rs
+tests/gate_suites.rs
+tests/path_check.rs
+tests/placeholders.rs
+tests/registry_scripts.rs
+tests/release_artifacts.rs
+tests/write_spawn_guard.rs
+tests/write_spawn_lock.rs
+== 825ef77 #33 ci/docs-no-suite skip
+AGENTS.md
+docs/decisions/0004-docs-trigger-no-suite.md
+scripts/gate-scope
+tests/gate_scope.rs
+== 9ec1a59 #33 ci/docs-no-suite skip
+.github/workflows/ci.yml
+AGENTS.md
+docs/decisions/0004-docs-trigger-no-suite.md
+justfile
+scripts/gate-scope
+scripts/readme-check
+tests/ci_workflow.rs
+tests/gate_scope.rs
+tests/readme_check.rs
+== 8f7d18e #33 ci/docs-no-suite skip
+.github/workflows/ci.yml
+AGENTS.md
+docs/decisions/0004-docs-trigger-no-suite.md
+justfile
+scripts/gate-scope
+scripts/readme-check
+tests/ci_workflow.rs
+tests/gate_scope.rs
+tests/readme_check.rs
+== 55de2b3 #33 ci/docs-no-suite skip
+.github/workflows/ci.yml
+AGENTS.md
+docs/decisions/0004-docs-trigger-no-suite.md
+justfile
+scripts/gate-scope
+scripts/readme-check
+tests/ci_workflow.rs
+tests/gate_scope.rs
+tests/readme_check.rs
+== 4c3ca88 #34 ci/readme-check-term skip
+AGENTS.md
+docs/glossary.md
+justfile
+scripts/readme-check
+tests/readme_check.rs
+== 50ea176 #34 ci/readme-check-term skip
+AGENTS.md
+docs/glossary.md
+justfile
+scripts/readme-check
+tests/readme_check.rs
+== 5c8fdd0 #34 ci/readme-check-term skip
+AGENTS.md
+docs/glossary.md
+justfile
+scripts/readme-check
+tests/readme_check.rs
+== 95d37c2 #34 ci/readme-check-term skip
+AGENTS.md
+docs/glossary.md
+justfile
+scripts/readme-check
+tests/readme_check.rs
+== 5b25579 #36 docs/q7-subject-framing skip
+README.md
+bindings/node/README.md
+bindings/python/README.md
+bindings/ruby/README.md
+crates/nmax-core/README.md
+crates/nmax-fetch/README.md
+crates/nmax-html/README.md
+crates/nmax-macros/README.md
+crates/nmax-source/README.md
+crates/nmax/README.md
+docs/product.md
+docs/questions/closed/Q7-subject-framing.md
+docs/questions/open/Q7-subject-framing.md

@@ -138,7 +138,7 @@ Technical: a list of assumptions on a claim, source claim or stand-in, printed a
 
 The release workflow builds every package, tries each on its platform and checks them all, without publishing anything, so a broken release is caught before a version is tagged.
 
-Technical: `.github/workflows/release.yml` on a pull request touching a build input or on a manual dispatch; the publish jobs, `verify-published` and `github-release` run only on a `v*` tag push, so a dry run never enters the `release` environment.
+Technical: `.github/workflows/release.yml` on a pull request changing a [release input](#release-input) or on a manual dispatch; the publish jobs, `verify-published` and `github-release` run only on a `v*` tag push, so a dry run never enters the `release` environment.
 
 ### empty-run guard
 
@@ -414,6 +414,14 @@ Technical: `<claim>::nmax_real` in Rust, `<name> > nmax_real` in TypeScript, and
 **Short:** claims that must fail, each with the lines its failure must print.
 
 A set of deliberately broken claims the build runs one at a time, checking that each fails and says the expected words, so a change that silences or rewords a failure report shows up.
+
+### release input
+
+**Short:** a file whose change runs the release dry run on a pull request.
+
+Every file but docs (any `*.md` outside the folders whose files ship in a package, the root `CHANGELOG.md` and the npm package's copying and license files aside, and everything in `docs/`), a package's own README, the root crate's tests, the Lean spec, the justfile, the other workflows and the gate's own scripts, so a new file counts until someone leaves it out on purpose.
+
+Technical: a tracked path `.github/workflows/release.yml`'s `on.pull_request.paths` keeps (`**`, then named drops, with the shipped dirs and `bindings/node/`'s copying, license and licence `.md` files in any letter case kept again after `!**.md`, then each README a [packaging file](#packaging-file) names dropped again); `scripts/release/release-trigger` answers for a change set, and `scripts/release/workflow-check`'s rule 19 refuses dropping a file the release reaches or names, any file in a shipped dir but a README a packaging file names, or any of those npm root files ([ADR 0005](decisions/0005-release-dry-run-on-release-inputs.md)).
 
 ### relying code
 

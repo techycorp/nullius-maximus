@@ -23,6 +23,25 @@ fn only_pull_requests_run_it() {
     assert_eq!(children(&lines(&text), "on", 0), ["pull_request"]);
 }
 
+/// A new push to a pull request cancels that pull request's run still in
+/// progress: the group is the ref (`refs/pull/<n>/merge`), so no other
+/// pull request's run, and no other ref's, shares it. Pull requests are
+/// the only trigger (above), so no run on master or a tag is ever in a
+/// group this cancels.
+#[test]
+fn a_new_push_cancels_the_running_check_of_the_same_ref() {
+    let text = workflow();
+    let ls = lines(&text);
+    assert_eq!(
+        block(&ls, "concurrency", 0),
+        [
+            "concurrency:",
+            "  group: ci-${{ github.ref }}",
+            "  cancel-in-progress: true",
+        ]
+    );
+}
+
 #[test]
 fn it_reads_the_repo_and_nothing_more() {
     let text = workflow();

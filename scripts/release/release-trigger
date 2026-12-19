@@ -1,0 +1,57 @@
+#!/usr/bin/env bun
+// Usage: scripts/release/release-trigger [--workflow <release.yml>] --paths [<path>...]
+//
+// Prints `run` when a pull request changing the paths given runs the release
+// dry run, by the workflow's (default .github/workflows/release.yml)
+// `on.pull_request.paths` filter, and `skip` when it doesn't
+// (docs/decisions/0005). The matching is scripts/release/trigger.ts's, which
+// takes only the pattern forms quoted there from GitHub's docs, and assumes a
+// diff within GitHub's limits (listed there). Exits 2 on bad usage, a file that
+// isn't YAML, one with no `on.pull_request.paths`, or a pattern outside those
+// forms, naming each on stderr. Tested by tests/release_trigger.rs.
+
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { parsePatterns, runs } from "./trigger.ts";
+
+const SCRIPT = "release-trigger";
+const ROOT = resolve(import.meta.dir, "../..");
+
+const usage = (message: string): never => {
+  console.error(`${SCRIPT}: ${message}`);
+  process.exit(2);
+};
+
+type Options = { readonly workflow: string; readonly paths: readonly string[] };
+
+const options = (args: readonly string[]): Options => {
+  const at = args.indexOf("--paths");
+  if (at < 0) usage("usage: release-trigger [--workflow <release.yml>] --paths [<path>...]");
+  const head = args.slice(0, at);
+  if (head.length === 1 || (head.length === 2 && head[0] !== "--workflow") || head.length > 2) {
+    usage(`unknown arguments ${head.join(" ")}; usage: release-trigger [--workflow <release.yml>] --paths [<path>...]`);
+  }
+  return {
+    workflow: head.length === 2 ? resolve(head[1]) : join(ROOT, ".github/workflows/release.yml"),
+    paths: args.slice(at + 1),
+  };
+};
+
+const pathsList = (file: string): unknown => {
+  let doc: unknown;
+  try {
+    doc = Bun.YAML.parse(readFileSync(file, "utf8"));
+  } catch (e) {
+    usage(`can't read ${file} as YAML: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const on = (doc as { on?: { pull_request?: { paths?: unknown } } } | null)?.on;
+  return on?.pull_request?.paths;
+};
+
+const { workflow, paths } = options(process.argv.slice(2));
+const { patterns, problems } = parsePatterns(pathsList(workflow));
+if (problems.length > 0) {
+  for (const p of problems) console.error(`${SCRIPT}: ${p}`);
+  process.exit(2);
+}
+console.log(runs(patterns, paths) ? "run" : "skip");

@@ -113,7 +113,9 @@ Do these first: the steps after them start clocks (npm's 2 days, RubyGems' 12 ho
    package (`... is already on npm; not publishing it again`) and checks nothing more, since npm refuses even a dry run
    of a published version.
 
-   Its `headSha` is the commit to tag.
+   Its `headSha` is the commit to tag. This run is what proves `master`: a pull request runs the dry run only when it
+   changes a [release input](glossary.md#release-input), Release isn't a required check, and nothing runs it on a push
+   to `master` ([ADR 0005](decisions/0005-release-dry-run-on-release-inputs.md)).
 
 3. **The `release` environment** (Settings → Environments → `release`):
    - required reviewer: `joenap`;

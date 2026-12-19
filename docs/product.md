@@ -52,8 +52,9 @@ Docker on localhost) gets ordinary tests, and build and CI infrastructure counts
 You declare a subject once per interface (Rust: `nmax::interface!`; TypeScript, Python, Ruby: `subject`):
 
 - `about`: a non-empty string naming the subject. nmax only compares it for equality. By convention (not checked):
-  `ecosystem:name` for a package (`cargo:tokio`, `npm:ws`, `gem:puma`), `system:part` otherwise (`git:cli`,
-  `github:raw`).
+  `system:part` for a [hosted subject](glossary.md#hosted-subject), such as a payment API (`stripe:payments`), an
+  object store (`s3:objects`), a weather API (`openweather:forecast`) or the GitHub raw-file host nmax's own claims
+  reach (`github:raw`, §7); `ecosystem:name` for a package.
 - `real`: makes the real value. It runs only in the real tier.
 - `unreachable`: makes the unreachable stand-in. It refuses, errors or returns nothing.
 - `version_probe` (optional): answers the real value's version (§3).

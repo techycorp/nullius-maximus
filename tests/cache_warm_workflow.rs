@@ -213,29 +213,45 @@ fn it_runs_on_a_push_to_master_that_changes_a_cache_key_or_by_hand() {
     }
 }
 
-/// A step's lines without its `if:`, for comparing a check job's step with
-/// the warm job's.
-fn bare<'a>(step: &[&'a str]) -> Vec<&'a str> {
+/// The check job's own condition, which the warm job has no `scope` job for.
+const SCOPED: &str = "needs.scope.outputs.suites != ''";
+
+/// A step's lines without the scope condition, for comparing a check job's
+/// step with the warm job's: an `if:` that is only that condition goes, one
+/// that ends in `&& ` and it keeps the rest, any other stays as it is.
+fn bare(step: &[&str]) -> Vec<String> {
     step.iter()
-        .copied()
-        .filter(|l| !l.trim_start().starts_with("if:"))
+        .filter_map(|l| {
+            let Some((indent, cond)) = l.split_once("if: ") else {
+                return Some((*l).to_owned());
+            };
+            if !indent.trim().is_empty() {
+                return Some((*l).to_owned());
+            }
+            if cond == SCOPED {
+                return None;
+            }
+            match cond.strip_suffix(&format!(" && {SCOPED}")) {
+                Some(rest) => Some(format!("{indent}if: {rest}")),
+                None => Some((*l).to_owned()),
+            }
+        })
         .collect()
 }
 
 /// The job's steps up to and including its rust-cache step (all of them
-/// without one), without their `if:` lines, and without the check job's
-/// `Scope` step.
-fn steps_to_cargo_cache<'a>(job: &[&'a str]) -> Vec<Vec<&'a str>> {
+/// without one), without the scope condition (`bare`), and without the
+/// check job's `Scope` step.
+fn steps_to_cargo_cache(job: &[&str]) -> Vec<Vec<String>> {
     let all: Vec<Vec<&str>> = steps(job)
         .into_iter()
         .filter(|s| field(s, "name") != Some("Scope"))
-        .map(|s| bare(&s))
         .collect();
     let end = all
         .iter()
         .position(|s| field(s, "uses").is_some_and(|u| u.starts_with("Swatinem/rust-cache@")))
         .map_or(all.len(), |at| at + 1);
-    all[..end].to_vec()
+    all[..end].iter().map(|s| bare(s)).collect()
 }
 
 /// Everything up to the cargo cache, as the check job runs it: the same
@@ -254,8 +270,8 @@ fn its_steps_up_to_the_cargo_cache_are_the_check_jobs() {
     let want = steps_to_cargo_cache(&check);
     assert!(want.len() >= 7, "{want:?}");
     assert_eq!(steps_to_cargo_cache(&job), want);
-    let mise = want
-        .iter()
+    let mise = steps(&check)
+        .into_iter()
         .find(|s| field(s, "uses").is_some_and(|u| u.starts_with("jdx/mise-action@")))
         .expect("a mise-action step");
     assert!(
@@ -294,7 +310,7 @@ fn its_mise_steps_are_the_check_jobs_and_keyed_by_files_only() {
                 field(s, "name") == Some("Other Rubies")
                     || field(s, "uses").is_some_and(|u| u.starts_with("jdx/mise-action@"))
             })
-            .map(|s| bare(&s).iter().map(|l| (*l).to_owned()).collect())
+            .map(|s| bare(&s))
             .collect()
     };
     let want = mise(&check);

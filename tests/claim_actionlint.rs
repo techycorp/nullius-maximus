@@ -33,8 +33,12 @@
 // `shellcheck` and `pyflakes` rules." Its exit-status table: "`3`    | The command failed due to
 // some fatal error".
 
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+
+use common::{output_within, write_exec};
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -85,11 +89,16 @@ fn text(o: &Output) -> String {
 
 /// The pinned actionlint, as mise resolves it from the repo root; fails naming the cause.
 fn actionlint() -> PathBuf {
-    let out = Command::new("mise")
-        .args(["which", "actionlint"])
-        .current_dir(root())
-        .output()
-        .expect("mise on PATH (mise.toml pins actionlint)");
+    let child = common::spawn(
+        Command::new("mise")
+            .args(["which", "actionlint"])
+            .current_dir(root())
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+    )
+    .expect("mise on PATH (mise.toml pins actionlint)");
+    let out = common::bounded_output(child, std::time::Duration::from_secs(120));
     assert!(
         out.status.success(),
         "mise which actionlint: {}",
@@ -108,16 +117,13 @@ fn tripwires(dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::create_dir_all(&marks).unwrap();
     for tool in ["shellcheck", "pyflakes"] {
-        let path = write(
-            &bin,
-            tool,
+        write_exec(
+            &bin.join(tool),
             &format!(
                 "#!/bin/sh\ntouch '{}'\ncat > /dev/null\nexit 0\n",
                 marks.join(tool).display()
             ),
         );
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     let workflow = write(
         dir,
@@ -152,12 +158,12 @@ fn marked(marks: &Path) -> Vec<String> {
 fn control_plain_actionlint_runs_shellcheck_and_pyflakes_from_path() {
     let dir = Temp::new("control");
     let (bin, marks, workflow) = tripwires(&dir.0);
-    let out = Command::new(actionlint())
-        .arg(&workflow)
-        .current_dir(root())
-        .env("PATH", prefixed_path(&bin))
-        .output()
-        .unwrap();
+    let out = output_within(
+        Command::new(actionlint())
+            .arg(&workflow)
+            .current_dir(root())
+            .env("PATH", prefixed_path(&bin)),
+    );
     assert_eq!(marked(&marks), ["pyflakes", "shellcheck"], "{}", text(&out));
 }
 
@@ -165,21 +171,17 @@ fn control_plain_actionlint_runs_shellcheck_and_pyflakes_from_path() {
 fn with_empty_shellcheck_and_pyflakes_actionlint_runs_neither() {
     let dir = Temp::new("off");
     let (bin, marks, workflow) = tripwires(&dir.0);
-    let out = Command::new(root().join("scripts/actionlint"))
-        .arg(&workflow)
-        .env("PATH", prefixed_path(&bin))
-        .output()
-        .unwrap();
+    let out = output_within(
+        Command::new(root().join("scripts/actionlint"))
+            .arg(&workflow)
+            .env("PATH", prefixed_path(&bin)),
+    );
     assert_eq!(marked(&marks), Vec::<String>::new(), "{}", text(&out));
 }
 
 /// A git repo in `dir` with an empty .github/workflows; returns that dir.
 fn repo_with_workflows_dir(dir: &Path) -> PathBuf {
-    let git = Command::new("git")
-        .args(["init", "-q"])
-        .current_dir(dir)
-        .output()
-        .unwrap();
+    let git = output_within(Command::new("git").args(["init", "-q"]).current_dir(dir));
     assert!(git.status.success(), "git init: {}", text(&git));
     let workflows = dir.join(".github/workflows");
     std::fs::create_dir_all(&workflows).unwrap();
@@ -187,11 +189,11 @@ fn repo_with_workflows_dir(dir: &Path) -> PathBuf {
 }
 
 fn lint_repo(dir: &Path) -> Output {
-    Command::new(actionlint())
-        .args(["-shellcheck=", "-pyflakes="])
-        .current_dir(dir)
-        .output()
-        .unwrap()
+    output_within(
+        Command::new(actionlint())
+            .args(["-shellcheck=", "-pyflakes="])
+            .current_dir(dir),
+    )
 }
 
 #[test]

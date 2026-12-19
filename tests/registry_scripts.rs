@@ -166,12 +166,12 @@ fn against(stub: &Stub, name: &str, args: &[&str]) -> Output {
 }
 
 fn run(mut cmd: Command) -> Output {
-    let child = cmd
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let child = common::spawn(
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+    )
+    .unwrap();
     bounded_output(child, Duration::from_secs(60))
 }
 
@@ -837,11 +837,11 @@ fn of(registry: &str) -> Vec<(String, Option<String>)> {
 
 /// The workspace's packages that publish (no `publish = false`).
 fn publishing_crates() -> Vec<String> {
-    let out = Command::new(env!("CARGO"))
-        .args(["metadata", "--no-deps", "--format-version", "1", "--locked"])
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .output()
-        .unwrap();
+    let out = output_within(
+        Command::new(env!("CARGO"))
+            .args(["metadata", "--no-deps", "--format-version", "1", "--locked"])
+            .current_dir(env!("CARGO_MANIFEST_DIR")),
+    );
     assert!(out.status.success(), "{}", text(&out));
     let meta: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     let mut names: Vec<String> = meta["packages"]

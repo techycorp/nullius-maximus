@@ -1651,6 +1651,27 @@ fn a_paths_filter_on_the_tag_push_is_refused() {
 }
 
 #[test]
+fn a_dispatch_with_inputs_is_refused() {
+    let out = check(&broken(
+        "  workflow_dispatch:\n",
+        "  workflow_dispatch:\n    inputs:\n      skip:\n        type: string\n",
+    ));
+    assert_refused(&out, "workflow_dispatch must be bare, with no inputs");
+}
+
+#[test]
+fn a_pull_request_filtered_by_branch_is_refused() {
+    let out = check(&broken(
+        "  pull_request:\n",
+        "  pull_request:\n    branches: [master]\n",
+    ));
+    assert_refused(
+        &out,
+        "the pull_request trigger must have only its paths filter, not branches",
+    );
+}
+
+#[test]
 fn another_trigger_is_refused() {
     let out = check(&broken(
         "  workflow_dispatch:\n",

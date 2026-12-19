@@ -21,8 +21,8 @@
 //  9. concurrency never cancels a tag run: cancel-in-progress is false or
 //     true only for a pull request, and the group is exactly
 //     release-${{ github.ref }}, so no other ref's run (whose own
-//     cancel-in-progress decides) shares a tag run's group; no cache action, mise-action has
-//     cache: false and setup-node package-manager-cache: false, no other
+//     cancel-in-progress decides) shares a tag run's group; no cache
+//     action, mise-action has cache: false and setup-node package-manager-cache: false, no other
 //     cache input is on; no publish job installs anything after its first
 //     credential step (a registry auth or publish action, or npm publish);
 // 10. nothing names RUBYGEMS_HOST, NPM_CONFIG_ (any npm config variable),
@@ -108,8 +108,8 @@
 //     policy and exempt from (b) and (c), so a comment pointing at one
 //     ("see docs/releasing.md") is no reason to run the dry run for it;
 //     (d) the triggers are exactly a push of tags ["v*"] (no branches, no
-//     paths), workflow_dispatch with no filter, and pull_request with only
-//     its paths.
+//     paths), a bare workflow_dispatch (no inputs), and pull_request with
+//     only its paths.
 // Names every problem on stderr and exits 1; prints `<file>: N jobs, every
 // rule holds` and exits 0 when there is none; exits 2 on bad usage or a file
 // that isn't a workflow.
@@ -609,7 +609,7 @@ if (
 ) {
   say(TAG_PUSH);
 }
-if (on.workflow_dispatch !== undefined && on.workflow_dispatch !== null) say("workflow_dispatch must have no filter");
+if (on.workflow_dispatch !== undefined && on.workflow_dispatch !== null) say("workflow_dispatch must be bare, with no inputs");
 const pullRequest: Map = isMap(on.pull_request) ? on.pull_request : {};
 const others = Object.keys(pullRequest).filter((k) => k !== "paths");
 if (others.length > 0) say(`the pull_request trigger must have only its paths filter, not ${others.join(", ")}`);

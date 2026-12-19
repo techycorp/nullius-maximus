@@ -24,6 +24,12 @@ on:
   # docs/decisions/0005-release-dry-run-on-release-inputs.md): docs, the root
   # crate's tests, the Lean spec, the justfile, the other workflows and the
   # gate's own scripts. A new file runs the dry run until it is dropped here.
+  # Markdown is a doc except in a dir whose files ship, kept again after
+  # `!**.md`: the crates (their manifests exclude only tests/ and
+  # package-files.txt), the root crate's src/ (its `include`), the wheel's
+  # python-source package, the npm package's ts/dist/ (its `files`), the npm
+  # platform packages (npm packs a package root's README whatever `files`
+  # says) and the gem's exe/ (`Dir["exe/*"]`).
   # Only the forms scripts/release/trigger.ts reads; workflow-check's rule 19
   # refuses dropping a file the release reaches or names.
   pull_request:
@@ -32,6 +38,12 @@ on:
       - ".github/workflows/release.yml"
       - "!**.md"
       - "CHANGELOG.md"
+      - "crates/**"
+      - "src/**"
+      - "bindings/python/src/nmax/**"
+      - "bindings/node/ts/dist/**"
+      - "bindings/node/npm/**"
+      - "bindings/ruby/exe/**"
       - "!docs/**"
       - "!tests/**"
       - "!spec/**"

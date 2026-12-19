@@ -1,8 +1,10 @@
-# Every push of PRs #29 to #34 on 2026-12-18, each with the paths GitHub's
-# pull_request paths filter compared for it: the PR's three-dot diff
-# (GitHub's compare API, the merge base with master to the pushed commit),
-# and whether the release dry run should run for it (ADR 0005). Only #30
-# changed what the release builds. tests/release_trigger.rs reads it.
+# The 17 pushes from 2408979 to 4c3ca88 (20:03Z 12-18 to 04:13Z 12-19 UTC,
+# PRs #29 to #34), then #34's three later pushes and #36's one, each with the
+# paths GitHub's pull_request paths filter compared for it: the PR's
+# three-dot diff (GitHub's compare API, the merge base with master to the
+# pushed commit), and whether the release dry run should run for it (ADR
+# 0005). #30 changed what the release builds; #36 changed the crates'
+# READMEs, which the crates ship. tests/release_trigger.rs reads it.
 == 2408979 #29 docs/binding-readmes-registry skip
 bindings/node/README.md
 bindings/python/README.md
@@ -157,3 +159,35 @@ docs/glossary.md
 justfile
 scripts/readme-check
 tests/readme_check.rs
+== 50ea176 #34 ci/readme-check-term skip
+AGENTS.md
+docs/glossary.md
+justfile
+scripts/readme-check
+tests/readme_check.rs
+== 5c8fdd0 #34 ci/readme-check-term skip
+AGENTS.md
+docs/glossary.md
+justfile
+scripts/readme-check
+tests/readme_check.rs
+== 95d37c2 #34 ci/readme-check-term skip
+AGENTS.md
+docs/glossary.md
+justfile
+scripts/readme-check
+tests/readme_check.rs
+== 5b25579 #36 docs/q7-subject-framing run
+README.md
+bindings/node/README.md
+bindings/python/README.md
+bindings/ruby/README.md
+crates/nmax-core/README.md
+crates/nmax-fetch/README.md
+crates/nmax-html/README.md
+crates/nmax-macros/README.md
+crates/nmax-source/README.md
+crates/nmax/README.md
+docs/product.md
+docs/questions/closed/Q7-subject-framing.md
+docs/questions/open/Q7-subject-framing.md

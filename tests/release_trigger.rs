@@ -105,13 +105,11 @@ fn release_yml() -> PathBuf {
     root().join(".github/workflows/release.yml")
 }
 
-/// tests/fixtures/release-trigger/pushes-2026-12-18.txt: each push's
-/// header (`== <sha> #<pr> <branch> <run|skip>`) and its changed paths.
+/// tests/fixtures/release-trigger/pushes.txt: each push's header
+/// (`== <sha> #<pr> <branch> <run|skip>`) and its changed paths.
 fn pushes() -> Vec<(String, String, Vec<String>)> {
-    let text = std::fs::read_to_string(
-        root().join("tests/fixtures/release-trigger/pushes-2026-12-18.txt"),
-    )
-    .unwrap();
+    let text =
+        std::fs::read_to_string(root().join("tests/fixtures/release-trigger/pushes.txt")).unwrap();
     let lines: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
     lines
         .split(|l| l.starts_with("== "))
@@ -125,13 +123,15 @@ fn pushes() -> Vec<(String, String, Vec<String>)> {
         .collect()
 }
 
-/// Every push of PRs #29 to #34 on 2026-12-18, as GitHub compared it (the
-/// PR's whole three-dot diff, on each push): only #30, which changed the
-/// release, runs the dry run; the doc, test and gate-script PRs don't.
+/// The 17 pushes from 2408979 to 4c3ca88 (20:03Z 12-18 to 04:13Z 12-19
+/// UTC), then #34's three later pushes and #36's one, as GitHub compared
+/// each (the PR's whole three-dot diff): #30, which changed the release,
+/// and #36, which changed the READMEs the crates ship, run the dry run; the
+/// doc, test and gate-script PRs don't.
 #[test]
-fn of_the_pushes_on_2026_12_18_only_the_release_change_runs_the_dry_run() {
+fn of_the_replayed_pushes_only_those_changing_a_release_input_run_the_dry_run() {
     let pushes = pushes();
-    assert_eq!(pushes.len(), 17, "{pushes:?}");
+    assert_eq!(pushes.len(), 21, "{pushes:?}");
     let bad: Vec<String> = pushes
         .iter()
         .filter_map(|(header, want, files)| {
@@ -145,8 +145,13 @@ fn of_the_pushes_on_2026_12_18_only_the_release_change_runs_the_dry_run() {
 
 /// What the release reads runs the dry run, one changed path at a time: the
 /// workflow, manifests and locks, the toolchain, every package's sources,
-/// the build and release scripts, the version's changelog, and any path the
-/// filter doesn't name (a new script, a new top-level file).
+/// the build and release scripts, the version's changelog, any path the
+/// filter doesn't name (a new script, a new top-level file), and Markdown in
+/// a dir whose files ship: the crates (their manifests exclude only tests/
+/// and package-files.txt), the root crate's src/ (its `include`), the
+/// wheel's python-source package, the npm package's ts/dist/ (its `files`),
+/// the npm platform packages (npm packs a package root's README whatever
+/// `files` says) and the gem's exe/ (`Dir["exe/*"]`).
 #[test]
 fn a_change_to_a_release_input_runs_the_dry_run() {
     let inputs = [
@@ -181,6 +186,13 @@ fn a_change_to_a_release_input_runs_the_dry_run() {
         "scripts/release/trigger.ts",
         "scripts/new-thing",
         "new-top-level-file.txt",
+        "crates/nmax-core/NOTES.md",
+        "crates/nmax/README.md",
+        "src/NOTES.md",
+        "bindings/python/src/nmax/NOTES.md",
+        "bindings/node/ts/dist/NOTES.md",
+        "bindings/node/npm/linux-x64-gnu/README.md",
+        "bindings/ruby/exe/NOTES.md",
     ];
     let rows: Vec<(&[&str], &str)> = inputs
         .iter()

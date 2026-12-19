@@ -311,6 +311,14 @@ A quote from our own code or docs proves nothing about an outside system, so nma
 
 Technical: the own repository is the `origin` remote of the git repository holding the claim's file; checked in both tiers and after redirects.
 
+### packaging file
+
+**Short:** a tracked file that says which README a package ships.
+
+One of the files that describe how nmax's packages are built and what goes in them; `scripts/readme-check` reads them to make sure every README they name is really there.
+
+Technical: each tracked `Cargo.toml` and `pyproject.toml` (`readme = "<path>"`), `*.gemspec` (a double-quoted `"README…"` literal) and the npm package's file list `bindings/node/ts/package-files.txt` (its README entries); not the legacy [manifest](#manifest).
+
 ### path remap
 
 **Short:** rewriting the build machine's paths out of nmax's native libraries.

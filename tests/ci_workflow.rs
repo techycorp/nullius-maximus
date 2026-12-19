@@ -40,7 +40,7 @@ fn pull_requests_and_the_merge_queue_run_it() {
 /// and only a pull request's run cancels at all, so the queue always gets
 /// its result.
 #[test]
-fn a_new_push_cancels_the_running_check_of_the_same_ref() {
+fn a_pr_push_cancels_its_superseded_run_and_a_queue_run_is_never_cancelled() {
     let text = workflow();
     let ls = lines(&text);
     assert_eq!(

@@ -1692,7 +1692,7 @@ fn dropping_a_tracked_file_in_a_shipped_dir_is_refused() {
     );
 }
 
-/// A README a package manifest names may be dropped though its dir ships
+/// A README a packaging file names may be dropped though its dir ships
 /// (ADR 0005): scripts/readme-check, run on every pull request, refuses its
 /// removal, and its content changes no shipped file list. The exemption is
 /// the READMEs `scripts/readme-check --list` prints.
@@ -1714,7 +1714,7 @@ fn dropping_a_readme_a_package_names_in_a_shipped_dir_passes() {
     );
 }
 
-/// A README no manifest names is not exempt: it ships with its dir like any
+/// A README no packaging file names is not exempt: it ships with its dir like any
 /// other file there.
 #[test]
 fn dropping_a_readme_no_package_names_in_a_shipped_dir_is_refused() {

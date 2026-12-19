@@ -25,14 +25,14 @@ on:
   # crate's tests, the Lean spec, the justfile, the other workflows and the
   # gate's own scripts. A new file runs the dry run until it is dropped here.
   # Markdown is a doc except in a dir whose files ship, kept again after
-  # `!**.md`: the crates (their manifests exclude only tests/ and
+  # `!**.md`: the crates (their Cargo.toml files exclude only tests/ and
   # package-files.txt), the root crate's src/ (its `include`), the wheel's
   # python-source package, the npm package's ts/dist/ (its `files`), the npm
   # platform packages (npm packs a package root's README whatever `files`
   # says) and the gem's exe/ (`Dir["exe/*"]`); and the npm package root's
   # LICENSE.md and LICENCE.md (npm packs a root's LICENSE and LICENCE files
   # whatever `files` says).
-  # Then every README a package manifest names (`scripts/readme-check --list`)
+  # Then every README a packaging file names (`scripts/readme-check --list`)
   # is dropped again, in a shipped dir too: readme-check refuses its removal
   # on every pull request, and its content changes no shipped file list.
   # Only the forms scripts/release/trigger.ts reads; workflow-check's rule 19

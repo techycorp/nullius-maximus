@@ -16,8 +16,9 @@
 // (`join(root, "scripts", "remap-rustflags")`), one built from variables or
 // read from a file, a glob (`Dir["lib/**"]`), a build tool's own hops that
 // don't name the file (a rake task loading by pattern, cargo finding
-// `build.rs` itself), and a manifest naming a file relative to its own dir
-// without `./` (`readme = "README.md"`).
+// `build.rs` itself), and a package's Cargo.toml, package.json or
+// pyproject.toml naming a file relative to its own dir without `./`
+// (`readme = "README.md"`).
 
 import { posix } from "node:path";
 

@@ -144,10 +144,11 @@ fn of_the_replayed_pushes_only_those_changing_a_release_input_run_the_dry_run() 
 }
 
 /// What the release reads runs the dry run, one changed path at a time: the
-/// workflow, manifests and locks, the toolchain, every package's sources,
-/// the build and release scripts, the version's changelog, any path the
-/// filter doesn't name (a new script, a new top-level file), and Markdown in
-/// a dir whose files ship: the crates (their manifests exclude only tests/
+/// workflow, the packages' Cargo.toml, package.json and pyproject.toml, the
+/// locks, the toolchain, every package's sources, the build and release
+/// scripts, the version's changelog, any path the filter doesn't name (a new
+/// script, a new top-level file), and Markdown in a dir whose files ship: the
+/// crates (their Cargo.toml files exclude only tests/
 /// and package-files.txt), the root crate's src/ (its `include`), the
 /// wheel's python-source package, the npm package's ts/dist/ (its `files`),
 /// the npm platform packages (npm packs a package root's README whatever
@@ -205,7 +206,7 @@ fn a_change_to_a_release_input_runs_the_dry_run() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// A README a package manifest names skips the dry run, in a dir whose
+/// A README a packaging file names skips the dry run, in a dir whose
 /// files ship too (ADR 0005): scripts/readme-check, run on every pull
 /// request, refuses its removal, and its content changes no shipped file
 /// list. Each one `scripts/readme-check --list` prints for this repo, so a

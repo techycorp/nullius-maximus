@@ -4,7 +4,7 @@
 
 `.github/workflows/release.yml` runs its [dry run](../glossary.md#dry-run) on a pull request whose changes match its
 `on.pull_request.paths` filter, on a manual dispatch, and before publishing on a `v*` tag push. The filter was an
-allow-list (`crates/**`, `bindings/**`, `src/**`, `scripts/**`, `release/**`, the root manifests, locks and toolchain
+allow-list (`crates/**`, `bindings/**`, `src/**`, `scripts/**`, `release/**`, the root `Cargo.toml`, locks and toolchain
 pins, `package-files.txt`, `LICENSE`, `THIRD-PARTY-NOTICES` and `release.yml` itself). GitHub matches it against the
 pull request's whole diff on every push: "Three-dot diffs are a comparison between the most recent version of the
 topic branch and the commit where the topic branch was last synced with the base branch" (docs.github.com, "Workflow
@@ -37,13 +37,14 @@ The filter is `**`, `.github/workflows/release.yml` kept explicitly, then drops 
 `CHANGELOG.md` (`scripts/version-check` reads it), the npm package root's `LICENSE.md` and `LICENCE.md` (npm packs a
 package root's LICENSE and LICENCE files whatever `files` says) and those in a dir whose files ship, kept again
 (`crates/`, `src/`, `bindings/python/src/nmax/`, `bindings/node/ts/dist/`, `bindings/node/npm/`, `bindings/ruby/exe/`,
-each by its package's file rule, as `release.yml` lists them), then every README a package manifest names, dropped
-again by its path, then `docs/`, the root crate's `tests/`, `spec/`, the `justfile`, `ci.yml`, `cache-warm.yml` and each
-of the gate's own top-level scripts by name, so a new script runs the dry run until it is dropped.
+each by its package's file rule, as `release.yml` lists them), then every README a
+[packaging file](../glossary.md#packaging-file) names, dropped again by its path, then `docs/`, the root crate's
+`tests/`, `spec/`, the `justfile`, `ci.yml`, `cache-warm.yml` and each of the gate's own top-level scripts by name, so
+a new script runs the dry run until it is dropped.
 `scripts/release/workflow-check`'s rule 19 refuses a drop of a file the release reaches or names (from the workflow,
 the scripts it runs and every build tool's entry point, as `scripts/release/reach.ts` follows them; its blind spots are
 listed there) or of any file in a dir whose files ship, a new `.md` there included, or of the npm root's `LICENSE.md`
-or `LICENCE.md`, but not of a README a package manifest names (those `scripts/readme-check --list` prints), and holds
+or `LICENCE.md`, but not of a README a packaging file names (those `scripts/readme-check --list` prints), and holds
 the triggers: a push of `v*` tags, a dispatch and this pull request, unfiltered but for its paths. The `CHANGELOG.md`
 re-include is held by `tests/release_trigger.rs`, not by rule 19. The matching takes only the forms of GitHub's
 "Patterns to match file paths" that `scripts/release/trigger.ts` quotes; `scripts/release/release-trigger` answers

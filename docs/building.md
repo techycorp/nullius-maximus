@@ -13,14 +13,19 @@ run `just mise-lock` and commit both.
 
 ```
 just check        # the always-run checks and the suites this change needs (AGENTS.md, "CI and the gate's suites")
-just check-all    # the whole gate: format, clippy, unit, fixture, CLI and negative tests, then just ts-check, py-check, py-integration and rb-check
+just check-all    # the whole gate: the always-run checks, then every suite: the rust suite (clippy, unit, fixture, CLI and negative tests, the Linux targets), then just ts-check, py-check, py-integration and rb-check
 just gate ruby    # the always-run checks and the suites named (rust, node, python, ruby)
-just ts-check     # the TS side: bun install, the addon, tsc, bindings/node/ts/dist and binding.d.ts fresh, vitest under Node, then under Bun, type-level negative cases, the red corpus, the TS ratchet
-just py-check     # the Python side (the python suite): the extension, ruff, mypy, basedpyright, pytest, the negative cases, the red corpus, the ratchet
+just ts-check     # the TS side (the node suite): bun install, the addon, tsc, bindings/node/ts/dist and binding.d.ts fresh, vitest under Node, then under Bun, type-level negative cases, the red corpus, the TS ratchet, the package checks
+just py-check     # the Python side (the python suite, with py-integration): the extension, ruff, mypy, basedpyright, pytest, the negative cases, the red corpus, the ratchet
 just rb-check     # the Ruby side (the ruby suite): the extension, rspec, the red corpus, the ratchet, rubocop, other Rubies, the gem build
 just spec         # build and gate the Lean model
 just mutants      # every deliberate bug in the Lean model must be caught (slow)
 ```
+
+The [always-run checks](glossary.md#always-run-checks) and the [suites](glossary.md#suite) are in the glossary. The gate
+prints each step's time as it ends (`gate-time: <step> <N> s`) and closes with a `gate-time: summary` table and the
+total; a suite recipe run alone prints its own. A tree that already passed the same suites skips the gate (the
+[gate memo](glossary.md#gate-memo)); `NMAX_GATE_FORCE=1` runs it anyway.
 
 ## Building and installing
 
@@ -36,6 +41,6 @@ These need the network.
 
 ```
 just real         # nmax's own claims against the real systems
-just py-smoke <sha>     # install nmax from a pushed commit into throwaway uv projects on 3.13.11 and 3.10 and run it there
+just py-smoke [rev]     # install nmax from a pushed commit (default HEAD) into throwaway uv projects on 3.13.11 and 3.10 and run it there
 just gem-smoke-local    # build the gem, install it in a throwaway project and run it there
 ```

@@ -1,4 +1,4 @@
-# Learning path: why a vendor test is a proof
+# Learning path: why a real-tier test is a proof
 
 nullius-maximus's rules (soundness, positive controls, "a test never seen to
 fail is unverified") aren't invented here. They are old ideas from logic,
@@ -7,7 +7,11 @@ This page maps those fields, shows where each rule comes from, and gives a
 reading order.
 
 The descriptions of sources below are summaries, not checked against the
-full texts. Every link was checked to load on 2026-11-04.
+full texts. Every link was checked to load on 2026-12-19.
+
+A [subject](glossary.md#subject) is the outside system a claim is about; a
+[real-tier test](glossary.md#real-tier-test) is a claim's test run against
+the real one. Older text calls them the vendor and the vendor test.
 
 ## The one question
 
@@ -86,7 +90,7 @@ which tests blur.
 
 A world has two parts:
 
-1. **How the vendor behaves:** whether the claim is true. Under C,
+1. **How the subject behaves:** whether the claim is true. Under C,
    `docker run X` starts X. Under ¬C it doesn't, for example because it
    does nothing.
 2. **The starting state:** X already running or not, the daemon up or
@@ -95,7 +99,7 @@ A world has two parts:
 Each combination is a world. The test must fail in every ¬C world, from
 any starting state, and pass in every C world it will actually meet.
 
-| World | Vendor | Starting state | Test that only checks "X is running" after | Test that asserts "not running" first |
+| World | Subject | Starting state | Test that only checks "X is running" after | Test that asserts "not running" first |
 |---|---|---|---|---|
 | Normal | C | X stopped | passes ✓ | passes ✓ |
 | Broken | ¬C (`run` does nothing) | X stopped | fails ✓ | fails ✓ |
@@ -181,7 +185,7 @@ Read: [Counterfactuals (SEP)](https://plato.stanford.edu/entries/counterfactuals
 - **Mutation testing.** Make many small deliberate bugs in the code
   (flip a `<` to `<=`, delete a line), run the tests against each one, and
   flag every mutant no test fails on as a gap in the tests. The ¬C switch
-  is a mutation of the vendor.
+  is a mutation of the subject.
   The *coupling effect* is the assumption that catching nearby wrong worlds
   also catches far ones; it's why we test the nearest wrong model.
 - **The test oracle problem.** How a test knows the right answer.
@@ -208,10 +212,10 @@ TDD's "never trust a test you haven't seen fail" is nullius-maximus's "a
 test never seen to fail is unverified". The logic is the same, though TDD
 wasn't, as far as we know, explicitly derived from Popper or Mayo.
 
-Where vendor tests differ:
+Where real-tier tests differ:
 
 1. **TDD gets the ¬C world for free.** Unwritten code is a world where the
-   claim is false. You can't un-implement a vendor's API, so a vendor test's ¬C
+   claim is false. You can't un-implement a subject's API, so a real-tier test's ¬C
    world has to be built on purpose: the ¬C switch.
 2. **TDD's red is the farthest wrong model, not the nearest.** "Nothing
    implemented" fails almost any test. It doesn't show the test rejects a
@@ -222,7 +226,7 @@ Where vendor tests differ:
    red from a compile error or a missing method isn't the red you wanted;
    the test must fail on its own assertion, as a refusal test must assert
    the refusal's own message.
-4. **Red happens once.** Later refactors or vendor changes can quietly make
+4. **Red happens once.** Later refactors or subject changes can quietly make
    the test unable to fail. Recording when a test was last seen to fail
    addresses that.
 
@@ -240,9 +244,9 @@ Read: [Test-driven development](https://en.wikipedia.org/wiki/Test-driven_develo
 | 6. Totality: every test backs a claim | bookkeeping, not science: the manifest |
 | 7. Initial state: test an action as a change | Hoare preconditions; confounders; before/after measurement |
 | The ¬C switch and "seen to fail" | causal intervention; mutation testing |
-| The proof header (`Claim:`, `Fails if:`, `Control:`) | writing ¬C down, so a reviewer can check it |
+| The [claim header](glossary.md#claim-header) (`Claim:`, `Fails if:`, `Control:`) | writing ¬C down, so a reviewer can check it |
 
-## Properties of a good vendor test
+## Properties of a good real-tier test
 
 Soundness and completeness are properties of the test across all worlds.
 Soundness can only break in a world where the claim is false, so that's
@@ -266,7 +270,7 @@ where you check it; completeness can only break where the claim is true.
   far-off broken one (rule 2).
 - **Controlled:** a claim that something is refused also shows the allowed
   case succeeds in the same test (rule 3).
-- **Fails for the right reason:** it asserts the vendor's own signature (an
+- **Fails for the right reason:** it asserts the subject's own signature (an
   error code, a message, a terminal state), never just "it failed"
   (rule 3).
 - **Defined first:** it asserts a value exists before asserting a property
@@ -280,7 +284,7 @@ where you check it; completeness can only break where the claim is true.
 
 - **Seen to fail:** observed failing in a ¬C world.
 - **Recently passed:** a recorded pass against the real system, not years
-  old and not on an older vendor version.
+  old and not on an older subject version.
 
 **4. Where it fits**
 

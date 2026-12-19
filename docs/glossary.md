@@ -16,6 +16,14 @@ While a declared stand-in builds its fake answers, [strict mode](#strict-mode) l
 
 Technical: open while a stand-in's, an own-code stand-in's or the subject's `unreachable` factory runs (Python: up to its first `yield`) and closed when it returns, so a thread or task the factory starts may not inherit it.
 
+### always-run checks
+
+**Short:** the checks every run of nmax's gate makes, whatever the change.
+
+Quick checks that run first in every gate, even for a change that needs no test suite, such as a change to docs only.
+
+Technical: the `gate-always` recipe (the format check, `scripts/conflict-check`, `scripts/readme-check`, `scripts/actionlint` and `scripts/version-check`) and the root crate's tests (inside the rust [suite](#suite) when it runs); `scripts/gate-scope` answers `always` for a change that needs them and no suite.
+
 ### artifact manifest
 
 **Short:** the list of a release's built artifacts, with their checksums.
@@ -69,6 +77,22 @@ Technical: one line per run, and for a claim with several clauses each clause un
 A sentence such as "an impossible address returns ZERO_RESULTS", tied to the evidence that backs it. When a fact is worth a claim, and what it gets instead when it isn't: [when-to-use-nmax.md](when-to-use-nmax.md).
 
 Technical: an `id`, an `about`, a `statement` and exactly one kind of evidence: a test ([tested claim](#tested-claim)) or quoted sources ([source claim](#source-claim)).
+
+### claim file
+
+**Short:** a test file that holds only claims, named so a build can find or skip it.
+
+A consumer keeps its claims in their own test files with a recognisable name, so they sit beside its other tests yet can be left out where nmax doesn't run, such as on Windows.
+
+Technical: by convention Rust `tests/claim_*.rs`, TypeScript `*.claim.test.ts`, Python `test_claim_*.py`, Ruby `*_claim_spec.rb` ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md), section 6); nmax doesn't check the names.
+
+### claim header
+
+**Short:** the comment lines atop a test that say which claim it backs.
+
+Comment lines above a test stating the claim in words, the world in which the test must fail, its control and the code that relies on it, so a reviewer can judge the test without running it.
+
+Technical: `Claim:`, `Fails if:`, `Control:` and `Relied on by:` lines; nmax reads none of them, and its [trusted base](#trusted-base) keeps them on plain tests.
 
 ### claims harness
 
@@ -204,14 +228,21 @@ Example inputs with the right answers, produced from the proven model, so the Ru
 
 Technical: `spec/lean/fixtures/*.json`, written by `just fixtures` and read by the core's tests.
 
+### gate memo
+
+**Short:** the record that lets nmax's gate skip a tree that already passed.
+
+When the same committed files have already passed the same checks, running the gate again would prove nothing new, so it is skipped.
+
+Technical: `scripts/gate-memo.sh`: one `<key> <tree hash>` line per pass in `<git common dir>/nmax-gate-green`, shared by every worktree, keyed by the [suites](#suite); a dirty tree never skips and is never recorded, and `NMAX_GATE_FORCE=1` runs the gate anyway (CI sets it).
+
 ### glibc floor
 
 **Short:** the oldest Linux C library nmax's native code runs on.
 
 A Linux build of nmax runs only on systems whose C library (glibc) is at least this version, so a lower floor reaches older systems.
 
-Technical: the highest `GLIBC_` symbol version a shipped `.so` or `.node` needs; `scripts/release/artifact-check` checks it (2.28 for the npm addons and the manylinux_2_28 wheels; the npm addons' and the gems' floors are required
-parameters).
+Technical: the highest `GLIBC_` symbol version a shipped `.so` or `.node` needs; `scripts/release/artifact-check` checks it against the floor the release workflow passes (2.28 for the npm addons and the manylinux_2_28 wheels, 2.31 for the Linux gems; the npm addons' and the gems' floors are required parameters, the wheels' defaults to 2.28).
 
 ### header-only claim
 
@@ -259,7 +290,7 @@ Technical: Lean 4 under `spec/lean`, built by `just spec`.
 
 The macOS check runs as two jobs at once, each with about half of the test suites a change needs, so it ends sooner; one more job reports them together under the required check's name.
 
-Technical: `check (macos-latest, 1 of 2)` (the `rust` and `node` suites, or `always` alone) and `check (macos-latest, 2 of 2)` (`python` and `ruby`) in `ci.yml`'s check matrix, each running `just gate` with its share from `scripts/gate-split`; the `macos` job reports `check (macos-latest)`, green only when every check job is ([ADR 0007](decisions/0007-split-the-macos-check.md)).
+Technical: `check (macos-latest, 1 of 2)` (the `rust` and `node` [suites](#suite), or `always` alone) and `check (macos-latest, 2 of 2)` (`python` and `ruby`) in `ci.yml`'s check matrix, each running `just gate` with its share from `scripts/gate-split`; the `macos` job reports `check (macos-latest)`, green only when every check job is ([ADR 0007](decisions/0007-split-the-macos-check.md)).
 
 ### manifest
 
@@ -380,6 +411,14 @@ If the setup itself is broken, a failing run proves nothing; a run that should p
 Each publishing step first notes which files are already on its registry; a file already there was published earlier, perhaps from another build, so it is checked for coming from the right source rather than for matching the new build byte for byte.
 
 Technical: `pre-state-<registry>-attempt-<n>`, lines `<file> published|missing`; a re-run of a job writes a later attempt, so `scripts/release/verify-served` reads the lowest.
+
+### probe
+
+**Short:** the call in a claim's test that asks the subject.
+
+The part of a test that talks to the outside system and gets its answer, as opposed to the check on that answer.
+
+Technical: kept outside `asserting` and `clause`, so a probe that crashes is an error, not an assertion failure ([product.md](product.md), section 3, "Assertion failure or error"); not the [version probe](#version-probe).
 
 ### quote
 
@@ -525,6 +564,14 @@ Every claim says which versions of the outside system it was written and checked
 
 Technical: a required `version` on each claim: a range such as `">=1.2, <2"`, `any`, or `exact(…)` for opaque values; checked in the real tier when the subject has a [version probe](#version-probe).
 
+### suite
+
+**Short:** one of the four parts of nmax's gate, one per language side.
+
+nmax's gate is split into four groups of checks, so a change runs only the groups its files can affect.
+
+Technical: `rust` (the `gate-rust` recipe), `node` (`ts-check`), `python` (`py-check`, then `py-integration`) and `ruby` (`rb-check`); `scripts/gate-scope` picks the suites a change needs, `just gate <suites>` runs them after the [always-run checks](#always-run-checks), and `just check-all` runs all four.
+
 ### tested claim
 
 **Short:** a claim backed by a test against the real subject.
@@ -532,6 +579,14 @@ Technical: a required `version` on each claim: a range such as `">=1.2, <2"`, `a
 A claim whose test runs against stand-ins in the ordinary test suite and against the real subject on demand.
 
 Technical: evidence `verified.test`, with `control`, an optional `faithful` and `fails_if`.
+
+### trusted base
+
+**Short:** the code nmax relies on to judge claims, checked by plain tests rather than claims.
+
+A judge can't vouch for itself: if the tools nmax runs claims with were broken, nmax's own claims about them could be wrong without anyone noticing, so facts about those tools stay ordinary tests.
+
+Technical: plain tests with a [claim header](#claim-header), listed in [product.md](product.md), section 7 (libtest, the Lean kernel, the HTTP client, the HTML parser and others); the subjects the quote check fetches from are not in it.
 
 ### trusted publisher
 

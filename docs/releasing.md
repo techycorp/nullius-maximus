@@ -4,12 +4,13 @@ Every nmax package is published at one version, the release tag's, by the `Relea
 [trusted publishers](glossary.md#trusted-publisher): short-lived OIDC tokens, no stored secrets. It publishes only
 from a `v*` tag, in the GitHub environment `release`, after a maintainer approves.
 
-The first release, 0.6.0, needs [steps 1 to 4](#1-create-the-cratesio-and-npm-names-once) first. Later releases
-start at [step 2](#2-checks-before-anything-timed): its checks, then [step 5](#5-tag).
+The first release, 0.6.0 (2026-12-13), took [steps 1 to 4](#1-create-the-cratesio-and-npm-names-once) first. Later
+releases start at [step 2](#2-checks-before-anything-timed): its checks, then [step 5](#5-tag), skipping every step
+marked "first release only". `<version>` below is the release's version, such as `0.6.1`.
 
 ## Release workflow values
 
-**Check this section against the merged `.github/workflows/release.yml` before the first release.** It's the source
+**Check this section against `.github/workflows/release.yml` before each release.** It's the source
 of these values. Later steps repeat some of them (the four trusted-publisher fields, the account id, the job names), so
 a change here changes those steps too.
 
@@ -90,12 +91,14 @@ npm logout --registry https://registry.npmjs.org/
 
 Do these first: the steps after them start clocks (npm's 2 days, RubyGems' 12 hours).
 
-1. **The changelog is dated,** first, so the dry run's commit holds it: `CHANGELOG.md`'s `## [0.6.0]` heading reads
-   `## [0.6.0] - <the release date>`, landed on `master` through a pull request (`scripts/version-check` accepts the
-   dated heading). Changing `master` after step 2.2 means running the dry run again.
+1. **The version is set and the changelog dated,** first, so the dry run's commit holds them: every place
+   `scripts/version-check` reads states `<version>` (the gate's version check fails otherwise), and `CHANGELOG.md`'s
+   `## [Unreleased]` lines sit under a heading `## [<version>] - <the release date>`, landed on `master` through a
+   pull request (`scripts/version-check` requires a `## [<version>]` section and accepts the dated heading). Changing
+   `master` after step 2.2 means running the dry run again.
 
    ```sh
-   grep -n '^## \[0.6.0\] - ' CHANGELOG.md    # one line, with the date
+   grep -n '^## \[<version>\] - ' CHANGELOG.md    # one line, with the date
    ```
 
 2. **The release dry run is green on `master`.** Start one (a dispatched run never publishes), find its id, and watch
@@ -139,9 +142,9 @@ Do these first: the steps after them start clocks (npm's 2 days, RubyGems' 12 ho
    # false
    ```
 
-4. **PyPI's pending publisher** (registered 2026-12-11): <https://pypi.org/manage/account/publishing/> lists one for
-   PyPI project `nmax` with the four values. If it's gone, add it again. A pending publisher doesn't reserve the name
-   until its first publish.
+4. **PyPI's pending publisher** (first release only; registered 2026-12-11): <https://pypi.org/manage/account/publishing/>
+   lists one for PyPI project `nmax` with the four values. If it's gone, add it again. A pending publisher doesn't
+   reserve the name until its first publish, which turns it into the project's trusted publisher (step 6.2).
 5. **crates.io's trusted publishers** (first release only; they don't expire): for each of the seven crates,
    `https://crates.io/crates/<crate>/settings` → Trusted Publishing → Add → GitHub, with the four values.
 
@@ -192,11 +195,11 @@ A pending publisher expires 12 hours after it's created. Tag within that window,
 2. Tag it and push the tag:
 
    ```sh
-   git tag -a v0.6.0 -m "nmax 0.6.0"
-   git push origin v0.6.0
+   git tag -a v<version> -m "nmax <version>"
+   git push origin v<version>
    ```
 
-3. **Approve:** GitHub → Actions → the `Release` run for `v0.6.0` → **Review deployments** → tick `release` →
+3. **Approve:** GitHub → Actions → the `Release` run for `v<version>` → **Review deployments** → tick `release` →
    **Approve and deploy**. The publish jobs wait for it. If they reach it at different times, GitHub asks again:
    approve each.
 4. **Watch** the four publish jobs, then `verify-published` (it waits until every artifact in `release/expected.txt`
@@ -214,7 +217,7 @@ A pending publisher expires 12 hours after it's created. Tag within that window,
    - PyPI: <https://pypi.org/manage/project/nmax/settings/publishing/>;
    - RubyGems: the `techycorp-nmax` gem page → Trusted publishers;
    - each lists the four values, and the pending lists are empty.
-3. **The GitHub release exists:** `gh release view v0.6.0 --repo techycorp/nullius-maximus`.
+3. **The GitHub release exists:** `gh release view v<version> --repo techycorp/nullius-maximus`.
 4. **First release only, retire the placeholders.**
    - crates.io: yank 0.0.0 of each of the seven crates from the web, logged in: the crate's versions page
      (`https://crates.io/crates/<crate>/versions`) → ⋯ → Yank. No yank token is needed (observed 2026-12-13, after
@@ -247,8 +250,8 @@ A pending publisher expires 12 hours after it's created. Tag within that window,
 - **A crates-only partial release:** crates.io never takes a version twice, so crates already published stay.
   - If `publish-crates` stopped partway on a passing error (a timeout, the rate limit), re-run it: published crates
     are skipped.
-  - If `verify-published` names a crate whose served bytes differ from the checked ones (A16), 0.6.0 can't be
-    completed on crates.io. Yank its crates (`cargo yank --version 0.6.0 <crate>`, each of the seven), fix the
+  - If `verify-published` names a crate whose served bytes differ from the checked ones (A16), that version can't be
+    completed on crates.io. Yank its crates (`cargo yank --version <version> <crate>`, each of the seven), fix the
     cause, and release the next patch version; npm, PyPI and RubyGems keep what they published.
   - crates.io also yanks from the web, with no yank token: the crate's versions page → ⋯ → Yank (step 6.4).
 - **`publish-npm`'s Publish step fails to authenticate** (npm exchanges the OIDC token inside `npm publish`; there is
@@ -438,7 +441,7 @@ Observed in the release dry runs on 2026-12-12: run 49042023826 (dry run 1), 490
   on the pinned toolchain. crates-package passed in dry runs 2 to 4.
 - **A16, `cargo publish` uploads the checked bytes:** `cargo publish` packages each crate again rather than uploading
   the file artifact-check checked. publish-crates' Same crates step repackages the seven
-  (`cargo package --locked --no-verify`) and refuses before its auth step unless each has the manifest's sha256;
+  (`cargo package --locked --no-verify`) and refuses before its auth step unless each has the [artifact manifest](glossary.md#artifact-manifest)'s sha256;
   artifact-check does the same on macOS in every dry run. Still assumed: that `cargo publish -p <crate> --locked
   --no-verify` uploads the bytes `cargo package` wrote just before, and that `nullius-maximus`'s packaged
   `Cargo.lock` keeps the same checksums once its siblings come from the real index instead of the unpublished ones

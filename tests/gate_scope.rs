@@ -1,9 +1,10 @@
 //! `scripts/gate-scope`: the changed paths in, the gate's suites out (`rust`,
 //! `node`, `python`, `ruby`, in that order, space-separated on one line;
 //! `always` for no suite but the always-run checks; an empty line for
-//! nothing). A doc (any `*.md` but `CHANGELOG.md`, and anything under
-//! `docs/`) gives no suite; a binding's own files mean its suite; a shared input or any path the mapping doesn't know means every
-//! suite. With `--paths` it maps the paths given; with `--base <rev>` it maps
+//! nothing). A doc (any `*.md` but the root `CHANGELOG.md`, and anything
+//! under `docs/`) gives no suite; a binding's own files mean its suite; a
+//! shared input or any path the mapping doesn't know means every suite.
+//! With `--paths` it maps the paths given; with `--base <rev>` it maps
 //! what changed from the merge base of `<rev>` and HEAD to the working tree,
 //! untracked files included, renames as both paths. AGENTS.md, "CI and the
 //! gate's suites", is the rule this checks.

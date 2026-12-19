@@ -21,10 +21,11 @@ test's suite?
 ## Decision Outcome
 
 Chosen option: "A doc gives no suite: every `*.md`, wherever it is, and everything under `docs/`, the root
-`CHANGELOG.md` excepted", because it is the user's rule, which they confirmed for this case. This reverses the reader-based mapping
-of #17 and #31. `CHANGELOG.md` keeps `always`: that is the always-run checks (`scripts/version-check` reads it), not a
-suite. Non-doc paths map as before, and a change to docs and code runs the code's suites. The mapping and its tradeoff
-are stated in AGENTS.md, "CI and the gate's suites"; the tests are `tests/gate_scope.rs` and `tests/readme_check.rs`.
+`CHANGELOG.md` excepted", because it is the user's rule, which they confirmed for this case. This reverses the
+reader-based mapping of #17 and #31. `CHANGELOG.md` keeps `always`: that is the always-run checks
+(`scripts/version-check` reads it), not a suite. Non-doc paths map as before, and a change to docs and code runs the
+code's suites. The mapping and its tradeoff are stated in AGENTS.md, "CI and the gate's suites"; the tests are
+`tests/gate_scope.rs` and `tests/readme_check.rs`.
 
 ### Consequences
 

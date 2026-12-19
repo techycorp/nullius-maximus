@@ -23,7 +23,7 @@ build: the organization's Free plan runs at most 5 macOS jobs at once (GitHub's 
 it). Over the 128 CI runs from 2026-12-11 22:01Z to 2026-12-19 07:03Z (`gh run list --workflow ci.yml`, each run's
 creation to its last update), at least one run was in progress for 28.4 h: one run for 21.4 h of it, two for 4.8 h,
 three or more for 2.2 h (7.7%), five at the peak. That was before the merge queue (#41), which runs CI once more for
-each pull request.
+each pull request. This ADR supersedes ADR 0006's `max_entries_to_build: 2`, and no other part of ADR 0006.
 
 Can the macOS check take less wall time without changing the required checks' names or the ruleset?
 
@@ -78,13 +78,13 @@ the job. The saved cache holds only what that half built, though: half 2 doesn't
 targets, half 1 doesn't build the ruby extension or the release python extension. `save-if` stays pull-request only
 (ADR 0006).
 
-The merge queue's builds: this ADR proposes `max_entries_to_build: 1` in place of ADR 0006's 2, superseding that one
+The merge queue's builds: this ADR sets `max_entries_to_build: 1` in place of ADR 0006's 2, superseding that one
 setting of ADR 0006 and no other, applied to the ruleset once this ADR's PR has merged. Each run now takes two of the
 five macOS slots, for about 14 minutes instead of one for about 23. Two queue builds would take four, leaving one: a
 pull request's run alongside them would start one half and wait for a queue half to end, roughly 12 to 16 minutes,
 before starting the other, slower than one whole macOS job today. One queue build takes two, leaving three: one pull
 request's run whole, and one half of a second. Pull request runs are what an author waits on to iterate; a second
-queued entry waits instead, for the first to merge, about 15 minutes. The release dry run's macOS jobs and other public
+queued entry waits instead, for the first to merge, about 17 minutes. The release dry run's macOS jobs and other public
 repositories' macOS jobs in the organization count against the same five.
 
 ### Consequences

@@ -1,9 +1,10 @@
 # The gate on GitHub-hosted Linux, x86_64 and arm64, and macOS, for the
 # suites a change needs (scripts/gate-scope; AGENTS.md, "CI and the gate's
-# suites"); on macOS split between two jobs (scripts/gate-split, ADR 0007). Pull requests and the merge queue run it, never a push to
-# master: the queue's run is the merged-tree check, on the PR applied to
-# master and the entries ahead of it (ADR 0006). No secrets, read-only
-# token, no real-tier, publish or token steps.
+# suites"); on macOS split between two jobs (scripts/gate-split, ADR 0007).
+# Pull requests and the merge queue run it, never a push to master: the
+# queue's run is the merged-tree check, on the PR applied to master and the
+# entries ahead of it (ADR 0006). No secrets, read-only token, no real-tier,
+# publish or token steps.
 name: CI
 
 on:

@@ -68,8 +68,10 @@ setting stays as before:
 * Repository: `squash_merge_commit_title: PR_TITLE`, `squash_merge_commit_message: PR_BODY`.
 * Repository: `allow_auto_merge: true`. `gh pr merge` joins a queue through the `enablePullRequestAutoMerge`
   mutation (gh's `pkg/cmd/pr/merge/http.go`), which a repository with auto-merge off refuses with "Auto merge is not
-  allowed for this repository" (cli/cli#13398, open). The web UI's **Merge when ready** works without it; `gh` does
-  not.
+  allowed for this repository" (cli/cli#13398, open). The web UI works without it: GitHub's "Merging a pull request
+  with a merge queue": when a pull request can't be added to the queue at once, GitHub "enables auto-merge and adds
+  the pull request to the queue when requirements are met, even if **Allow auto-merge** is disabled for the
+  repository". `gh` does not.
 
 ### Consequences
 
@@ -80,7 +82,10 @@ setting stays as before:
 * Bad, because a PR runs CI once more in the queue after its own green run, even with nothing ahead of it.
 * Bad, because the squash commit's title is the PR title (`squash_merge_commit_title: PR_TITLE`), so the PR title must
   be a Conventional Commits subject. That the queue's squash takes it is checked on the first queue merge.
-* Bad, because a queue run builds without a PR cache. Its ref is its own `gh-readonly-queue/...` branch, and GitHub's
-  "Dependency caching reference", "Restrictions for accessing a cache": "Workflow runs can restore caches created in
-  either the current branch or the default branch", so it can restore only master's. It saves none
-  (`save-if` in `ci.yml`), so one-off caches don't churn the repository's cache space (10 GB by default, same page).
+* Bad, because a queue run can't restore its PR's caches. Its ref is its own `gh-readonly-queue/...` branch, and
+  GitHub's "Dependency caching reference", "Restrictions for accessing a cache": "Workflow runs can restore caches
+  created in either the current branch or the default branch", so it restores master's, which cache-warm.yml saves:
+  a PR that changes a file the caches' keys hash gets master's cargo cache as a partial match at best, not its own.
+  Its cargo cache saves nothing (`save-if` in `ci.yml`), so one-off caches don't churn the repository's cache space
+  (10 GB by default, same page); `ci.yml` doesn't limit mise-action's save, so a queue run whose mise key misses
+  saves a mise cache no later run restores.

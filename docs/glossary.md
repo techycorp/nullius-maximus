@@ -557,6 +557,14 @@ The part a developer uses directly, written to feel normal in their language's t
 
 Technical: Rust (`crates/nmax`), TypeScript (`bindings/node/ts`), Python (`bindings/python`) and Ruby (`bindings/ruby`), each over the same [core](#core).
 
+### write/spawn lock
+
+**Short:** the test lock that keeps writing a program apart from starting one.
+
+Tests that make a small program and then run it take turns, so one test starting a program can't keep another test's half-written program busy.
+
+Technical: the mutex in `tests/common` held while `write_exec` has a file open for writing and while `spawn` (and `output_within`) forks, until the child's exec; without it a child forked mid-write keeps the write descriptor and running the file fails with ETXTBSY ("Text file busy") on Linux.
+
 ### wrong world
 
 **Short:** a version of the subject in which the claim, or one clause, is false.

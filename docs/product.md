@@ -1376,3 +1376,6 @@ Each release is in [CHANGELOG.md](../CHANGELOG.md).
        points back. Product code carries no nmax markers.
    - Known limit: the check proves the symbol exists, not that it actually depends on the fact. That stays the
      [author's word](glossary.md#authors-word), but having to name the code forces the author to look.
+
+2. **A version-bump command.** A release's version is edited by hand in every place `scripts/version-check` reads
+   ([releasing.md](releasing.md), step 2.1). A bump tool would be a new technology, to be approved first.

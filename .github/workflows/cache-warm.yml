@@ -13,7 +13,7 @@
 # (tests/cache_warm_workflow.rs), weekly (schedule), and by hand
 # (workflow_dispatch). Not a test run: it runs no gate, no test, and no PR
 # waits on it. Its steps up to the cargo cache are ci.yml's check job's,
-# line for line, so the keys match. A source change alters no key, and an
+# line for line but the Scope step and its condition, so the keys match. A source change alters no key, and an
 # exact hit never saves, so none triggers it.
 #
 # The mise key holds the prefix, the platform (with ImageOS, the image's OS

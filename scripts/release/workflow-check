@@ -112,7 +112,7 @@
 //     only its paths; (e) it keeps every file in a dir whose files ship
 //     (SHIPPED, each with its package's rule), each tracked one and a new
 //     `.md`, so an `.md` there is not a doc, and each file SHIPPED names,
-//     tracked or not; but not a README a package manifest names, exactly
+//     tracked or not; but not a README a packaging file names, exactly
 //     those `scripts/readme-check --list` prints in --repo, which
 //     readme-check keeps present on every pull request and whose content
 //     changes no shipped file list. Not held here: the root
@@ -666,7 +666,7 @@ if (filter.problems.length === 0) {
   for (const f of tracked.filter((f) => droppedNonDoc(f) && !reached.has(f) && named.has(f))) {
     say(`the release names ${f}, which the pull_request paths filter drops`);
   }
-  // A README a package manifest names may be dropped wherever it is: readme-check
+  // A README a packaging file names may be dropped wherever it is: readme-check
   // refuses its removal on every pull request, and its content changes no
   // shipped file list.
   let readmes = new Set<string>();

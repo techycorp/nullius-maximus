@@ -1,24 +1,25 @@
 #!/usr/bin/env bash
 # Usage: scripts/readme-check [--list]
 #
-# With --list, prints each README a manifest names (as below) by its path
+# With --list, prints each README a packaging file names (as below) by its path
 # from the repo root, one a line, present or not, and checks nothing; its
 # exit 2 cases are the check's. scripts/release/workflow-check's rule 19
 # reads it.
 #
-# Refuses when a README that a tracked package manifest names is missing
-# from the working tree: a `readme = "<path>"` line in a Cargo.toml or
-# pyproject.toml, or a quoted "README..." in a *.gemspec, each relative to
-# its manifest's directory; and a README entry (a path whose last part
-# starts with README) in the npm package's committed file list,
+# Refuses when a README that a tracked packaging file names is missing
+# from the working tree (packaging file: docs/glossary.md#packaging-file):
+# a `readme = "<path>"` line in a Cargo.toml or pyproject.toml, or a quoted
+# "README..." in a *.gemspec, each relative to its packaging file's
+# directory; and a README entry (a path whose last part starts with README)
+# in the npm package's committed file list,
 # bindings/node/ts/package-files.txt, relative to bindings/node, as
 # scripts/pack-check reads it. Reads the whole repo from its root, whatever
-# the working directory. Names each `<manifest>: <path>` on stderr and exits
-# 1; exits 0 when every one exists; exits 2 outside a git repo, when git
-# can't list the tracked files, or when a tracked manifest can't be read
-# (`can't read <manifest>`), one deleted from the working tree included:
-# the gate checks the working tree, so a deleted manifest fails rather than
-# passing unread. A doc change runs no suite
+# the working directory. Names each `<packaging file>: <path>` on stderr and
+# exits 1; exits 0 when every one exists; exits 2 outside a git repo, when
+# git can't list the tracked files, or when a tracked packaging file can't
+# be read (`can't read <packaging file>`), one deleted from the working tree
+# included: the gate checks the working tree, so a deleted packaging file
+# fails rather than passing unread. A doc change runs no suite
 # (docs/decisions/0004-docs-trigger-no-suite.md), so this always-run check
 # keeps a docs-only change from dropping a README a package ships.
 # Not read: a table-form readme (`readme = { file = ... }`) and a Cargo
@@ -52,13 +53,13 @@ if ! git ls-files -z -- ':(glob)**/Cargo.toml' ':(glob)**/pyproject.toml' ':(glo
 fi
 
 missing=
-while IFS= read -r -d '' manifest; do
-    if ! text=$(cat -- "$manifest" 2>/dev/null); then
-        echo "readme-check: can't read $manifest" >&2
+while IFS= read -r -d '' packaging_file; do
+    if ! text=$(cat -- "$packaging_file" 2>/dev/null); then
+        echo "readme-check: can't read $packaging_file" >&2
         exit 2
     fi
-    dir=$(dirname "$manifest")
-    case $manifest in
+    dir=$(dirname "$packaging_file")
+    case $packaging_file in
     "$npm_list")
         dir=$npm_dir
         names=$(grep -E '(^|/)README[^/]*$' <<<"$text")
@@ -72,11 +73,11 @@ while IFS= read -r -d '' manifest; do
             if [[ $dir == . ]]; then echo "$name"; else echo "$dir/$name"; fi
             continue
         fi
-        [[ -f $dir/$name ]] || missing="$missing$manifest: $name"$'\n'
+        [[ -f $dir/$name ]] || missing="$missing$packaging_file: $name"$'\n'
     done <<<"$names"
 done <"$list"
 
 if [[ -n $missing ]]; then
-    printf 'readme-check: a README a package manifest names is missing:\n%s' "$missing" >&2
+    printf 'readme-check: a README a packaging file names is missing:\n%s' "$missing" >&2
     exit 1
 fi

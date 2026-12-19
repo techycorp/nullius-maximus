@@ -4,7 +4,7 @@
 
 **Short:** which subject, and which part of it, something concerns.
 
-A label such as `cargo:googlemaps` that says which outside system a claim, stand-in or assumption is about.
+A label such as `stripe:payments` that says which outside system a claim, stand-in or assumption is about.
 
 Technical: any non-empty string, compared only for equality, by convention `ecosystem:name` for a package and `system:part` otherwise; in Rust it comes from the claim's `interface!`, elsewhere from `subject(…)`.
 
@@ -76,7 +76,7 @@ Technical: an `id`, an `about`, a `statement` and exactly one kind of evidence: 
 
 A small test project kept apart from a product's own build, so only the people who run the claims need nmax installed, and the product's CI and releases never touch it.
 
-Technical: an unpublished project with its own manifest and lockfile (`Cargo.toml`, `package.json`, `pyproject.toml` or `Gemfile`) that depends on the product by path, where both tiers, the ratchet and the real-tier guard run.
+Technical: an unpublished project with its own `Cargo.toml`, `package.json`, `pyproject.toml` or `Gemfile` and lockfile that depends on the product by path, where both tiers, the ratchet and the real-tier guard run.
 
 ### clause
 
@@ -319,6 +319,14 @@ A quote from our own code or docs proves nothing about an outside system, so nma
 
 Technical: the own repository is the `origin` remote of the git repository holding the claim's file; checked in both tiers and after redirects.
 
+### packaging file
+
+**Short:** a file `scripts/readme-check` reads for the READMEs it names.
+
+The tracked `Cargo.toml`, `pyproject.toml`, gemspec and the npm package's file list, which `scripts/readme-check` reads for the READMEs they name, so a README a package ships can't go missing.
+
+Technical: each tracked `Cargo.toml` and `pyproject.toml` (`readme = "<path>"`), `*.gemspec` (a double-quoted `"README…"` literal) and `bindings/node/ts/package-files.txt` (its README entries), wherever it is, a test fixture's included (e.g. `bindings/ruby/spec/fixtures/panic_probe/Cargo.toml`), and whether or not it names a README; the root's and the crates' `package-files.txt` lists are not packaging files, and neither is the legacy [manifest](#manifest).
+
 ### path remap
 
 **Short:** rewriting the build machine's paths out of nmax's native libraries.
@@ -349,7 +357,7 @@ Technical: a factory that takes the real value and returns a differently configu
 
 An empty first version, uploaded by hand on crates.io and npm, that exists only so the name can be tied to nmax's release workflow; the real releases come from CI.
 
-Technical: the crates and npm packages `scripts/release/placeholders` builds (README, LICENSE and a manifest at version 0.0.0, no code), published by `just placeholders-publish` and yanked or deprecated after 0.6.0; see [docs/releasing.md](releasing.md).
+Technical: the crates and npm packages `scripts/release/placeholders` builds (a crate's `Cargo.toml` at version 0.0.0 with `README.md`, `LICENSE` and a `src/lib.rs` holding only a doc comment; an npm package's `package.json` at version 0.0.0 with `README.md` and `LICENSE`; no code), published by `just placeholders-publish` and yanked or deprecated after 0.6.0; see [docs/releasing.md](releasing.md).
 
 ### positive control
 

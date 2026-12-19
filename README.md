@@ -2,15 +2,17 @@
 
 *Nullius in verba*: take nobody's word for it.
 
-nmax checks what your tests believe about systems you don't own: an API, a CLI, a library, the OS. You write
-each belief as a [claim](docs/glossary.md#claim) in your test code. nmax then checks the evidence for it: a test
-against the real system, exact quotes from the system's own docs, or a plain note that the belief is only an
-[assumption](docs/glossary.md#assumption).
+nmax checks what your tests believe about hosted services you can't run yourself, such as a payments API or a
+public data feed. You write each belief as a [claim](docs/glossary.md#claim) in your test code. nmax then checks
+the evidence for it: a test against the real system, exact quotes from the system's own docs, or a plain note that
+the belief is only an [assumption](docs/glossary.md#assumption).
 
 The repository is `nullius-maximus`. The library and its binary are `nmax`. It works in Rust, TypeScript, Python
 and Ruby.
 
-Not every belief needs a claim: [docs/when-to-use-nmax.md](docs/when-to-use-nmax.md) says when one is worth writing,
+What you can run yourself (a library, a local program, your own other repository, a database in Docker on localhost)
+gets ordinary tests instead, and build and CI infrastructure counts as "works in CI". Not every belief about a hosted
+service needs a claim either: [docs/when-to-use-nmax.md](docs/when-to-use-nmax.md) says when one is worth writing,
 and what to do instead when it isn't.
 
 ## Why

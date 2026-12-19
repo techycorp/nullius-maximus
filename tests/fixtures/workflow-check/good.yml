@@ -6,6 +6,10 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "**"
+      - "!docs/**"
 
 permissions:
   contents: read

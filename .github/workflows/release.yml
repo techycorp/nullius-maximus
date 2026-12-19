@@ -1,9 +1,10 @@
 # The release (P2's plan, part 7): builds every artifact release/expected.txt
 # lists, smokes each on its platform, checks them all (artifact-check), and
 # only on a v* tag push publishes them, checks what the registries serve and
-# makes the GitHub release. A pull request touching a build input, or a
-# manual dispatch, runs everything up to artifact-check: a dry run, which
-# publishes nothing and never enters the `release` environment.
+# makes the GitHub release. A pull request changing a release input (the
+# paths filter below), or a manual dispatch, runs everything up to
+# artifact-check: a dry run, which publishes nothing and never enters the
+# `release` environment.
 # scripts/release/workflow-check holds this file to its rules
 # (tests/release_workflow.rs).
 # [A<n>] marks an assumption, recorded with how it was formed in
@@ -19,22 +20,77 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+  # Every path but those the release never reads (ADR 0005,
+  # docs/decisions/0005-release-dry-run-on-release-inputs.md): docs, the root
+  # crate's tests, the Lean spec, the justfile, the other workflows and the
+  # gate's own scripts. A new file runs the dry run until it is dropped here.
+  # Markdown is a doc except in a dir whose files ship, kept again after
+  # `!**.md`: the crates (their Cargo.toml files exclude only tests/ and
+  # package-files.txt), the root crate's src/ (its `include`), the wheel's
+  # python-source package, the npm package's ts/dist/ (its `files`), the npm
+  # platform packages (npm packs a package root's README whatever `files`
+  # says) and the gem's exe/ (`Dir["exe/*"]`); and the npm package root's
+  # copying, license and licence `.md` files in any letter case (npm packs a
+  # root's readme, copying, license and licence files whatever `files` says,
+  # matching case-insensitively), `[]` and `*` as GitHub's "Filter pattern
+  # cheat sheet" reads them.
+  # Then every README a packaging file names (`scripts/readme-check --list`)
+  # is dropped again, in a shipped dir too: readme-check refuses its removal
+  # on every pull request, and its content changes no shipped file list.
+  # Only the forms scripts/release/trigger.ts reads; workflow-check's rule 19
+  # refuses dropping a file the release reaches or names, or any in those
+  # dirs, or those files.
   pull_request:
     paths:
-      - "crates/**"
-      - "bindings/**"
-      - "src/**"
-      - "scripts/**"
-      - "release/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
+      - "**"
       - ".github/workflows/release.yml"
-      - "mise.toml"
-      - "mise.lock"
-      - "rust-toolchain.toml"
-      - "package-files.txt"
-      - "LICENSE"
-      - "THIRD-PARTY-NOTICES"
+      - "!**.md"
+      - "CHANGELOG.md"
+      - "bindings/node/[Cc][Oo][Pp][Yy][Ii][Nn][Gg]*.md"
+      - "bindings/node/[Ll][Ii][Cc][Ee][Nn][CcSs][Ee]*.md"
+      - "crates/**"
+      - "src/**"
+      - "bindings/python/src/nmax/**"
+      - "bindings/node/ts/dist/**"
+      - "bindings/node/npm/**"
+      - "bindings/ruby/exe/**"
+      - "!README.md"
+      - "!bindings/node/README.md"
+      - "!bindings/python/README.md"
+      - "!bindings/ruby/README.md"
+      - "!crates/nmax/README.md"
+      - "!crates/nmax-core/README.md"
+      - "!crates/nmax-fetch/README.md"
+      - "!crates/nmax-html/README.md"
+      - "!crates/nmax-macros/README.md"
+      - "!crates/nmax-source/README.md"
+      - "!docs/**"
+      - "!tests/**"
+      - "!spec/**"
+      - "!justfile"
+      - "!.github/workflows/ci.yml"
+      - "!.github/workflows/cache-warm.yml"
+      - "!scripts/actionlint"
+      - "!scripts/conflict-check"
+      - "!scripts/crate-files-check"
+      - "!scripts/deps-check"
+      - "!scripts/gate-memo.sh"
+      - "!scripts/gate-scope"
+      - "!scripts/linux-targets"
+      - "!scripts/lock-agree"
+      - "!scripts/mise-lock"
+      - "!scripts/mise-pinned"
+      - "!scripts/notices"
+      - "!scripts/notices-check"
+      - "!scripts/npm-platform-check"
+      - "!scripts/pack-check"
+      - "!scripts/readme-check"
+      - "!scripts/run-timed"
+      - "!scripts/spec-check"
+      - "!scripts/spec-mutants"
+      - "!scripts/ts-fresh-check"
+      - "!scripts/ts-negative-check.mjs"
+      - "!scripts/ts-red-check.mjs"
 
 permissions:
   contents: read

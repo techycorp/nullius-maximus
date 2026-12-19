@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# Usage: scripts/readme-check
+# Usage: scripts/readme-check [--list]
+#
+# With --list, prints each README a packaging file names (as below) by its path
+# from the repo root, one a line, present or not, and checks nothing; its
+# exit 2 cases are the check's. scripts/release/workflow-check's rule 19
+# reads it.
 #
 # Refuses when a README that a tracked packaging file names is missing
 # from the working tree (packaging file: docs/glossary.md#packaging-file):
@@ -23,6 +28,9 @@
 # "README*" is checked as that literal file name.
 # Tested by tests/readme_check.rs.
 set -uo pipefail
+
+list_only=
+[[ ${1-} == --list ]] && list_only=1
 
 if ! top=$(git rev-parse --show-toplevel 2>/dev/null); then
     echo "readme-check: not in a git repo" >&2
@@ -60,7 +68,12 @@ while IFS= read -r -d '' packaging_file; do
     *) names=$(sed -n 's/^readme *= *"\([^"]*\)" *$/\1/p' <<<"$text") ;;
     esac
     while IFS= read -r name; do
-        [[ -z $name || -f $dir/$name ]] || missing="$missing$packaging_file: $name"$'\n'
+        [[ -z $name ]] && continue
+        if [[ -n $list_only ]]; then
+            if [[ $dir == . ]]; then echo "$name"; else echo "$dir/$name"; fi
+            continue
+        fi
+        [[ -f $dir/$name ]] || missing="$missing$packaging_file: $name"$'\n'
     done <<<"$names"
 done <"$list"
 

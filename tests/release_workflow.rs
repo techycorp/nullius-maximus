@@ -1490,7 +1490,8 @@ fn a_concurrency_group_without_the_ref_is_refused() {
 // then drops and re-included paths, in scripts/release/trigger.ts's forms;
 // (b) it drops no file the release reaches; (c) nor one the release names
 // (docs aside); (d) the triggers are a push of v* tags, a dispatch and that
-// pull request, unfiltered but for its paths.
+// pull request, unfiltered but for its paths; (e) it keeps every file in a
+// dir whose files ship, Markdown included.
 
 const DROP_DOCS: &str = "      - \"!docs/**\"\n";
 const ECHO_CHECKED: &str = "      - run: echo checked\n";
@@ -1530,7 +1531,10 @@ fn repo_with(files: &[(&str, &str)]) -> tempfile::TempDir {
 
 #[test]
 fn a_paths_filter_not_starting_with_everything_is_refused() {
-    let out = check(&broken("      - \"**\"\n", "      - \"src/**\"\n"));
+    let out = check(&broken(
+        "      - \"**\"\n",
+        "      - \"crates/**\"\n      - \"src/**\"\n      - \"bindings/**\"\n",
+    ));
     assert_refused(&out, "the pull_request paths filter must start with \"**\"");
 }
 
@@ -1629,6 +1633,49 @@ fn a_doc_the_release_names_may_be_dropped() {
     assert_passes(
         &check_in(&with_run_and_drops("scripts/build-x", &[]), repo.path()),
         6,
+    );
+}
+
+/// Markdown is a doc except in a dir whose files ship: `!**.md` with every
+/// such dir but one kept again drops a new one in that dir.
+#[test]
+fn dropping_markdown_in_a_shipped_dir_is_refused() {
+    let dirs = [
+        "crates/",
+        "src/",
+        "bindings/python/src/nmax/",
+        "bindings/node/ts/dist/",
+        "bindings/node/npm/",
+        "bindings/ruby/exe/",
+    ];
+    for dir in dirs {
+        let kept: Vec<String> = dirs
+            .iter()
+            .filter(|d| **d != dir)
+            .map(|d| format!("{d}**"))
+            .collect();
+        let drops: Vec<&str> = ["!**.md"]
+            .into_iter()
+            .chain(kept.iter().map(String::as_str))
+            .collect();
+        let out = check(&with_run_and_drops("echo built", &drops));
+        assert_refused(
+            &out,
+            &format!("the pull_request paths filter drops a new .md in {dir}, which ships"),
+        );
+    }
+}
+
+#[test]
+fn dropping_a_tracked_file_in_a_shipped_dir_is_refused() {
+    let repo = repo_with(&[("bindings/ruby/exe/notes.txt", "notes\n")]);
+    let out = check_in(
+        &with_run_and_drops("echo built", &["!bindings/ruby/exe/notes.txt"]),
+        repo.path(),
+    );
+    assert_refused(
+        &out,
+        "the pull_request paths filter drops bindings/ruby/exe/notes.txt, which ships",
     );
 }
 

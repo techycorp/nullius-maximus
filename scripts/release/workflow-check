@@ -109,7 +109,11 @@
 //     ("see docs/releasing.md") is no reason to run the dry run for it;
 //     (d) the triggers are exactly a push of tags ["v*"] (no branches, no
 //     paths), a bare workflow_dispatch (no inputs), and pull_request with
-//     only its paths.
+//     only its paths; (e) it keeps every file in a dir whose files ship
+//     (SHIPPED, each with its package's rule), each tracked one and a new
+//     `.md`, so an `.md` there is not a doc. Not held here: the root
+//     CHANGELOG.md's re-include (scripts/version-check reads it), which
+//     tests/release_trigger.rs holds.
 // Names every problem on stderr and exits 1; prints `<file>: N jobs, every
 // rule holds` and exits 0 when there is none; exits 2 on bad usage or a file
 // that isn't a workflow.
@@ -126,6 +130,17 @@ const TAG_IF = "github.event_name == 'push' && startsWith(github.ref, 'refs/tags
 const PR_CANCEL = "${{ github.event_name == 'pull_request' }}";
 const GROUP = "release-${{ github.ref }}";
 const TAG_PUSH = "the push trigger must be exactly tags: [\"v*\"], with no branches or paths filter";
+// The dirs any file in which, Markdown included, can ship (rule 19 (e)), each
+// by its package's file rule. Errs wide: the crates' tests/ don't ship.
+const SHIPPED = [
+  "crates/", // each crates/nmax-*/Cargo.toml excludes only tests/ and package-files.txt
+  "src/", // the root Cargo.toml's include = ["src/**", ...]
+  "bindings/python/src/nmax/", // maturin's python-source = "src", python-packages = ["nmax"]
+  "bindings/node/ts/dist/", // package.json's files: "ts/dist/"
+  "bindings/node/npm/", // npm packs a package root's README whatever its files say
+  "bindings/ruby/exe/", // the gemspec's Dir["exe/*"]
+];
+const shipped = (f: string): boolean => SHIPPED.some((d) => f.startsWith(d));
 // The only rustup lines the release may run, verbatim (rule 17).
 const RUSTUP_TOOLCHAIN = String.raw`"$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"`;
 const RUSTUP_LINES = new Set([
@@ -641,6 +656,12 @@ if (filter.problems.length === 0) {
   );
   for (const f of tracked.filter((f) => droppedNonDoc(f) && !reached.has(f) && named.has(f))) {
     say(`the release names ${f}, which the pull_request paths filter drops`);
+  }
+  for (const f of tracked.filter((f) => shipped(f) && !kept(filter.patterns, f))) {
+    say(`the pull_request paths filter drops ${f}, which ships`);
+  }
+  for (const dir of SHIPPED.filter((d) => !kept(filter.patterns, `${d}new.md`))) {
+    say(`the pull_request paths filter drops a new .md in ${dir}, which ships`);
   }
 }
 

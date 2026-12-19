@@ -31,7 +31,7 @@ on:
   # platform packages (npm packs a package root's README whatever `files`
   # says) and the gem's exe/ (`Dir["exe/*"]`).
   # Only the forms scripts/release/trigger.ts reads; workflow-check's rule 19
-  # refuses dropping a file the release reaches or names.
+  # refuses dropping a file the release reaches or names, or any in those dirs.
   pull_request:
     paths:
       - "**"

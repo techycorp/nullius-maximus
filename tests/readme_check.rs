@@ -175,6 +175,38 @@ fn a_readme_deleted_from_the_working_tree_is_missing() {
     );
 }
 
+/// A tracked manifest deleted from the working tree, which the gate checks,
+/// fails the check, naming it, rather than passing with nothing read.
+#[test]
+fn a_tracked_manifest_deleted_from_the_working_tree_fails() {
+    for (gone, _) in MANIFESTS {
+        let d = repo(&MANIFESTS);
+        std::fs::remove_file(d.path().join(gone)).unwrap();
+        let o = check(d.path());
+        assert_eq!(o.status.code(), Some(2), "{gone}: {}", common::text(&o));
+        let err = String::from_utf8_lossy(&o.stderr);
+        let want = format!("readme-check: can't read {gone}");
+        assert!(err.lines().any(|l| l == want), "{want}:\n{err}");
+    }
+}
+
+/// A tracked manifest that can't be read (here, a directory in the working
+/// tree) fails the check, naming it.
+#[test]
+fn an_unreadable_tracked_manifest_fails() {
+    let d = repo(&[("Cargo.toml", CARGO), ("README.md", "r\n")]);
+    std::fs::remove_file(d.path().join("Cargo.toml")).unwrap();
+    std::fs::create_dir(d.path().join("Cargo.toml")).unwrap();
+    let o = check(d.path());
+    assert_eq!(o.status.code(), Some(2), "{}", common::text(&o));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        err.lines()
+            .any(|l| l == "readme-check: can't read Cargo.toml"),
+        "{err}"
+    );
+}
+
 /// Only tracked manifests are read: cargo's own unpacked copies under
 /// target/ and other untracked files are not the repo's.
 #[test]
@@ -222,7 +254,7 @@ fn a_git_failure_fails_the_check() {
     let o = check(d.path());
     assert_eq!(o.status.code(), Some(2), "{}", common::text(&o));
     assert!(
-        common::text(&o).contains("readme-check"),
+        common::text(&o).contains("readme-check: git ls-files failed"),
         "{}",
         common::text(&o)
     );

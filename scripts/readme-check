@@ -9,12 +9,18 @@
 # bindings/node/ts/package-files.txt, relative to bindings/node, as
 # scripts/pack-check reads it. Reads the whole repo from its root, whatever
 # the working directory. Names each `<manifest>: <path>` on stderr and exits
-# 1; exits 0 when every one exists; exits 2 outside a git repo or when git
-# can't list the tracked files. A doc change runs no suite
+# 1; exits 0 when every one exists; exits 2 outside a git repo, when git
+# can't list the tracked files, or when a tracked manifest can't be read
+# (`can't read <manifest>`), one deleted from the working tree included:
+# the gate checks the working tree, so a deleted manifest fails rather than
+# passing unread. A doc change runs no suite
 # (docs/decisions/0004-docs-trigger-no-suite.md), so this always-run check
-# keeps a docs-only change from dropping a README a package ships. Not read:
-# a table-form readme (`readme = { file = ... }`) and a Cargo
-# `readme.workspace`. Tested by tests/readme_check.rs.
+# keeps a docs-only change from dropping a README a package ships.
+# Not read: a table-form readme (`readme = { file = ... }`) and a Cargo
+# `readme.workspace`. In a gemspec only a double-quoted "README..." literal
+# is read: a single-quoted one or one in %w[] is not, and a glob such as
+# "README*" is checked as that literal file name.
+# Tested by tests/readme_check.rs.
 set -uo pipefail
 
 if ! top=$(git rev-parse --show-toplevel 2>/dev/null); then
@@ -39,14 +45,18 @@ fi
 
 missing=
 while IFS= read -r -d '' manifest; do
+    if ! text=$(cat -- "$manifest" 2>/dev/null); then
+        echo "readme-check: can't read $manifest" >&2
+        exit 2
+    fi
     dir=$(dirname "$manifest")
     case $manifest in
     "$npm_list")
         dir=$npm_dir
-        names=$(grep -E '(^|/)README[^/]*$' "$manifest")
+        names=$(grep -E '(^|/)README[^/]*$' <<<"$text")
         ;;
-    *.gemspec) names=$(grep -o '"README[^"]*"' "$manifest" | tr -d '"') ;;
-    *) names=$(sed -n 's/^readme *= *"\([^"]*\)" *$/\1/p' "$manifest") ;;
+    *.gemspec) names=$(grep -o '"README[^"]*"' <<<"$text" | tr -d '"') ;;
+    *) names=$(sed -n 's/^readme *= *"\([^"]*\)" *$/\1/p' <<<"$text") ;;
     esac
     while IFS= read -r name; do
         [[ -z $name || -f $dir/$name ]] || missing="$missing$manifest: $name"$'\n'

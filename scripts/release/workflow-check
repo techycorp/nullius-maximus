@@ -136,7 +136,8 @@ const GROUP = "release-${{ github.ref }}";
 const TAG_PUSH = "the push trigger must be exactly tags: [\"v*\"], with no branches or paths filter";
 // The dirs (ending in /) any file in which, Markdown included, can ship, and
 // the files outside them whose Markdown name ships (rule 19 (e)), each by its
-// package's file rule. Errs wide: the crates' tests/ don't ship.
+// package's file rule. Errs wide: the crates' tests/ don't ship, nor does
+// crates/nmax-negative (`publish = false`).
 const SHIPPED = [
   "crates/", // each crates/nmax-*/Cargo.toml excludes only tests/ and package-files.txt
   "src/", // the root Cargo.toml's include = ["src/**", ...]

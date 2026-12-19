@@ -5,8 +5,8 @@
 The merged-tree check is the CI run on what master becomes when a PR merges ("Gates and CI" in the user's global
 instructions). Master's ruleset (`protect master`, id 29381437) gets it by requiring the three `check (<os>)` checks
 with `strict_required_status_checks_policy: true`: a PR merges only when its branch is up to date with master. So every
-merge makes every other open PR stale. Each must merge master in and run CI again, 16 to 40 minutes a run on 2026-12-18, before it
-can merge, and a second merge in that window repeats it.
+merge makes every other open PR stale. Each must merge master in and run CI again, 16 to 40 minutes a run on
+2026-12-18, before it can merge, and a second merge in that window repeats it.
 
 On 2026-12-18 and 19 (UTC), nine PRs merged in eight hours (#29 to #37). The merge-ins, from each PR's commits
 (`gh pr view <n> --json commits`), and the runs (`gh run list --workflow ci.yml --branch <branch>`):
@@ -27,12 +27,12 @@ Should master keep the strict rule, take a merge queue, or check neither?
 
 ## Decision Outcome
 
-Chosen option: "A merge queue", because it keeps the merged-tree check without the reruns. GitHub's "About protected
-branches", "Require merge queue": "The merge queue provides the same benefits as the **Require branches to be up to
-date before merging** branch protection, but does not require a pull request author to update their pull request
-branch and wait for status checks to finish before trying to merge." The queue runs CI on each PR applied to the
-latest master and the entries ahead of it, and merges it when the required checks pass there. "Neither" drops the
-merged-tree check: two PRs green alone can break master together.
+Chosen option: "A merge queue: master's ruleset requires one, and CI runs on its `merge_group` runs", because it keeps
+the merged-tree check without the reruns. GitHub's "About protected branches", "Require merge queue": "The merge queue
+provides the same benefits as the **Require branches to be up to date before merging** branch protection, but does not
+require a pull request author to update their pull request branch and wait for status checks to finish before trying
+to merge." The queue runs CI on each PR applied to the latest master and the entries ahead of it, and merges it when
+the required checks pass there. "Neither" drops the merged-tree check: two PRs green alone can break master together.
 
 It is available here: GitHub's "Managing a merge queue" says "Pull request merge queues are available in any public
 repository owned by an organization", and the repo is public and owned by the techycorp organization (`gh api
@@ -52,14 +52,22 @@ repos/techycorp/nullius-maximus`):
 * Repository: `allow_auto_merge: false`, `squash_merge_commit_title: COMMIT_OR_PR_TITLE`,
   `squash_merge_commit_message: COMMIT_MESSAGES`.
 
-The settings after, to be applied to the ruleset once this ADR's PR has merged; the main session confirms them in
-that PR before it merges:
+The settings this decision sets, applied to the ruleset and the repository once this ADR's PR has merged; every other
+setting stays as before:
 
-* `required_status_checks`: `strict_required_status_checks_policy`: TODO; the same three checks.
-* `merge_queue`: `merge_method`: TODO, `grouping_strategy`: TODO, `max_entries_to_build`: TODO,
-  `max_entries_to_merge`: TODO, `min_entries_to_merge`: TODO, `min_entries_to_merge_wait_minutes`: TODO,
-  `check_response_timeout_minutes`: TODO.
-* Repository settings, if any change: TODO.
+* `required_status_checks`: `strict_required_status_checks_policy: false`; the same three checks.
+* `merge_queue`: `merge_method: SQUASH`, `grouping_strategy: ALLGREEN`, `max_entries_to_build: 2`,
+  `min_entries_to_merge: 1`, `max_entries_to_merge: 2`, `min_entries_to_merge_wait_minutes: 0`,
+  `check_response_timeout_minutes: 100`.
+  * `check_response_timeout_minutes: 100`: above the check jobs' `timeout-minutes: 90` in `ci.yml`, so the queue
+    never gives up on a run that can still report.
+  * `max_entries_to_build: 2`: each build is three jobs, one of them on macOS, and the organization's plan runs at
+    most 5 macOS jobs at once (GitHub's "Actions limits", Free plan, "Maximum concurrent macOS jobs": 5; plan `free`
+    from `gh api orgs/techycorp`, 2026-12-18). Two queue builds leave three for PR runs.
+* Repository: `squash_merge_commit_title: PR_TITLE`, `squash_merge_commit_message: PR_BODY`.
+* Repository: `allow_auto_merge` stays `false`. GitHub's "Merging a pull request with a merge queue": when a pull
+  request can't be added to the queue at once, GitHub "enables auto-merge and adds the pull request to the queue when
+  requirements are met, even if **Allow auto-merge** is disabled for the repository".
 
 ### Consequences
 
@@ -68,5 +76,9 @@ that PR before it merges:
 * Good, because the queue's run is still on the merged tree, so a semantic conflict between two PRs fails in the queue,
   not on master.
 * Bad, because a PR runs CI once more in the queue after its own green run, even with nothing ahead of it.
-* Bad, because the queue writes the squash commit's message from the repository's default squash message, not from
-  `gh pr merge --subject`, so a PR's title and commits must already be Conventional Commits.
+* Bad, because the squash commit's title is the PR title (`squash_merge_commit_title: PR_TITLE`), so the PR title must
+  be a Conventional Commits subject. That the queue's squash takes it is checked on the first queue merge.
+* Bad, because a queue run builds without a PR cache. Its ref is its own `gh-readonly-queue/...` branch, and GitHub's
+  "Dependency caching reference", "Restrictions for accessing a cache": "Workflow runs can restore caches created in
+  either the current branch or the default branch"; no run saves a cargo cache on master. It saves none either
+  (`save-if` in `ci.yml`), so one-off caches don't churn the repository's cache space (10 GB by default, same page).

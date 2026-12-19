@@ -5,8 +5,9 @@
 //! `README…` in a *.gemspec, each beside its packaging file, and a README
 //! entry of the npm list, bindings/node/ts/package-files.txt, resolved from
 //! bindings/node), naming each `<packaging file>: <path>`; exits 2 when a
-//! tracked packaging file can't be read. A doc change runs no suite (ADR 0004), so this
-//! keeps a docs-only change from dropping a README a package ships.
+//! tracked packaging file can't be read. A doc change runs no suite (ADR
+//! 0004), so this keeps a docs-only change from dropping a README a package
+//! ships.
 
 mod common;
 

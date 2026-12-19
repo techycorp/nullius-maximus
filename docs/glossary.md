@@ -76,7 +76,7 @@ Technical: an `id`, an `about`, a `statement` and exactly one kind of evidence: 
 
 A small test project kept apart from a product's own build, so only the people who run the claims need nmax installed, and the product's CI and releases never touch it.
 
-Technical: an unpublished project with its own manifest and lockfile (`Cargo.toml`, `package.json`, `pyproject.toml` or `Gemfile`) that depends on the product by path, where both tiers, the ratchet and the real-tier guard run.
+Technical: an unpublished project with its own `Cargo.toml`, `package.json`, `pyproject.toml` or `Gemfile` and lockfile that depends on the product by path, where both tiers, the ratchet and the real-tier guard run.
 
 ### clause
 
@@ -313,11 +313,11 @@ Technical: the own repository is the `origin` remote of the git repository holdi
 
 ### packaging file
 
-**Short:** a tracked file that says which README a package ships.
+**Short:** a file `scripts/readme-check` reads for the READMEs it names.
 
-One of the files that describe how nmax's packages are built and what goes in them; `scripts/readme-check` reads them to make sure every README they name is really there.
+The tracked `Cargo.toml`, `pyproject.toml`, gemspec and the npm package's file list, which `scripts/readme-check` reads for the READMEs they name, so a README a package ships can't go missing.
 
-Technical: each tracked `Cargo.toml` and `pyproject.toml` (`readme = "<path>"`), `*.gemspec` (a double-quoted `"README…"` literal) and the npm package's file list `bindings/node/ts/package-files.txt` (its README entries); not the legacy [manifest](#manifest).
+Technical: each tracked `Cargo.toml` and `pyproject.toml` (`readme = "<path>"`), `*.gemspec` (a double-quoted `"README…"` literal) and `bindings/node/ts/package-files.txt` (its README entries), wherever it is, a test fixture's included (e.g. `bindings/ruby/spec/fixtures/panic_probe/Cargo.toml`), and whether or not it names a README; the root's and the crates' `package-files.txt` lists are not packaging files, and neither is the legacy [manifest](#manifest).
 
 ### path remap
 
@@ -349,7 +349,7 @@ Technical: a factory that takes the real value and returns a differently configu
 
 An empty first version, uploaded by hand on crates.io and npm, that exists only so the name can be tied to nmax's release workflow; the real releases come from CI.
 
-Technical: the crates and npm packages `scripts/release/placeholders` builds (README, LICENSE and a manifest at version 0.0.0, no code), published by `just placeholders-publish` and yanked or deprecated after 0.6.0; see [docs/releasing.md](releasing.md).
+Technical: the crates and npm packages `scripts/release/placeholders` builds (a crate's `Cargo.toml` at version 0.0.0 with `README.md`, `LICENSE` and a `src/lib.rs` holding only a doc comment; an npm package's `package.json` at version 0.0.0 with `README.md` and `LICENSE`; no code), published by `just placeholders-publish` and yanked or deprecated after 0.6.0; see [docs/releasing.md](releasing.md).
 
 ### positive control
 

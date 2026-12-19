@@ -536,6 +536,21 @@ fn recipe(name: &str) -> Vec<String> {
     body.unwrap_or_default()
 }
 
+/// A gate line without the `gate_step <name> ` that times it
+/// (scripts/gate-steps.sh), after any leading `VAR=value` assignments: the
+/// command it runs, with those assignments.
+fn untimed(line: &str) -> String {
+    let mut words: Vec<&str> = line.split(' ').collect();
+    let vars = words
+        .iter()
+        .take_while(|w| w.split_once('=').is_some_and(|(k, _)| !k.is_empty()))
+        .count();
+    if words.get(vars) == Some(&"gate_step") && words.len() > vars + 2 {
+        words.drain(vars..vars + 2);
+    }
+    words.join(" ")
+}
+
 /// Lines joined where one ends in `\`, as bash runs them.
 fn logical(ls: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -572,7 +587,7 @@ const GATE_RECIPES: [&str; 8] = [
 /// The gate's lines naming `cargo ` that compile nothing into a target dir.
 const COMPILES_NOTHING: [&str; 3] = [
     "cargo fetch --locked",
-    "(cd bindings/ruby && cargo fetch --locked)",
+    "bash -c 'cd bindings/ruby && cargo fetch --locked'",
     "mise exec -- cargo fmt --all -- --check",
 ];
 
@@ -603,7 +618,7 @@ fn the_cache_warm_recipe_builds_what_the_gate_compiles_and_runs_none_of_it() {
     let mut want: Vec<String> = Vec::new();
     let mut gate_lines: Vec<String> = Vec::new();
     for r in GATE_RECIPES {
-        let body = recipe(r);
+        let body: Vec<String> = recipe(r).iter().map(|l| untimed(l)).collect();
         assert!(!body.is_empty(), "no recipe {r}");
         let cargo: Vec<&String> = body.iter().filter(|l| l.contains("cargo ")).collect();
         if r.starts_with("gate-") {
@@ -642,7 +657,10 @@ fn the_cache_warm_recipe_builds_what_the_gate_compiles_and_runs_none_of_it() {
         ),
         ("rb-check", "mise exec -- ruby scripts/compile.rb"),
     ] {
-        assert!(recipe(r).iter().any(|l| l == line), "{r} has no {line:?}");
+        assert!(
+            recipe(r).iter().any(|l| untimed(l) == line),
+            "{r} has no {line:?}"
+        );
         want.push(line.to_owned());
     }
     // ts-check runs ts-fresh-check under `mise exec`; its napi build, with no
@@ -650,7 +668,7 @@ fn the_cache_warm_recipe_builds_what_the_gate_compiles_and_runs_none_of_it() {
     assert!(
         recipe("ts-check")
             .iter()
-            .any(|l| l == "mise exec -- ../../scripts/ts-fresh-check"),
+            .any(|l| untimed(l) == "mise exec -- ../../scripts/ts-fresh-check"),
         "ts-check runs no ts-fresh-check"
     );
     let script = std::fs::read_to_string(

@@ -121,8 +121,10 @@
 //     CHANGELOG.md's re-include (scripts/version-check reads it), which
 //     tests/release_trigger.rs holds.
 // Names every problem on stderr and exits 1; prints `<file>: N jobs, every
-// rule holds` and exits 0 when there is none; exits 2 on bad usage or a file
-// that isn't a workflow.
+// rule holds` and exits 0 when there is none; exits 2 on bad usage, a file
+// that isn't a workflow, `git ls-files` failing in --repo, or
+// `scripts/readme-check --list` failing there (e.g. a tracked packaging file
+// gone from the working tree).
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";

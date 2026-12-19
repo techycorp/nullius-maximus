@@ -1779,6 +1779,25 @@ fn dropping_a_readme_no_package_names_in_a_shipped_dir_is_refused() {
     );
 }
 
+/// Rule 19 (e) can't tell which READMEs are exempt when
+/// `scripts/readme-check --list` fails in --repo, as with a tracked
+/// packaging file gone from the working tree: that is usage, exit 2.
+#[test]
+fn a_failing_readme_list_exits_2() {
+    let repo = repo_with(&[(
+        "crates/x/Cargo.toml",
+        "[package]\nname = \"x\"\nreadme = \"README.md\"\n",
+    )]);
+    std::fs::remove_file(repo.path().join("crates/x/Cargo.toml")).unwrap();
+    let out = check_in(&good(), repo.path());
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("scripts/readme-check --list failed"),
+        "{}",
+        text(&out)
+    );
+}
+
 #[test]
 fn a_push_to_a_branch_is_refused() {
     let out = check(&broken(

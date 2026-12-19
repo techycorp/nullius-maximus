@@ -1,0 +1,251 @@
+//! `scripts/readme-check`, an always-run check (`just gate-always` and CI's
+//! `scope` job): refuses when a README that a tracked package manifest names
+//! is missing (`readme = "<path>"` in a Cargo.toml or pyproject.toml, a
+//! quoted `README…` in a *.gemspec, each beside its manifest), naming each
+//! `<manifest>: <path>`. A doc change runs no suite (ADR 0004), so this keeps
+//! a docs-only change from dropping a README a package ships.
+
+mod common;
+
+use std::path::Path;
+use std::process::{Command, Output};
+
+fn root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+}
+
+/// `cmd` with no variable that points git at another repo, index or config,
+/// as a git hook passes them down, and with neither the user's nor the
+/// system's git config.
+fn isolated(cmd: &mut Command) -> &mut Command {
+    for v in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_CONFIG",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_CONFIG_COUNT",
+    ] {
+        cmd.env_remove(v);
+    }
+    cmd.env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let o = common::output_within(isolated(Command::new("git").args(args).current_dir(dir)));
+    assert!(o.status.success(), "git {args:?}: {}", common::text(&o));
+}
+
+/// A git repo with `files` written and tracked.
+fn repo(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let d = tempfile::tempdir().unwrap();
+    git(d.path(), &["init", "-q"]);
+    for (path, text) in files {
+        let p = d.path().join(path);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+        git(d.path(), &["add", path]);
+    }
+    d
+}
+
+fn check(dir: &Path) -> Output {
+    common::output_within(isolated(
+        Command::new(root().join("scripts/readme-check")).current_dir(dir),
+    ))
+}
+
+const CARGO: &str = "[package]\nname = \"a\"\nreadme = \"README.md\"\n";
+const CARGO_DOCS: &str = "[package]\nname = \"b\"\nreadme = \"docs/intro.md\"\n";
+const PYPROJECT: &str = "[project]\nname = \"p\"\nreadme = \"README.md\"\n";
+const GEMSPEC: &str = "Gem::Specification.new do |spec|\n  \
+    spec.files = Dir[\"lib/**/*.rb\"] + [\"LICENSE\", \"README.md\"]\nend\n";
+
+/// The manifests every fixture below holds.
+const MANIFESTS: [(&str, &str); 4] = [
+    ("Cargo.toml", CARGO),
+    ("crates/b/Cargo.toml", CARGO_DOCS),
+    ("py/pyproject.toml", PYPROJECT),
+    ("rb/x.gemspec", GEMSPEC),
+];
+
+#[test]
+fn every_named_readme_present_passes() {
+    let mut files = MANIFESTS.to_vec();
+    files.extend([
+        ("README.md", "r\n"),
+        ("crates/b/docs/intro.md", "r\n"),
+        ("py/README.md", "r\n"),
+        ("rb/README.md", "r\n"),
+    ]);
+    let d = repo(&files);
+    let o = check(d.path());
+    assert_eq!(o.status.code(), Some(0), "{}", common::text(&o));
+    assert_eq!(common::text(&o), "");
+}
+
+#[test]
+fn each_missing_readme_is_named_by_its_manifest() {
+    let d = repo(&MANIFESTS);
+    let o = check(d.path());
+    assert_eq!(o.status.code(), Some(1), "{}", common::text(&o));
+    let err = String::from_utf8_lossy(&o.stderr);
+    for want in [
+        "Cargo.toml: README.md",
+        "crates/b/Cargo.toml: docs/intro.md",
+        "py/pyproject.toml: README.md",
+        "rb/x.gemspec: README.md",
+    ] {
+        assert!(
+            err.lines().any(|l| l.trim() == want),
+            "stderr doesn't name {want}:\n{err}"
+        );
+    }
+}
+
+/// A README counts only beside its own manifest: the root's doesn't stand in
+/// for a crate's.
+#[test]
+fn a_readme_is_looked_for_beside_its_manifest() {
+    let d = repo(&[
+        ("Cargo.toml", CARGO),
+        ("README.md", "r\n"),
+        ("crates/a/Cargo.toml", CARGO),
+    ]);
+    let o = check(d.path());
+    assert_eq!(o.status.code(), Some(1), "{}", common::text(&o));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        err.lines()
+            .any(|l| l.trim() == "crates/a/Cargo.toml: README.md"),
+        "{err}"
+    );
+    assert!(
+        !err.lines().any(|l| l.trim() == "Cargo.toml: README.md"),
+        "{err}"
+    );
+}
+
+/// Deleted from the working tree but still tracked (a change not yet
+/// committed) counts as missing.
+#[test]
+fn a_readme_deleted_from_the_working_tree_is_missing() {
+    let d = repo(&[("Cargo.toml", CARGO), ("README.md", "r\n")]);
+    std::fs::remove_file(d.path().join("README.md")).unwrap();
+    let o = check(d.path());
+    assert_eq!(o.status.code(), Some(1), "{}", common::text(&o));
+    assert!(
+        common::text(&o).contains("Cargo.toml: README.md"),
+        "{}",
+        common::text(&o)
+    );
+}
+
+/// Only tracked manifests are read: cargo's own unpacked copies under
+/// target/ and other untracked files are not the repo's.
+#[test]
+fn an_untracked_manifest_is_not_read() {
+    let d = repo(&[("Cargo.toml", CARGO), ("README.md", "r\n")]);
+    let stray = d.path().join("target/package/x/Cargo.toml");
+    std::fs::create_dir_all(stray.parent().unwrap()).unwrap();
+    std::fs::write(stray, CARGO).unwrap();
+    let o = check(d.path());
+    assert_eq!(o.status.code(), Some(0), "{}", common::text(&o));
+}
+
+#[test]
+fn a_run_from_a_subdirectory_checks_the_whole_repo() {
+    let d = repo(&[("Cargo.toml", CARGO), ("crates/b/Cargo.toml", CARGO_DOCS)]);
+    let o = check(&d.path().join("crates/b"));
+    assert_eq!(o.status.code(), Some(1), "{}", common::text(&o));
+    let err = String::from_utf8_lossy(&o.stderr);
+    for want in [
+        "Cargo.toml: README.md",
+        "crates/b/Cargo.toml: docs/intro.md",
+    ] {
+        assert!(err.lines().any(|l| l.trim() == want), "{want}:\n{err}");
+    }
+}
+
+#[test]
+fn outside_a_git_repo_it_fails_and_says_so() {
+    let d = tempfile::tempdir().unwrap();
+    let o = check(d.path());
+    assert_eq!(o.status.code(), Some(2), "{}", common::text(&o));
+    assert!(
+        common::text(&o).contains("readme-check"),
+        "{}",
+        common::text(&o)
+    );
+}
+
+/// A git that can't list the tracked files (here, a corrupt index) fails
+/// the check instead of passing it with nothing read.
+#[test]
+fn a_git_failure_fails_the_check() {
+    let d = repo(&[("Cargo.toml", CARGO)]);
+    std::fs::write(d.path().join(".git/index"), "not an index").unwrap();
+    let o = check(d.path());
+    assert_eq!(o.status.code(), Some(2), "{}", common::text(&o));
+    assert!(
+        common::text(&o).contains("readme-check"),
+        "{}",
+        common::text(&o)
+    );
+}
+
+/// This repo's own manifests that name a README, copied as they are into a
+/// repo without the READMEs: the script reads each one's form.
+#[test]
+fn the_repos_own_manifests_are_read() {
+    let manifests = [
+        "Cargo.toml",
+        "crates/nmax/Cargo.toml",
+        "bindings/python/pyproject.toml",
+        "bindings/ruby/nmax.gemspec",
+    ];
+    let texts: Vec<String> = manifests
+        .iter()
+        .map(|m| std::fs::read_to_string(root().join(m)).unwrap())
+        .collect();
+    let files: Vec<(&str, &str)> = manifests
+        .iter()
+        .copied()
+        .zip(texts.iter().map(String::as_str))
+        .collect();
+    let d = repo(&files);
+    let o = check(d.path());
+    assert_eq!(o.status.code(), Some(1), "{}", common::text(&o));
+    let err = String::from_utf8_lossy(&o.stderr);
+    for m in manifests {
+        let want = format!("{m}: README.md");
+        assert!(err.lines().any(|l| l.trim() == want), "{want}:\n{err}");
+    }
+}
+
+#[test]
+fn this_repo_passes() {
+    let o = check(root());
+    assert_eq!(o.status.code(), Some(0), "{}", common::text(&o));
+}
+
+/// `just gate-always`, the always-run checks every gate runs first, runs it.
+#[test]
+fn the_always_run_checks_run_it() {
+    let o = common::output_within(
+        Command::new("just")
+            .arg("--justfile")
+            .arg(root().join("justfile"))
+            .args(["--show", "gate-always"])
+            .current_dir(root()),
+    );
+    assert!(o.status.success(), "{}", common::text(&o));
+    let recipe = String::from_utf8_lossy(&o.stdout);
+    assert!(
+        recipe.lines().any(|l| l.trim() == "scripts/readme-check"),
+        "{recipe}"
+    );
+}

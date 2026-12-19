@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Usage: scripts/readme-check
+#
+# Refuses when a README that a tracked package manifest names is missing
+# from the working tree: a `readme = "<path>"` line in a Cargo.toml or
+# pyproject.toml, or a quoted "README..." in a *.gemspec, each relative to
+# its manifest's directory. Reads the whole repo from its root, whatever the
+# working directory. Names each `<manifest>: <path>` on stderr and exits 1;
+# exits 0 when every one exists; exits 2 outside a git repo or when git
+# can't list the tracked files. A doc change
+# runs no suite (docs/decisions/0004-docs-trigger-no-suite.md), so this
+# always-run check keeps a docs-only change from dropping a README a package
+# ships. Not read: a table-form readme (`readme = { file = ... }`), a
+# Cargo `readme.workspace`, and npm's README, which no manifest here names.
+# Tested by tests/readme_check.rs.
+set -uo pipefail
+
+if ! top=$(git rev-parse --show-toplevel 2>/dev/null); then
+    echo "readme-check: not in a git repo" >&2
+    exit 2
+fi
+cd "$top" || exit 2
+
+list=$(mktemp)
+trap 'rm -f "$list"' EXIT
+# git's own error, if any, reaches stderr.
+if ! git ls-files -z -- ':(glob)**/Cargo.toml' ':(glob)**/pyproject.toml' ':(glob)**/*.gemspec' >"$list"; then
+    echo "readme-check: git ls-files failed" >&2
+    exit 2
+fi
+
+missing=
+while IFS= read -r -d '' manifest; do
+    dir=$(dirname "$manifest")
+    case $manifest in
+    *.gemspec) names=$(grep -o '"README[^"]*"' "$manifest" | tr -d '"') ;;
+    *) names=$(sed -n 's/^readme *= *"\([^"]*\)" *$/\1/p' "$manifest") ;;
+    esac
+    while IFS= read -r name; do
+        [[ -z $name || -f $dir/$name ]] || missing="$missing$manifest: $name"$'\n'
+    done <<<"$names"
+done <"$list"
+
+if [[ -n $missing ]]; then
+    printf 'readme-check: a README a package manifest names is missing:\n%s' "$missing" >&2
+    exit 1
+fi

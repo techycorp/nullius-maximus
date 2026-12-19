@@ -158,6 +158,46 @@ gate-rust:
     just negative
     just linux-targets
 
+# What the gate compiles into the target dirs CI's cargo cache holds
+# (target/ and bindings/ruby/target/), built and not run, for
+# .github/workflows/cache-warm.yml: the Rust recipes' clippy runs as they
+# run them, their `cargo test`s with --no-run, the negative cases' clean
+# check, the ratchet's binary, the Linux targets' check, the node addon and
+# the python extension in release, and the ruby workspace's clippy. rb_sys's
+# own builds (bindings/ruby/tmp/) aren't in the cache, so it skips them.
+# tests/cache_warm_workflow.rs holds its lines to the gate recipes'.
+[doc("build what the gate compiles, running none of it")]
+cache-warm:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just py-venv
+    cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy -p nmax --all-targets -- -D warnings
+    cargo clippy -p nmax --features source --all-targets -- -D warnings
+    cargo clippy -p nmax --features real --all-targets -- -D warnings
+    cargo clippy -p nmax --features source,real --all-targets -- -D warnings
+    cargo clippy -p nmax-node --all-targets -- -D warnings
+    cargo clippy -p nmax-node --features local-network --all-targets -- -D warnings
+    cargo clippy -p nmax-py --all-targets -- -D warnings
+    cargo clippy -p nmax-py --features local-network --all-targets -- -D warnings
+    cargo test --workspace --no-run
+    cargo test -p nmax --no-run
+    cargo test -p nmax --features source --no-run
+    cargo test -p nmax --features real --test claims --test git --test async_bodies --test readme_example --no-run
+    cargo test -p nullius-maximus --no-run
+    cargo test -p nmax-node --no-run
+    cargo test -p nmax-py --no-run
+    cargo check -q -p nmax-negative --tests
+    cargo build --bin nmax
+    just linux-targets
+    cd "{{justfile_directory()}}/bindings/node"
+    mise exec -- node ../../scripts/build-addon.mjs
+    cd "{{justfile_directory()}}/bindings/python"
+    mise exec -- uv run --no-sync maturin develop --release --locked --features local-network
+    cd "{{justfile_directory()}}/bindings/ruby"
+    mise exec -- cargo clippy --locked --all-targets -- -D warnings
+    mise exec -- cargo clippy --locked -p nmax --features local-network --all-targets -- -D warnings
+
 # The TypeScript side: install from the lockfile, the release addon, types,
 # the committed bindings/node/ts/dist and binding.d.ts fresh, the vitest suite
 # under Node, the same suite under Bun (vitest.bun.config.ts: the tests

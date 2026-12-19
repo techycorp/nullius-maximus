@@ -1,27 +1,42 @@
-# Saves the mise cache (mise.toml's tools, as mise.lock locks them, and the
-# other Rubies, which are built from source) on master, where every PR's run
-# can restore it: with no CI run on master, a cache a PR saves is seen only
-# by that PR. Runs on a push to master that changes the root config files
-# (mise.lock among them) mise-action hashes
-# (tests/cache_warm_workflow.rs) or this file, and by hand
-# (workflow_dispatch). Not a test run: it runs no gate, builds nothing
-# else, and no PR waits on it. Its mise steps are ci.yml's check job's,
-# line for line, so the keys match. The cargo cache isn't warmed here.
+# Saves ci.yml's check job caches on master, where every PR's run can
+# restore them: with no CI run on master, a cache a PR saves is seen only by
+# that PR. Two caches:
+# - mise's (mise.toml's tools, as mise.lock locks them, and the other
+#   Rubies, which are built from source);
+# - cargo's (target/ and bindings/ruby/target/, as rust-cache keeps them:
+#   the dependencies' builds), filled by `just cache-warm`, which builds
+#   what the gate compiles and runs none of it.
+# Runs on a push to master that changes a file either key hashes (the root
+# mise config, mise.lock among them; the Cargo manifests and locks, the
+# toolchain files; bindings/python/.python-version) or this file
+# (tests/cache_warm_workflow.rs), and by hand (workflow_dispatch). Not a
+# test run: it runs no gate, no test, and no PR waits on it. Its steps up to
+# the cargo cache are ci.yml's check job's, line for line, so the keys
+# match. A source change alters no key, and an exact hit never saves, so
+# none triggers it.
 #
-# The key holds the prefix, the platform (with ImageOS, the image's OS
+# The mise key holds the prefix, the platform (with ImageOS, the image's OS
 # family: an assumption, from mise-action's src/index.ts comment at
 # 924e7c5, "(e.g. "macos15", "ubuntu24")"), the mise version and the config
 # files' hash; not the other Rubies, and no date. So:
-# - a red warm run saves no tools cache (see the last step; the mise
-#   binary's own cache may still be saved): the fix's push re-warms if it
-#   touches this file or the hashed config, else run it by hand;
+# - a red warm run saves no tools cache (see the "Drop" step; the mise
+#   binary's own cache may still be saved), and no cargo cache: the fix's
+#   push re-warms if it touches this file or a hashed file, else run it by
+#   hand;
 # - a change to the other Rubies needs a cache_key_prefix bump in both
 #   workflows (the push then re-warms);
-# - a new ImageOS, or the cache evicted after 7 days unused, isn't
-#   re-warmed on its own: PRs then save their own, as before this job,
-#   until it is run by hand;
+# - a new ImageOS, or a cache evicted after 7 days unused, isn't re-warmed
+#   on its own: PRs then save their own, as before this job, until it is
+#   run by hand;
 # - a routine image update keeps the key; if it breaks a cached Ruby (PR
 #   checks red on an exact hit), only a prefix bump replaces the cache.
+# The cargo key holds the shared-key (with its hash of the mise config and
+# .python-version), the OS and architecture, the rustc version, the
+# variables rust-cache hashes, and the Cargo manifests', locks' and
+# toolchain files' hash. A change to what the gate compiles (a new feature
+# set in the justfile) keeps the key, so PRs build the difference each run
+# until a hashed file changes; bump the shared-key's `gate-` prefix in both
+# workflows to re-warm sooner.
 name: Cache warm
 
 on:
@@ -63,14 +78,27 @@ on:
       - 'mise.*.toml'
       - 'mise.*.lock'
       - '.tool-versions'
+      - 'Cargo.toml'
+      - '**/Cargo.toml'
+      - 'Cargo.lock'
+      - '**/Cargo.lock'
+      - 'rust-toolchain'
+      - '**/rust-toolchain'
+      - 'rust-toolchain.toml'
+      - '**/rust-toolchain.toml'
+      - '.cargo/config.toml'
+      - '**/.cargo/config.toml'
+      - 'bindings/python/.python-version'
       - '.github/workflows/cache-warm.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# One run per ref; a newer push cancels the run it supersedes, which then
+# saves no cargo cache.
 concurrency:
-  group: cache-warm
+  group: cache-warm-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -89,13 +117,33 @@ jobs:
           - os: macos-latest
             mise_sha256: ad39dddb61236cc546ecbd0294aa3fc72a5ae7f1f8c7e6dc6fd4211f99eb3b79
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
+    # Every step up to the cargo cache is ci.yml's check job's, without its
+    # scope conditions.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # As ci.yml's check job; the post step saves the cache.
+      - name: rustup (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+            sh -s -- -y --no-modify-path --default-toolchain none --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --component rustfmt,clippy \
+            --target x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
+          rustc --version
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: "1.59.0"
+
+      # The post step saves the mise cache.
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           version: 2026.11.14
@@ -120,3 +168,15 @@ jobs:
       - name: Drop a failed run's mise data
         if: failure() || cancelled()
         run: rm -rf "${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
+
+      # The post step saves the cargo cache, only when the job succeeds, and
+      # not on an exact hit (the key is already on master).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: gate-${{ hashFiles('mise.toml', 'mise.lock', 'bindings/python/.python-version') }}
+          workspaces: |
+            . -> target
+            bindings/ruby -> target
+
+      - name: Build
+        run: just cache-warm

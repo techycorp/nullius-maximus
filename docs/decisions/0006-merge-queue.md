@@ -1,0 +1,72 @@
+# A merge queue checks the merged tree, not an up-to-date branch
+
+## Context and Problem Statement
+
+The merged-tree check is the CI run on what master becomes when a PR merges ("Gates and CI" in the user's global
+instructions). Master's ruleset (`protect master`, id 29381437) gets it by requiring the three `check (<os>)` checks
+with `strict_required_status_checks_policy: true`: a PR merges only when its branch is up to date with master. So every
+merge makes every other open PR stale. Each must merge master in and run CI again, 16 to 40 minutes a run on 2026-12-18, before it
+can merge, and a second merge in that window repeats it.
+
+On 2026-12-18 and 19 (UTC), nine PRs merged in eight hours (#29 to #37). The merge-ins, from each PR's commits
+(`gh pr view <n> --json commits`), and the runs (`gh run list --workflow ci.yml --branch <branch>`):
+
+* #31 merged master in after #29 (21:35) and again after #30 (23:03, commit 64b64a6). Its last run, 23:12 to 23:36,
+  had that merge as its only new commit.
+* #34's run went green at 05:02:08 (50ea176). #35 had merged at 04:59, so it merged master in (5c8fdd0) and ran again,
+  05:02 to 05:24, green. #36 and #37 merged at 05:05 and 05:08, so it merged master in again (95d37c2) and started a
+  third run at 05:25. #35 to #37 changed only `*.md` files.
+
+Should master keep the strict rule, take a merge queue, or check neither?
+
+## Considered Options
+
+* Keep "Require branches to be up to date before merging" (strict required checks)
+* A merge queue: master's ruleset requires one, and CI runs on its `merge_group` runs
+* Neither: required checks, not strict, and no queue
+
+## Decision Outcome
+
+Chosen option: "A merge queue", because it keeps the merged-tree check without the reruns. GitHub's "About protected
+branches", "Require merge queue": "The merge queue provides the same benefits as the **Require branches to be up to
+date before merging** branch protection, but does not require a pull request author to update their pull request
+branch and wait for status checks to finish before trying to merge." The queue runs CI on each PR applied to the
+latest master and the entries ahead of it, and merges it when the required checks pass there. "Neither" drops the
+merged-tree check: two PRs green alone can break master together.
+
+It is available here: GitHub's "Managing a merge queue" says "Pull request merge queues are available in any public
+repository owned by an organization", and the repo is public and owned by the techycorp organization (`gh api
+repos/techycorp/nullius-maximus`, 2026-12-18).
+
+`.github/workflows/ci.yml` runs on `merge_group` (`checks_requested`) as well as `pull_request`, maps a queue entry's
+changes from the merge group's `base_sha`, and never cancels a merge group's run (`tests/ci_workflow.rs`). AGENTS.md,
+"CI and the gate's suites", gives the merge steps.
+
+The settings, before (read on 2026-12-18 from `gh api repos/techycorp/nullius-maximus/rulesets/29381437` and `gh api
+repos/techycorp/nullius-maximus`):
+
+* `required_status_checks`: `strict_required_status_checks_policy: true`; `check (macos-latest)`,
+  `check (ubuntu-24.04)`, `check (ubuntu-24.04-arm)`, each from integration 15368 (GitHub Actions).
+* `pull_request`: `allowed_merge_methods: ["merge", "squash", "rebase"]`.
+* No `merge_queue` rule.
+* Repository: `allow_auto_merge: false`, `squash_merge_commit_title: COMMIT_OR_PR_TITLE`,
+  `squash_merge_commit_message: COMMIT_MESSAGES`.
+
+The settings after, to be applied to the ruleset once this ADR's PR has merged; the main session confirms them in
+that PR before it merges:
+
+* `required_status_checks`: `strict_required_status_checks_policy`: TODO; the same three checks.
+* `merge_queue`: `merge_method`: TODO, `grouping_strategy`: TODO, `max_entries_to_build`: TODO,
+  `max_entries_to_merge`: TODO, `min_entries_to_merge`: TODO, `min_entries_to_merge_wait_minutes`: TODO,
+  `check_response_timeout_minutes`: TODO.
+* Repository settings, if any change: TODO.
+
+### Consequences
+
+* Good, because a merge no longer makes every other open PR merge master in and rerun CI: each PR runs CI on its own
+  pushes, and once more in the queue.
+* Good, because the queue's run is still on the merged tree, so a semantic conflict between two PRs fails in the queue,
+  not on master.
+* Bad, because a PR runs CI once more in the queue after its own green run, even with nothing ahead of it.
+* Bad, because the queue writes the squash commit's message from the repository's default squash message, not from
+  `gh pr merge --subject`, so a PR's title and commits must already be Conventional Commits.

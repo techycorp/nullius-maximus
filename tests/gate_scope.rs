@@ -1,8 +1,8 @@
 //! `scripts/gate-scope`: the changed paths in, the gate's suites out (`rust`,
 //! `node`, `python`, `ruby`, in that order, space-separated on one line;
 //! `always` for no suite but the always-run checks; an empty line for
-//! nothing). Docs only means no suite; a binding's own files mean
-//! its suite; a shared input or any path the mapping doesn't know means every
+//! nothing). A doc (any `*.md` but `CHANGELOG.md`, and anything under
+//! `docs/`) gives no suite; a binding's own files mean its suite; a shared input or any path the mapping doesn't know means every
 //! suite. With `--paths` it maps the paths given; with `--base <rev>` it maps
 //! what changed from the merge base of `<rev>` and HEAD to the working tree,
 //! untracked files included, renames as both paths. AGENTS.md, "CI and the
@@ -49,9 +49,75 @@ fn docs_only_gives_no_suite() {
         &["docs/decisions/0002-x.md", "docs/glossary.md"],
         &["AGENTS.md"],
         &["docs/building.md", "AGENTS.md", "docs/open-questions.md"],
+        // Example tests read these, yet a change to them alone runs none.
+        &["README.md"],
+        &["docs/python.md"],
+        &["docs/product.md"],
+        &["README.md", "docs/python.md", "docs/product.md"],
+        // Anything under docs/, not only *.md.
+        &["docs/decisions/x.txt"],
     ] {
         assert_eq!(scope(paths), "", "{paths:?}");
     }
+}
+
+/// A `*.md` file is a doc wherever it is, a shared input's dir or a
+/// binding's included.
+#[test]
+fn markdown_anywhere_gives_no_suite() {
+    for path in [
+        "crates/nmax/README.md",
+        "crates/nmax-core/README.md",
+        "bindings/node/README.md",
+        "bindings/python/README.md",
+        "bindings/ruby/README.md",
+        "bindings/node/docs/notes.md",
+        "src/notes.md",
+        "tests/README.md",
+        "scripts/README.md",
+        "spec/lean/README.md",
+        ".github/notes.md",
+    ] {
+        assert_eq!(scope(&[path]), "", "{path}");
+    }
+}
+
+/// Every tracked doc, all at once and each alone, gives no suite.
+#[test]
+fn every_tracked_doc_gives_no_suite() {
+    let files = git(root(), &["ls-files"]);
+    let docs: Vec<&str> = files
+        .lines()
+        .filter(|f| (f.starts_with("docs/") || f.ends_with(".md")) && *f != "CHANGELOG.md")
+        .collect();
+    assert!(
+        docs.contains(&"README.md") && docs.contains(&"docs/python.md"),
+        "{docs:?}"
+    );
+    assert_eq!(scope(&docs), "", "{docs:?}");
+    for doc in &docs {
+        assert_eq!(scope(&[doc]), "", "{doc}");
+    }
+}
+
+/// A doc beside code adds nothing to the code's suites.
+#[test]
+fn a_doc_with_code_gives_the_codes_suites() {
+    assert_eq!(scope(&["README.md", "bindings/ruby/lib/nmax.rb"]), "ruby");
+    assert_eq!(scope(&["docs/python.md", "src/main.rs"]), "rust");
+    assert_eq!(
+        scope(&["docs/product.md", "bindings/node/ts/src/index.ts"]),
+        "node"
+    );
+    assert_eq!(
+        scope(&["bindings/node/README.md", "bindings/python/uv.lock"]),
+        "python"
+    );
+    assert_eq!(
+        scope(&["crates/nmax/README.md", "bindings/ruby/lib/nmax.rb"]),
+        "ruby"
+    );
+    assert_eq!(scope(&["README.md", "crates/nmax-core/src/lib.rs"]), ALL);
 }
 
 /// `always`: no suite, but the always-run checks must run (`just gate` with
@@ -62,6 +128,10 @@ fn a_file_only_the_always_run_checks_read_gives_always() {
     assert_eq!(scope(&["CHANGELOG.md"]), "always");
     assert_eq!(
         scope(&["CHANGELOG.md", "docs/building.md", "AGENTS.md"]),
+        "always"
+    );
+    assert_eq!(
+        scope(&["CHANGELOG.md", "README.md", "docs/python.md"]),
         "always"
     );
     // A suite runs the always-run checks anyway.
@@ -114,19 +184,15 @@ fn the_root_crates_own_files_give_the_rust_suite() {
 fn each_shared_input_gives_every_suite() {
     for path in [
         "crates/nmax-core/src/lib.rs",
-        "crates/nmax/README.md",
         "Cargo.toml",
         "Cargo.lock",
         "justfile",
         "scripts/gate-scope",
-        "scripts/README.md",
         ".github/workflows/ci.yml",
         "mise.toml",
         "mise.lock",
         "release/expected.txt",
         "rust-toolchain.toml",
-        // Read by the four README example tests and the root crate's package.
-        "README.md",
         // A binding's dependency graph, which the notices check reads.
         "bindings/node/Cargo.toml",
         "bindings/ruby/Cargo.toml",
@@ -176,16 +242,6 @@ fn mixed_changes_give_the_union_in_order() {
         scope(&["bindings/ruby/lib/nmax.rb", "crates/nmax/src/lib.rs"]),
         ALL
     );
-}
-
-#[test]
-fn markdown_inside_a_code_dir_is_that_dirs_code() {
-    assert_eq!(scope(&["bindings/ruby/README.md"]), "ruby");
-    assert_eq!(scope(&["bindings/node/docs/notes.md"]), "node");
-    assert_eq!(scope(&["bindings/python/README.md"]), "python");
-    assert_eq!(scope(&["tests/README.md"]), "rust");
-    assert_eq!(scope(&["crates/nmax-core/README.md"]), ALL);
-    assert_eq!(scope(&["spec/lean/README.md"]), ALL);
 }
 
 #[test]
@@ -447,314 +503,4 @@ fn a_run_from_a_subdirectory_sees_the_whole_repo() {
     );
     assert!(o.status.success(), "{o:?}");
     assert_eq!(String::from_utf8_lossy(&o.stdout), "node python ruby\n");
-}
-
-/// The docs a suite's code reads give that suite: the python suite's
-/// example tests compare their code with docs/python.md's.
-#[test]
-fn a_doc_a_suite_reads_gives_that_suite() {
-    assert_eq!(scope(&["docs/python.md"]), "python");
-    assert_eq!(scope(&["docs/python.md", "docs/rust.md"]), "python");
-}
-
-/// A doc gives only the suites whose tests read it: the python suite's
-/// product example reads docs/product.md; node's and ruby's only name it.
-#[test]
-fn a_doc_gives_no_suite_that_only_names_it() {
-    assert_eq!(scope(&["docs/product.md"]), "python");
-}
-
-/// What a file's code needs from a doc it names: a suite, `always` (any
-/// gate: the root crate's tests and the always-run scripts) or `all`
-/// (crates/, compiled into every binding, and the shared inputs).
-fn reader_needs(path: &str) -> &'static str {
-    match path {
-        p if p.starts_with("bindings/node/") => "node",
-        p if p.starts_with("bindings/python/") => "python",
-        p if p.starts_with("bindings/ruby/") => "ruby",
-        p if p.starts_with("src/") => "rust",
-        "package-files.txt" | "nmax-assumptions" => "rust",
-        p if p.starts_with("tests/") => "always",
-        "scripts/version-check" | "scripts/actionlint" => "always",
-        _ => "all",
-    }
-}
-
-/// The files the guard scans: every tracked file but the docs, the *.md
-/// files, and the mapping and its own test, which name docs as data.
-fn is_reader(path: &str) -> bool {
-    !path.starts_with("docs/")
-        && !path.ends_with(".md")
-        && path != "scripts/gate-scope"
-        && path != "tests/gate_scope.rs"
-}
-
-/// Whether `line` of file `path`, whose first line is `first`, names
-/// `name` as a whole file name (not inside a longer one), outside a comment
-/// line.
-fn names(path: &str, first: &str, line: &str, name: &str) -> bool {
-    let t = line.trim_start();
-    let file = path.rsplit('/').next().unwrap();
-    let js_shebang =
-        first.starts_with("#!") && first.split(['/', ' ']).any(|w| w == "bun" || w == "node");
-    let c_like = [".rs", ".ts", ".js", ".mjs", ".cjs"]
-        .iter()
-        .any(|e| file.ends_with(e))
-        || (!file.contains('.') && js_shebang);
-    let hash = [".py", ".rb", ".sh", ".toml", ".yml", ".yaml"]
-        .iter()
-        .any(|e| file.ends_with(e))
-        || (!file.contains('.') && !js_shebang);
-    if (c_like && ["//", "*", "/*"].iter().any(|c| t.starts_with(c)))
-        || (hash && t.starts_with('#'))
-    {
-        return false;
-    }
-    line.match_indices(name).any(|(i, _)| {
-        !line[..i]
-            .chars()
-            .next_back()
-            .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-    })
-}
-
-#[test]
-fn the_guard_scans_what_could_read_a_doc() {
-    for path in [
-        "bindings/python/tests/x.py",
-        "crates/nmax/src/lib.rs",
-        "tests/cli.rs",
-        "scripts/version-check",
-        "src/main.rs",
-        "justfile",
-        ".github/workflows/ci.yml",
-        "release/expected.txt",
-        "spec/lean/Nmax.lean",
-        "Cargo.toml",
-        "package-files.txt",
-        "nmax-assumptions",
-        "mise.toml",
-        "LICENSE",
-    ] {
-        assert!(is_reader(path), "{path}");
-    }
-    for path in [
-        "docs/python.md",
-        "docs/decisions/x.txt",
-        "README.md",
-        "bindings/ruby/README.md",
-        "scripts/gate-scope",
-        "tests/gate_scope.rs",
-    ] {
-        assert!(!is_reader(path), "{path}");
-    }
-    // crates/ is compiled into every binding; the shared inputs feed all.
-    for path in [
-        "crates/nmax-core/src/lib.rs",
-        "justfile",
-        ".github/workflows/ci.yml",
-        "release/expected.txt",
-        "spec/lean/Nmax.lean",
-        "Cargo.toml",
-        "mise.toml",
-        "about.hbs",
-    ] {
-        assert_eq!(reader_needs(path), "all", "{path}");
-    }
-    // The root crate's own lists, checked by the rust suite.
-    for path in ["package-files.txt", "nmax-assumptions"] {
-        assert_eq!(reader_needs(path), "rust", "{path}");
-    }
-}
-
-#[test]
-fn a_comment_is_a_comment_only_in_its_own_language() {
-    let rs_doc = "#![doc = include_str!(\"../README.md\")]";
-    assert!(names("crates/x/src/lib.rs", "", rs_doc, "README.md"));
-    assert!(names(
-        "bindings/node/ts/x.ts",
-        "",
-        "const p = \"docs/product.md\";",
-        "product.md"
-    ));
-    assert!(!names(
-        "crates/x/src/lib.rs",
-        "",
-        "// see docs/python.md",
-        "python.md"
-    ));
-    assert!(!names(
-        "bindings/node/ts/x.ts",
-        "",
-        " * docs/product.md",
-        "product.md"
-    ));
-    assert!(!names(
-        "bindings/python/x.py",
-        "",
-        "# docs/python.md",
-        "python.md"
-    ));
-    assert!(!names(
-        "bindings/ruby/x.rb",
-        "",
-        "  # docs/ruby.md",
-        "ruby.md"
-    ));
-    assert!(!names(
-        "scripts/x",
-        "#!/usr/bin/env bash",
-        "# docs/rust.md",
-        "rust.md"
-    ));
-    // An extensionless script's language is its shebang's: `//` is a
-    // comment under bun or node, not under bash.
-    for js in ["#!/usr/bin/env bun", "#!/usr/bin/env node"] {
-        assert!(
-            !names("scripts/x", js, "// docs/rust.md", "rust.md"),
-            "{js}"
-        );
-        assert!(
-            !names("scripts/x", js, " * docs/rust.md", "rust.md"),
-            "{js}"
-        );
-        assert!(
-            names("scripts/x", js, "read(\"docs/rust.md\")", "rust.md"),
-            "{js}"
-        );
-    }
-    assert!(names(
-        "scripts/x",
-        "#!/usr/bin/env bash",
-        "// docs/rust.md",
-        "rust.md"
-    ));
-    assert!(!names(
-        "crates/x/src/lib.rs",
-        "",
-        "let p = \"xpython.md\";",
-        "python.md"
-    ));
-}
-
-/// The suites, in order, that readers with these needs take; `always` when
-/// they need no suite but some need the always-run checks; empty for none.
-fn suites_needed(needs: &[&str]) -> String {
-    let all = needs.contains(&"all");
-    let mut out: Vec<&str> = ["rust", "node", "python", "ruby"]
-        .into_iter()
-        .filter(|s| all || needs.contains(s))
-        .collect();
-    if out.is_empty() && needs.contains(&"always") {
-        out.push("always");
-    }
-    out.join(" ")
-}
-
-#[test]
-fn readers_needs_combine_as_the_mapping_does() {
-    assert_eq!(suites_needed(&[]), "");
-    assert_eq!(suites_needed(&["always"]), "always");
-    assert_eq!(suites_needed(&["always", "ruby"]), "ruby");
-    assert_eq!(suites_needed(&["ruby", "python", "ruby"]), "python ruby");
-    assert_eq!(suites_needed(&["node", "all"]), ALL);
-}
-
-/// Files that name a doc outside a comment without reading it, as
-/// (doc, file): the guard counts every other naming as a read.
-const NAMED_NOT_READ: &[(&str, &str)] = &[
-    // A test's name and a toy claim's context, "product.md §5's example".
-    (
-        "docs/product.md",
-        "bindings/node/ts/tests/integration/product-example.test.ts",
-    ),
-    (
-        "docs/product.md",
-        "bindings/ruby/spec/integration/product_example_spec.rb",
-    ),
-    (
-        "docs/product.md",
-        "bindings/ruby/spec/support/product_example.rb",
-    ),
-];
-
-/// Every doc (docs/** or a root *.md) maps to exactly what the tracked
-/// files that read it need, and to nothing when none does, so a new test
-/// reading a doc can't be skipped by its scope and a doc edit runs no
-/// suite that doesn't read it. A file that names a doc by its literal file
-/// name outside a comment reads it, unless `NAMED_NOT_READ` says otherwise.
-/// Every tracked file but the docs, the *.md files and the mapping's own two
-/// files is scanned; one that isn't UTF-8 fails it rather than being
-/// skipped. What it can't see: a doc named other than by its literal base
-/// name (`python.md`), such as a glob over `docs/` or a built path
-/// (`format!("{lang}.md")`); a mention on a comment line (`//`, `*`, `/*`
-/// or `#`, per language, an extensionless file's from its shebang), even a
-/// doctest's read; and a README.md under a binding, which is that binding's
-/// code anyway.
-#[test]
-fn every_doc_gives_exactly_what_its_readers_need() {
-    let files = git(root(), &["ls-files"]);
-    let files: Vec<&str> = files.lines().collect();
-    let docs: Vec<&str> = files
-        .iter()
-        .copied()
-        .filter(|f| f.starts_with("docs/") || (!f.contains('/') && f.ends_with(".md")))
-        .collect();
-    assert!(docs.len() > 5, "{docs:?}");
-    // (doc, reader, what the reader needs)
-    let mut found: Vec<(&str, &str, &str)> = Vec::new();
-    for reader in files.iter().copied().filter(|f| is_reader(f)) {
-        // A tracked file deleted from the working tree reads nothing; one
-        // that isn't UTF-8 still fails.
-        let text = match std::fs::read_to_string(root().join(reader)) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            r => r.unwrap_or_else(|e| panic!("{reader}: {e}")),
-        };
-        for doc in &docs {
-            let base = doc.rsplit('/').next().unwrap();
-            let first = text.lines().next().unwrap_or("");
-            if text.lines().any(|l| names(reader, first, l, base)) {
-                found.push((doc, reader, reader_needs(reader)));
-            }
-        }
-    }
-    // Known reads, each by the file that reads it, so the scan provably
-    // covers each kind of reader: a binding, an always-run script, the root
-    // tests, crates/.
-    for want in [
-        (
-            "docs/python.md",
-            "bindings/python/tests/integration/test_strict_mode_example.py",
-            "python",
-        ),
-        ("CHANGELOG.md", "scripts/version-check", "always"),
-        ("CHANGELOG.md", "tests/version_agree.rs", "always"),
-        ("README.md", "crates/nmax/tests/readme_example.rs", "all"),
-        (
-            "docs/product.md",
-            "bindings/python/tests/integration/test_product_example.py",
-            "python",
-        ),
-    ] {
-        assert!(found.contains(&want), "the scan missed {want:?}: {found:?}");
-    }
-    for named in NAMED_NOT_READ {
-        assert!(
-            found.iter().any(|&(d, r, _)| (d, r) == *named),
-            "{named:?} no longer names its doc: drop it from NAMED_NOT_READ"
-        );
-    }
-    for doc in &docs {
-        let reads: Vec<(&str, &str)> = found
-            .iter()
-            .filter(|&&(d, r, _)| d == *doc && !NAMED_NOT_READ.contains(&(d, r)))
-            .map(|&(_, r, need)| (r, need))
-            .collect();
-        let needs: Vec<&str> = reads.iter().map(|&(_, need)| need).collect();
-        assert_eq!(
-            scope(&[doc]),
-            suites_needed(&needs),
-            "{doc}, read by {reads:?}"
-        );
-    }
 }

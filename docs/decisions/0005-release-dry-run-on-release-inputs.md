@@ -34,14 +34,17 @@ release reads?
 Chosen option: "Run on every path but those the release never reads: `**`, then named drops, each checked against what
 the release reaches and names", because a path nobody thought about still runs the dry run, and the drops are checked.
 The filter is `**`, `.github/workflows/release.yml` kept explicitly, then drops for every `*.md` but the root
-`CHANGELOG.md` (`scripts/version-check` reads it) and those in a dir whose files ship, kept again (`crates/`, `src/`,
-`bindings/python/src/nmax/`, `bindings/node/ts/dist/`, `bindings/node/npm/`, `bindings/ruby/exe/`, each by its
-package's file rule, as `release.yml` lists them), then `docs/`, the root crate's `tests/`, `spec/`, the `justfile`,
-`ci.yml`, `cache-warm.yml` and each of the gate's own top-level scripts by name, so a new script runs the dry run until
-it is dropped. `scripts/release/workflow-check`'s rule 19 refuses a drop of a file the release reaches or names (from
-the workflow, the scripts it runs and every build tool's entry point, as `scripts/release/reach.ts` follows them; its
-blind spots are listed there) or of any file in a dir whose files ship, a new `.md` there included, and holds the
-triggers: a push of `v*` tags, a dispatch and this pull request, unfiltered but for its paths. The `CHANGELOG.md`
+`CHANGELOG.md` (`scripts/version-check` reads it), the npm package root's `LICENSE.md` and `LICENCE.md` (npm packs a
+package root's LICENSE and LICENCE files whatever `files` says) and those in a dir whose files ship, kept again
+(`crates/`, `src/`, `bindings/python/src/nmax/`, `bindings/node/ts/dist/`, `bindings/node/npm/`, `bindings/ruby/exe/`,
+each by its package's file rule, as `release.yml` lists them), then every README a package manifest names, dropped
+again by its path, then `docs/`, the root crate's `tests/`, `spec/`, the `justfile`, `ci.yml`, `cache-warm.yml` and each
+of the gate's own top-level scripts by name, so a new script runs the dry run until it is dropped.
+`scripts/release/workflow-check`'s rule 19 refuses a drop of a file the release reaches or names (from the workflow,
+the scripts it runs and every build tool's entry point, as `scripts/release/reach.ts` follows them; its blind spots are
+listed there) or of any file in a dir whose files ship, a new `.md` there included, or of the npm root's `LICENSE.md`
+or `LICENCE.md`, but not of a README a package manifest names (those `scripts/readme-check --list` prints), and holds
+the triggers: a push of `v*` tags, a dispatch and this pull request, unfiltered but for its paths. The `CHANGELOG.md`
 re-include is held by `tests/release_trigger.rs`, not by rule 19. The matching takes only the forms of GitHub's
 "Patterns to match file paths" that `scripts/release/trigger.ts` quotes; `scripts/release/release-trigger` answers
 for a change set, and `tests/release_trigger.rs` replays the pushes above and four later ones (#34's and #36's).
@@ -65,11 +68,10 @@ its merge ref, against the user's rule of no repeat full run on master after a m
   instead of 14.
 * Good, because a new file or script runs the dry run until it is dropped by name, and rule 19 refuses dropping one the
   release reaches or names.
-* Bad, because `!**.md` drops the root crate's, npm's, the wheel's and the gem's README content from the pull
-  request's dry run, though each package ships its README: their presence is still checked on every pull request
-  (`scripts/readme-check`, [ADR 0004](0004-docs-trigger-no-suite.md)), their content is first packed by the next dry
-  run that does run, the dispatched one before a tag at the latest. The crates' READMEs are in `crates/`, kept again,
-  so a change to one runs the dry run (#36's `5b25579`, a replay row).
+* Neutral, because a README a package names skips the dry run, a crate's in `crates/` too (#36's `5b25579`, a replay
+  row): `scripts/readme-check` covers its presence on every pull request ([ADR 0004](0004-docs-trigger-no-suite.md)),
+  and a change to its content changes no shipped file list. Its new content is first packed by the next dry run that
+  does run, the dispatched one before a tag at the latest.
 * Bad, because rule 19 sees only the references `reach.ts` follows: a path joined from segments, built from variables
   or globbed, or a build tool's own hop that names no file, can hide a release input among the drops. Its reach reads
   comments, so it errs wide: `scripts/negative-check` stays undropped because `crates/nmax-negative/Cargo.toml`'s

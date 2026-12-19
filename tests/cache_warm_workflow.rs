@@ -4,7 +4,8 @@
 //! every PR can restore them: the mise cache (the tools in mise.toml and the
 //! other Rubies, which macOS and Linux build from source) and the cargo
 //! cache (`target/` and `bindings/ruby/target/`, filled by `just
-//! cache-warm`, which builds what the gate compiles and runs none of it).
+//! cache-warm`, which builds what the gate compiles into them and runs none
+//! of it).
 //! It runs on a push to master that changes either cache's key or the
 //! workflow, and by hand; runs no gate and blocks nothing (no PR trigger).
 //! A run that fails or is cancelled up to its other Rubies saves no mise
@@ -510,40 +511,98 @@ fn recipe(name: &str) -> Vec<String> {
     body.unwrap_or_default()
 }
 
+/// Lines joined where one ends in `\`, as bash runs them.
+fn logical(ls: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut open = false;
+    for l in ls {
+        let (text, more) = match l.strip_suffix('\\') {
+            Some(t) => (t.trim_end(), true),
+            None => (l.as_str(), false),
+        };
+        match out.last_mut() {
+            Some(last) if open => {
+                last.push(' ');
+                last.push_str(text);
+            }
+            _ => out.push(text.to_owned()),
+        }
+        open = more;
+    }
+    out
+}
+
+/// The recipes `just gate` runs that compile Rust.
+const GATE_RECIPES: [&str; 8] = [
+    "gate-rust",
+    "gate-repo-tests",
+    "gate-node-rust",
+    "gate-python-rust",
+    "ts-check",
+    "py-check",
+    "py-integration",
+    "rb-check",
+];
+
+/// The gate's lines naming `cargo ` that compile nothing into a target dir.
+const COMPILES_NOTHING: [&str; 3] = [
+    "cargo fetch --locked",
+    "(cd bindings/ruby && cargo fetch --locked)",
+    "mise exec -- cargo fmt --all -- --check",
+];
+
+/// A gate line naming `cargo ` and the cache-warm line that builds what it
+/// builds: a `cargo test` with `--no-run`, the ratchet's `cargo run` as a
+/// `cargo build` of its binary, anything else as it is.
+fn warm_line(gate: &str) -> String {
+    if gate.starts_with("cargo run -q --bin nmax -- ") {
+        "cargo build --bin nmax".to_owned()
+    } else if gate.contains("cargo test ") {
+        format!("{gate} --no-run")
+    } else {
+        gate.to_owned()
+    }
+}
+
 /// `just cache-warm` compiles what the gate compiles into the target dirs
-/// the cargo cache holds, so a PR's gate finds its dependencies built: each
-/// `cargo clippy` of the Rust recipes as they run it, each `cargo test` with
-/// `--no-run`, the Linux targets' check, the ratchet's binary, the node
-/// addon and the python extension in release (the remapped RUSTFLAGS are
-/// the scripts' own), and the ruby workspace's clippy. It runs no test.
+/// the cargo cache holds, so a PR's gate finds its dependencies built: every
+/// gate line naming `cargo ` (each `cargo clippy` as it runs, each `cargo
+/// test` with `--no-run`, the ratchet's binary) unless it compiles nothing,
+/// the Linux targets' check, the node addon (build-addon.mjs, and
+/// ts-fresh-check's napi build into the root target/), the python extension
+/// in release, and the ruby extension (compile.rb's `rake compile`, into
+/// bindings/ruby/target/remapped). It runs no test.
 #[test]
 fn the_cache_warm_recipe_builds_what_the_gate_compiles_and_runs_none_of_it() {
-    let warm = recipe("cache-warm");
+    let warm = logical(&recipe("cache-warm"));
     let mut want: Vec<String> = Vec::new();
-    for r in [
-        "gate-rust",
-        "gate-repo-tests",
-        "gate-node-rust",
-        "gate-python-rust",
-    ] {
+    let mut gate_lines: Vec<String> = Vec::new();
+    for r in GATE_RECIPES {
         let body = recipe(r);
-        let builds: Vec<String> = body
-            .iter()
-            .filter_map(|l| {
-                if l.starts_with("cargo clippy ") {
-                    Some(l.clone())
-                } else if l.starts_with("cargo test ") {
-                    Some(format!("{l} --no-run"))
-                } else {
-                    None
-                }
-            })
-            .collect();
-        assert!(!builds.is_empty(), "{r} builds nothing: {body:?}");
-        want.extend(builds);
+        assert!(!body.is_empty(), "no recipe {r}");
+        let cargo: Vec<&String> = body.iter().filter(|l| l.contains("cargo ")).collect();
+        if r.starts_with("gate-") {
+            assert!(!cargo.is_empty(), "{r} runs no cargo: {body:?}");
+        }
+        for l in cargo {
+            if !COMPILES_NOTHING.contains(&l.as_str()) {
+                want.push(warm_line(l));
+            }
+        }
+        gate_lines.extend(body);
+    }
+    for line in COMPILES_NOTHING {
+        assert!(
+            gate_lines.iter().any(|l| l == line),
+            "no gate line {line:?}"
+        );
     }
     for (r, line) in [
         ("gate-rust", "just linux-targets"),
+        (
+            "ts-check",
+            "mise exec -- bun install --frozen-lockfile --ignore-scripts",
+        ),
         (
             "ts-check",
             "mise exec -- node ../../scripts/build-addon.mjs",
@@ -554,23 +613,33 @@ fn the_cache_warm_recipe_builds_what_the_gate_compiles_and_runs_none_of_it() {
         ),
         (
             "rb-check",
-            "mise exec -- cargo clippy --locked --all-targets -- -D warnings",
+            "BUNDLE_FROZEN=true mise exec -- bundle install --quiet",
         ),
-        (
-            "rb-check",
-            "mise exec -- cargo clippy --locked -p nmax --features local-network --all-targets -- -D warnings",
-        ),
+        ("rb-check", "mise exec -- ruby scripts/compile.rb"),
     ] {
         assert!(recipe(r).iter().any(|l| l == line), "{r} has no {line:?}");
         want.push(line.to_owned());
     }
+    // ts-check runs ts-fresh-check under `mise exec`; its napi build, with no
+    // --target-dir, builds into the root target/.
     assert!(
-        recipe("gate-rust")
+        recipe("ts-check")
             .iter()
-            .any(|l| l.starts_with("cargo run -q --bin nmax -- ")),
-        "gate-rust runs no nmax binary"
+            .any(|l| l == "mise exec -- ../../scripts/ts-fresh-check"),
+        "ts-check runs no ts-fresh-check"
     );
-    want.push("cargo build --bin nmax".to_owned());
+    let script = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/ts-fresh-check"),
+    )
+    .unwrap();
+    let script: Vec<String> = script.lines().map(|l| l.trim().to_owned()).collect();
+    let napi: Vec<String> = logical(&script)
+        .into_iter()
+        .filter(|l| l.starts_with("node_modules/.bin/napi build "))
+        .collect();
+    assert_eq!(napi.len(), 1, "{napi:?}");
+    assert!(!napi[0].contains("--target-dir"), "{}", napi[0]);
+    want.push(format!("mise exec -- {}", napi[0]));
     for line in &want {
         assert!(warm.contains(line), "cache-warm has no {line:?}: {warm:?}");
     }

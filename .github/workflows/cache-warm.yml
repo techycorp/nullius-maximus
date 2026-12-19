@@ -5,7 +5,8 @@
 #   Rubies, which are built from source);
 # - cargo's (target/ and bindings/ruby/target/, as rust-cache keeps them:
 #   the dependencies' builds), filled by `just cache-warm`, which builds
-#   what the gate compiles and runs none of it.
+#   what the gate compiles into those two dirs (the Ruby test bundle's
+#   bindings/ruby/tmp/ isn't cached) and runs none of it.
 # Runs on a push to master that changes a file either key hashes (the root
 # mise config, mise.lock among them; the Cargo manifests and locks, the
 # toolchain files; bindings/python/.python-version) or this file

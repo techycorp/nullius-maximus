@@ -151,13 +151,17 @@ jobs:
         if: failure() || cancelled()
         run: rm -rf "${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
 
-      # Keyed by job and scope: an exact hit never saves, so each scope saves
-      # its own once instead of a narrow run's partial target/ sticking for
-      # every wider one.
+      # One key for every scope, the one cache-warm.yml saves on master with
+      # everything the gate compiles into these two target dirs: a PR whose
+      # key files match master's restores it, an exact hit, and saves
+      # nothing. The hash adds the tool versions the extension crates build
+      # against (mise's Ruby, uv's Python), which rust-cache's own hash
+      # doesn't see. Every step before this one but Scope is cache-warm.yml's
+      # too, so the keys match.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: needs.scope.outputs.suites != ''
         with:
-          key: ${{ needs.scope.outputs.suites }}
+          shared-key: gate-${{ hashFiles('mise.toml', 'mise.lock', 'bindings/python/.python-version') }}
           workspaces: |
             . -> target
             bindings/ruby -> target

@@ -173,6 +173,57 @@ gate-rust:
     gate_step linux-targets just linux-targets
     gate_steps_summary
 
+# What the gate compiles into the target dirs CI's cargo cache holds
+# (target/ and bindings/ruby/target/), built and not run, for
+# .github/workflows/cache-warm.yml: the Rust recipes' clippy runs as they
+# run them, their `cargo test`s with --no-run, the negative cases' clean
+# check, the ratchet's binary, the Linux targets' check, the node addon in
+# release (build-addon.mjs's, and ts-fresh-check's napi build, which lands in
+# target/release), the python extension in release, the ruby extension
+# (compile.rb's `rake compile`, into bindings/ruby/target/remapped) and the
+# ruby workspace's clippy. The Ruby test bundle (build-test-ext.rb) builds
+# in bindings/ruby/tmp/, which the cache doesn't hold, so it skips that.
+# tests/cache_warm_workflow.rs holds its lines to the gate recipes'.
+[doc("build what the gate compiles, running none of it")]
+cache-warm:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    just py-venv
+    cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy -p nmax --all-targets -- -D warnings
+    cargo clippy -p nmax --features source --all-targets -- -D warnings
+    cargo clippy -p nmax --features real --all-targets -- -D warnings
+    cargo clippy -p nmax --features source,real --all-targets -- -D warnings
+    cargo clippy -p nmax-node --all-targets -- -D warnings
+    cargo clippy -p nmax-node --features local-network --all-targets -- -D warnings
+    cargo clippy -p nmax-py --all-targets -- -D warnings
+    cargo clippy -p nmax-py --features local-network --all-targets -- -D warnings
+    cargo test --workspace --no-run
+    cargo test -p nmax --no-run
+    cargo test -p nmax --features source --no-run
+    cargo test -p nmax --features real --test claims --test git --test async_bodies --test readme_example --no-run
+    cargo test -p nullius-maximus --no-run
+    cargo test -p nmax-node --no-run
+    cargo test -p nmax-py --no-run
+    cargo check -q -p nmax-negative --tests
+    cargo build --bin nmax
+    just linux-targets
+    cd "{{justfile_directory()}}/bindings/node"
+    mise exec -- bun install --frozen-lockfile --ignore-scripts
+    mise exec -- node ../../scripts/build-addon.mjs
+    mise exec -- node_modules/.bin/napi build --release --no-const-enum --no-dts-cache \
+      --manifest-path Cargo.toml --package-json-path package.json \
+      --output-dir "$tmp/napi" --dts binding.d.ts >&2
+    cd "{{justfile_directory()}}/bindings/python"
+    mise exec -- uv run --no-sync maturin develop --release --locked --features local-network
+    cd "{{justfile_directory()}}/bindings/ruby"
+    BUNDLE_FROZEN=true mise exec -- bundle install --quiet
+    mise exec -- ruby scripts/compile.rb
+    mise exec -- cargo clippy --locked --all-targets -- -D warnings
+    mise exec -- cargo clippy --locked -p nmax --features local-network --all-targets -- -D warnings
+
 # The TypeScript side: install from the lockfile, the release addon, types,
 # the committed bindings/node/ts/dist and binding.d.ts fresh, the vitest suite
 # under Node, the same suite under Bun (vitest.bun.config.ts: the tests

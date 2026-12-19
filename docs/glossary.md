@@ -66,7 +66,7 @@ Technical: one line per run, and for a claim with several clauses each clause un
 
 **Short:** one fact about a subject that nmax keeps checked.
 
-A sentence such as "an impossible address returns ZERO_RESULTS", tied to the evidence that backs it.
+A sentence such as "an impossible address returns ZERO_RESULTS", tied to the evidence that backs it. When a fact is worth a claim, and what it gets instead when it isn't: [when-to-use-nmax.md](when-to-use-nmax.md).
 
 Technical: an `id`, an `about`, a `statement` and exactly one kind of evidence: a test ([tested claim](#tested-claim)) or quoted sources ([source claim](#source-claim)).
 
@@ -168,7 +168,7 @@ Technical: `fails_if = [worlds]`, or one list per clause, each entry a stand-in 
 
 **Short:** a stand-in that behaves like the real subject, used by ordinary tests.
 
-The stand-in a project's ordinary tests already use instead of the real service. nmax runs the claim's test against it too: if the stand-in drifts from the claim, the claim goes red.
+The stand-in a project's ordinary tests already use instead of the real service. nmax runs the claim's test against it too: if the stand-in drifts from the claim, the claim goes red. A claim names one only where a product test uses that stand-in ([when-to-use-nmax.md](when-to-use-nmax.md), rules of thumb).
 
 Technical: listed in a claim's `faithful = [...]`; the test must pass against each in the [fast tier](#fast-tier).
 
@@ -220,6 +220,14 @@ parameters).
 A claim that sits in a test's comment and in no claims list, so no checker knows it exists.
 
 Technical: in the old `vendor-claims.toml` setup, a test with a `Claim:` header that no `verified_by` names.
+
+### hosted subject
+
+**Short:** a subject we can only reach as someone else's hosted service.
+
+An outside system, such as a payments API or a public data feed, that we can't run a copy of ourselves, so we can't set its state or make it misbehave; [when-to-use-nmax.md](when-to-use-nmax.md) recommends claims for these and ordinary tests for the rest.
+
+Technical: a [subject](#subject) with no instance under our control (in-process, a local program, our own other repository or Docker on localhost); an emulator of one is a [stand-in](#stand-in), not our own instance.
 
 ### injection point
 
@@ -407,6 +415,14 @@ Any file the release might read; only docs, the root crate's tests, the Lean spe
 
 Technical: a tracked path `.github/workflows/release.yml`'s `on.pull_request.paths` keeps (`**`, then named drops); `scripts/release/release-trigger` answers for a change set, and `scripts/release/workflow-check`'s rule 19 refuses dropping a file the release reaches or names ([ADR 0005](decisions/0005-release-dry-run-on-release-inputs.md)).
 
+### relying code
+
+**Short:** the product code that depends on a claim's fact.
+
+The function or method in the product that would break if a claim's fact were false; a claim with none is not worth keeping ([when-to-use-nmax.md](when-to-use-nmax.md), rule 14).
+
+Technical: not a field nmax reads today; named in a claim test's `Relied on by:` header line or a comment ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md), section 4), and a required field in [product.md](product.md)'s backlog item 1.
+
 ### run
 
 **Short:** one execution of a claim's test against one world or the real subject.
@@ -481,7 +497,7 @@ Technical: always on in Python (on `responses`) and Ruby (on webmock), raising `
 
 **Short:** an outside system the code relies on but doesn't define.
 
-What a claim, an assumption or a stand-in is about: a third-party API, the OS, a library, a runtime, or our own other repository. Our own code in the same repository is not a subject; ordinary tests cover it.
+What a claim, an assumption or a stand-in is about: a third-party API, the OS, a library, a runtime, or our own other repository. Our own code in the same repository is not a subject; ordinary tests cover it. Which subjects are worth a claim: [when-to-use-nmax.md](when-to-use-nmax.md).
 
 Technical: named by [`about`](#about); formerly called the [vendor](#vendor).
 

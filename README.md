@@ -10,6 +10,9 @@ against the real system, exact quotes from the system's own docs, or a plain not
 The repository is `nullius-maximus`. The library and its binary are `nmax`. It works in Rust, TypeScript, Python
 and Ruby.
 
+Not every belief needs a claim: [docs/when-to-use-nmax.md](docs/when-to-use-nmax.md) says when one is worth writing,
+and what to do instead when it isn't.
+
 ## Why
 
 A test that runs against a [stand-in](docs/glossary.md#stand-in), such as a fake or a mock, checks your code only
@@ -253,6 +256,7 @@ Each language's guide covers the gate steps, the real tier and the details of th
 ## Documentation
 
 - [docs/product.md](docs/product.md): what nmax does, precisely. Section 10 has the status and the roadmap.
+- [docs/when-to-use-nmax.md](docs/when-to-use-nmax.md): when a claim is worth writing, and what to do instead.
 - [docs/glossary.md](docs/glossary.md): the terms nmax uses.
 - [docs/migrating-from-vendor-claims.md](docs/migrating-from-vendor-claims.md): moving a repository off the old
   `vendor-claims.toml` manifest. The old CLI, `nmax check`, still ships until each repository has moved.

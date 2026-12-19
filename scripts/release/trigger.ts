@@ -4,7 +4,9 @@
 // Only these forms are read, each a row of GitHub's "Patterns to match file
 // paths" (docs.github.com, workflow syntax), so the matching can't drift from
 // GitHub's:
-//   `**`            "The `**` wildcard matches any character including slash (`/`)."
+//   `**`            "The `**` wildcard matches any character including slash (`/`).
+//                   This is the default behavior when you don't use a `path`
+//                   filter." So it matches dot paths (.github/...) too.
 //   `!**.<ext>`     the `'**.js'` row: "Matches all `.js` files in the repository."
 //   `<dir>/**`, `!<dir>/**`  the `docs/**` row: "Any files in the `docs`
 //                   directory and its subdirectories at the root of the repository."
@@ -14,6 +16,11 @@
 // positive match will exclude the path. A matching positive pattern after a
 // negative match will include the path again." So the last matching pattern
 // decides, and a path no pattern matches doesn't run the workflow.
+//
+// The answer assumes a diff within GitHub's limits ("Git diff comparisons"):
+// "If a push contains more than 1,000 commits, the workflow will always run."
+// "If generating the diff times out, the workflow will always run." And past
+// 3,000 changed files, a match outside the first 3,000 doesn't run it.
 
 export type Pattern =
   | { readonly kind: "all"; readonly text: string }

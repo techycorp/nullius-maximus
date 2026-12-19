@@ -5,9 +5,10 @@
 // dry run, by the workflow's (default .github/workflows/release.yml)
 // `on.pull_request.paths` filter, and `skip` when it doesn't
 // (docs/decisions/0005). The matching is scripts/release/trigger.ts's, which
-// takes only the pattern forms quoted there from GitHub's docs. Exits 2 on bad
-// usage, a file that isn't a workflow, or a pattern outside those forms,
-// naming each on stderr. Tested by tests/release_trigger.rs.
+// takes only the pattern forms quoted there from GitHub's docs, and assumes a
+// diff within GitHub's limits (listed there). Exits 2 on bad usage, a file that
+// isn't YAML, one with no `on.pull_request.paths`, or a pattern outside those
+// forms, naming each on stderr. Tested by tests/release_trigger.rs.
 
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";

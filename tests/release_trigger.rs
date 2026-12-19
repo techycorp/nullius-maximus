@@ -203,8 +203,8 @@ fn a_change_to_a_release_input_runs_the_dry_run() {
 }
 
 /// A pattern outside the quoted forms is refused, so the matcher can't
-/// read it differently from GitHub: `*` anywhere but `**`, `?`, `[...]`,
-/// `**/` and a positive directory pattern.
+/// read it differently from GitHub: `*` anywhere but `**`, `?`, `[...]`
+/// and `**/`. `[!]<dir>/**` is one of the forms, kept or dropped.
 #[test]
 fn a_pattern_outside_the_quoted_forms_is_refused() {
     for pattern in [
@@ -226,5 +226,57 @@ fn a_pattern_outside_the_quoted_forms_is_refused() {
             stderr.contains(&format!("{pattern:?}")),
             "{pattern}: {stderr}"
         );
+    }
+}
+
+#[track_caller]
+fn assert_exits_2(out: &Output, says: &str) {
+    assert_eq!(out.status.code(), Some(2), "{}", text(out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains(says), "{stderr}");
+}
+
+fn run_with(args: &[&str]) -> Output {
+    output_within(Command::new(root().join("scripts/release/release-trigger")).args(args))
+}
+
+/// Bad usage exits 2 and says how to call it: no `--paths`, or anything
+/// before it but `--workflow <file>`.
+#[test]
+fn bad_usage_exits_2() {
+    for args in [
+        &[][..],
+        &["src/lib.rs"][..],
+        &["--workflow", "--paths", "src/lib.rs"][..],
+        &["--flow", "x.yml", "--paths", "src/lib.rs"][..],
+        &["--workflow", "x.yml", "y", "--paths", "src/lib.rs"][..],
+    ] {
+        assert_exits_2(&run_with(args), "usage: release-trigger");
+    }
+}
+
+/// A file that isn't a workflow with a pull_request paths filter exits 2,
+/// naming why: not YAML, or no `on.pull_request.paths`.
+#[test]
+fn a_file_without_a_pull_request_paths_filter_exits_2() {
+    let dir = tempfile::tempdir().unwrap();
+    let cases = [
+        ("not-yaml.yml", "on: [unclosed\n", "can't read"),
+        ("plain.txt", "just text\n", "needs a paths list"),
+        (
+            "no-paths.yml",
+            "on:\n  pull_request:\n    branches: [master]\njobs: {}\n",
+            "needs a paths list",
+        ),
+        (
+            "push-paths.yml",
+            "on:\n  push:\n    paths: [\"**\"]\njobs: {}\n",
+            "needs a paths list",
+        ),
+    ];
+    for (name, body, says) in cases {
+        let file = dir.path().join(name);
+        std::fs::write(&file, body).unwrap();
+        assert_exits_2(&trigger(&file, &["src/lib.rs"]), says);
     }
 }

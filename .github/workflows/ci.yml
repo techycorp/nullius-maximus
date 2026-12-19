@@ -156,8 +156,8 @@ jobs:
       # key files match master's restores it, an exact hit, and saves
       # nothing. The hash adds the tool versions the extension crates build
       # against (mise's Ruby, uv's Python), which rust-cache's own hash
-      # doesn't see. Every step before this one is cache-warm.yml's too, so
-      # the keys match.
+      # doesn't see. Every step before this one but Scope is cache-warm.yml's
+      # too, so the keys match.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: needs.scope.outputs.suites != ''
         with:

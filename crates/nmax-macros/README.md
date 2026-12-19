@@ -1,7 +1,7 @@
 # nmax-macros
 
-Part of [nmax](https://github.com/techycorp/nullius-maximus), which checks what your tests believe about the systems you
-don't own: an API, a CLI, a library, the OS.
+Part of [nmax](https://github.com/techycorp/nullius-maximus), which checks what your tests believe about the hosted
+services you can't run yourself, such as a payments API or a public data feed.
 
 This crate is the macros behind `#[nmax::claim]`, `#[nmax::stand_in]`, `#[nmax::perturbation]`, `nmax::source!` and
 `nmax::assumption!`. Use them through the `nmax` crate, which re-exports them.

@@ -11,8 +11,9 @@ guide: [Rust](rust.md), [TypeScript](typescript.md), [Python](python.md), [Ruby]
 
 ## 1. The idea
 
-A test that runs against a stand-in for an outside system (an API, an SDK, a CLI, a database) checks your code only
-against your belief about that system. If the belief is wrong, every test built on it still passes, and the bug ships.
+A test that runs against a stand-in for a hosted service you can't run yourself (a payments API, a public data feed)
+checks your code only against your belief about that service. If the belief is wrong, every test built on it still
+passes, and the bug ships.
 
 nmax makes each belief a **claim**, declared in your test code. A claim's evidence is one of three kinds:
 
@@ -43,11 +44,17 @@ against fixtures generated from that model.
 A **subject** is a system your code relies on but doesn't define: a third-party API or CLI, the OS, a library, or
 another repository of yours. Code in the same repository is not a subject.
 
+nmax accepts any subject, but claims are for a [hosted subject](glossary.md#hosted-subject), one you can only reach as
+someone else's hosted service. What you can run yourself (a library, a local program, your own other repository,
+Docker on localhost) gets ordinary tests, and build and CI infrastructure counts as "works in CI":
+[when-to-use-nmax.md](when-to-use-nmax.md).
+
 You declare a subject once per interface (Rust: `nmax::interface!`; TypeScript, Python, Ruby: `subject`):
 
 - `about`: a non-empty string naming the subject. nmax only compares it for equality. By convention (not checked):
-  `ecosystem:name` for a package (`cargo:tokio`, `npm:ws`, `gem:puma`), `system:part` otherwise (`git:cli`,
-  `github:raw`).
+  `system:part` for a [hosted subject](glossary.md#hosted-subject), such as a payment API (`stripe:payments`), an
+  object store (`s3:objects`), a weather API (`openweather:forecast`) or the GitHub raw-file host nmax's own claims
+  reach (`github:raw`, §7); `ecosystem:name` for a package.
 - `real`: makes the real value. It runs only in the real tier.
 - `unreachable`: makes the unreachable stand-in. It refuses, errors or returns nothing.
 - `version_probe` (optional): answers the real value's version (§3).
@@ -135,7 +142,8 @@ version is always a record.
 
 ### Triage
 
-For each fact your code, a stand-in or a setup relies on, in this order:
+For each fact about a subject that your code, a stand-in or a setup relies on and that is worth a claim
+([when-to-use-nmax.md](when-to-use-nmax.md)), in this order:
 
 1. write a test, making a tested claim;
 2. else find the subject's own words, making a source claim (§4);
@@ -1087,6 +1095,11 @@ an unreachable stand-in, and a control where the rules call for one.
 - `crates/nmax/tests/cargo.rs`: a source claim quoting Cargo's docs on SSH and `net.git-fetch-with-cli`, which a git
   dependency on nmax relies on.
 - Each wrapper has its own claims about its runner and libraries, in its `trusted/` and `claims/` test directories.
+
+Of the claims listed here, only the GitHub ones are about a hosted subject. git, Cargo and the wrappers' runners and
+libraries are local programs and in-process libraries, which §2 gives ordinary tests. nmax keeps them as claims
+anyway: they are its own dogfood, and since nmax accepts any subject, they exercise its checks on facts it really
+relies on.
 
 `just real` runs the real tiers.
 

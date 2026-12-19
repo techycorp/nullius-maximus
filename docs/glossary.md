@@ -4,7 +4,7 @@
 
 **Short:** which subject, and which part of it, something concerns.
 
-A label such as `cargo:googlemaps` that says which outside system a claim, stand-in or assumption is about.
+A label such as `stripe:payments` that says which outside system a claim, stand-in or assumption is about.
 
 Technical: any non-empty string, compared only for equality, by convention `ecosystem:name` for a package and `system:part` otherwise; in Rust it comes from the claim's `interface!`, elsewhere from `subject(…)`.
 

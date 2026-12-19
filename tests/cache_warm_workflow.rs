@@ -7,7 +7,8 @@
 //! cache-warm`, which builds what the gate compiles into them and runs none
 //! of it).
 //! It runs on a push to master that changes either cache's key or the
-//! workflow, and by hand; runs no gate and blocks nothing (no PR trigger).
+//! workflow, weekly, and by hand; runs no gate and blocks nothing (no PR
+//! trigger).
 //! A run that fails or is cancelled up to its other Rubies saves no mise
 //! tools cache (the mise binary's own cache, pinned by sha256, may still be
 //! saved); one that fails or is cancelled anywhere saves no cargo cache.
@@ -178,13 +179,21 @@ fn hashed_files(value: &str) -> Vec<String> {
 }
 
 #[test]
-fn it_runs_on_a_push_to_master_that_changes_a_cache_key_or_by_hand() {
+fn it_runs_on_a_push_to_master_that_changes_a_cache_key_weekly_or_by_hand() {
     let text = warm();
     let ls = lines(&text);
-    // A push, or by hand (workflow_dispatch) to re-warm after an image
-    // change, an eviction or a cache_key_prefix bump.
-    assert_eq!(children(&ls, "on", 0), ["push", "workflow_dispatch"]);
+    // A push; weekly, on master, so an exact hit counts as an access and an
+    // evicted cache is saved again; or by hand (workflow_dispatch) to
+    // re-warm after an image change or a cache_key_prefix bump.
+    assert_eq!(
+        children(&ls, "on", 0),
+        ["push", "schedule", "workflow_dispatch"]
+    );
     let on = block(&ls, "on", 0);
+    assert_eq!(
+        block(&on, "schedule", 2),
+        ["  schedule:", "    - cron: '17 4 * * 1'"]
+    );
     let push = block(&on, "push", 2);
     assert!(push.contains(&"    branches: [master]"), "{push:?}");
     let mut paths = trigger_paths(&text);

@@ -331,6 +331,7 @@ fn the_check_jobs_first_step_fails_unless_scope_succeeded() {
             "        run: |",
             "          echo \"scope: $RESULT; suites: ${SUITES:-none}\"",
             "          [ \"$RESULT\" = success ] || exit 1",
+            "          [ \"${{ matrix.share }}\" != half1 ] || { echo \"TEMP: half1 fails on purpose\"; exit 1; }",
         ]
     );
 }

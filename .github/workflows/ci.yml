@@ -108,6 +108,7 @@ jobs:
         run: |
           echo "scope: $RESULT; suites: ${SUITES:-none}"
           [ "$RESULT" = success ] || exit 1
+          [ "${{ matrix.share }}" != half1 ] || { echo "TEMP: half1 fails on purpose"; exit 1; }
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.scope.outputs[matrix.share] != ''

@@ -1,9 +1,11 @@
 //! `scripts/readme-check`, an always-run check (`just gate-always` and CI's
 //! `scope` job): refuses when a README that a tracked package manifest names
 //! is missing (`readme = "<path>"` in a Cargo.toml or pyproject.toml, a
-//! quoted `README…` in a *.gemspec, each beside its manifest), naming each
-//! `<manifest>: <path>`. A doc change runs no suite (ADR 0004), so this keeps
-//! a docs-only change from dropping a README a package ships.
+//! quoted `README…` in a *.gemspec, each beside its manifest, and a README
+//! entry of the npm list, bindings/node/ts/package-files.txt, resolved from
+//! bindings/node), naming each `<manifest>: <path>`; exits 2 when a tracked
+//! manifest can't be read. A doc change runs no suite (ADR 0004), so this
+//! keeps a docs-only change from dropping a README a package ships.
 
 mod common;
 

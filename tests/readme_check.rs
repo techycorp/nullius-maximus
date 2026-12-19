@@ -102,6 +102,11 @@ fn each_missing_readme_is_named_by_its_manifest() {
     let o = check(d.path());
     assert_eq!(o.status.code(), Some(1), "{}", common::text(&o));
     let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(
+        err.lines().next(),
+        Some("readme-check: a README a packaging file names is missing:"),
+        "{err}"
+    );
     for want in [
         "Cargo.toml: README.md",
         "crates/b/Cargo.toml: docs/intro.md",

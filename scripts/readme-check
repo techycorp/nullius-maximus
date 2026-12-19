@@ -64,6 +64,6 @@ while IFS= read -r -d '' manifest; do
 done <"$list"
 
 if [[ -n $missing ]]; then
-    printf 'readme-check: a README a package manifest names is missing:\n%s' "$missing" >&2
+    printf 'readme-check: a README a packaging file names is missing:\n%s' "$missing" >&2
     exit 1
 fi

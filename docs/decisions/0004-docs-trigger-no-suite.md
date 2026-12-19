@@ -21,16 +21,18 @@ test's suite?
 ## Decision Outcome
 
 Chosen option: "A doc gives no suite: every `*.md`, wherever it is, and everything under `docs/`, `CHANGELOG.md`
-excepted", because it is the user's rule, which they confirmed for this case. This
-reverses the reader-based mapping of #17 and #31. `CHANGELOG.md` keeps `always`: that is the always-run checks
-(`scripts/version-check` reads it), not a suite. Non-doc paths map as before, and a change to docs and code runs the
-code's suites. The mapping and its tradeoff are stated in AGENTS.md, "CI and the gate's suites"; the tests are
-`tests/gate_scope.rs`.
+excepted", because it is the user's rule, which they confirmed for this case. This reverses the reader-based mapping
+of #17 and #31. `CHANGELOG.md` keeps `always`: that is the always-run checks (`scripts/version-check` reads it), not a
+suite. Non-doc paths map as before, and a change to docs and code runs the code's suites. The mapping and its tradeoff
+are stated in AGENTS.md, "CI and the gate's suites"; the tests are `tests/gate_scope.rs` and `tests/readme_check.rs`.
 
 ### Consequences
 
 * Good, because a doc-only PR runs no suite, as the user's rule asks, and the mapping needs no scan of every tracked
   file, no list of files that name a doc without reading it, and no new rule when a test starts reading a doc.
+* Good, because a docs-only change still can't delete or rename a README that a crate, the wheel or the gem ships:
+  `scripts/readme-check`, an always-run check that CI's `scope` job runs on every PR, refuses a README that a tracked
+  `Cargo.toml`, `pyproject.toml` or `*.gemspec` names and that is missing.
 * Bad, because a change to only a doc that a test reads (the README example tests, `docs/python.md`,
-  `docs/product.md`, a README a package ships) runs none of those tests, so a broken example passes CI and surfaces
-  on the next run of that suite, in a later change.
+  `docs/product.md`) runs none of those tests, so a broken example passes CI and surfaces on the next run of that
+  suite, in a later change.

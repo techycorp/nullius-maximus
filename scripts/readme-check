@@ -4,15 +4,17 @@
 # Refuses when a README that a tracked package manifest names is missing
 # from the working tree: a `readme = "<path>"` line in a Cargo.toml or
 # pyproject.toml, or a quoted "README..." in a *.gemspec, each relative to
-# its manifest's directory. Reads the whole repo from its root, whatever the
-# working directory. Names each `<manifest>: <path>` on stderr and exits 1;
-# exits 0 when every one exists; exits 2 outside a git repo or when git
-# can't list the tracked files. A doc change
-# runs no suite (docs/decisions/0004-docs-trigger-no-suite.md), so this
-# always-run check keeps a docs-only change from dropping a README a package
-# ships. Not read: a table-form readme (`readme = { file = ... }`), a
-# Cargo `readme.workspace`, and npm's README, which no manifest here names.
-# Tested by tests/readme_check.rs.
+# its manifest's directory; and a README entry (a path whose last part
+# starts with README) in the npm package's committed file list,
+# bindings/node/ts/package-files.txt, relative to bindings/node, as
+# scripts/pack-check reads it. Reads the whole repo from its root, whatever
+# the working directory. Names each `<manifest>: <path>` on stderr and exits
+# 1; exits 0 when every one exists; exits 2 outside a git repo or when git
+# can't list the tracked files. A doc change runs no suite
+# (docs/decisions/0004-docs-trigger-no-suite.md), so this always-run check
+# keeps a docs-only change from dropping a README a package ships. Not read:
+# a table-form readme (`readme = { file = ... }`) and a Cargo
+# `readme.workspace`. Tested by tests/readme_check.rs.
 set -uo pipefail
 
 if ! top=$(git rev-parse --show-toplevel 2>/dev/null); then
@@ -21,10 +23,16 @@ if ! top=$(git rev-parse --show-toplevel 2>/dev/null); then
 fi
 cd "$top" || exit 2
 
+# The npm package's committed file list, its paths the package dir's, as
+# scripts/pack-check reads them.
+npm_list=bindings/node/ts/package-files.txt
+npm_dir=bindings/node
+
 list=$(mktemp)
 trap 'rm -f "$list"' EXIT
 # git's own error, if any, reaches stderr.
-if ! git ls-files -z -- ':(glob)**/Cargo.toml' ':(glob)**/pyproject.toml' ':(glob)**/*.gemspec' >"$list"; then
+if ! git ls-files -z -- ':(glob)**/Cargo.toml' ':(glob)**/pyproject.toml' ':(glob)**/*.gemspec' \
+    "$npm_list" >"$list"; then
     echo "readme-check: git ls-files failed" >&2
     exit 2
 fi
@@ -33,6 +41,10 @@ missing=
 while IFS= read -r -d '' manifest; do
     dir=$(dirname "$manifest")
     case $manifest in
+    "$npm_list")
+        dir=$npm_dir
+        names=$(grep -E '(^|/)README[^/]*$' "$manifest")
+        ;;
     *.gemspec) names=$(grep -o '"README[^"]*"' "$manifest" | tr -d '"') ;;
     *) names=$(sed -n 's/^readme *= *"\([^"]*\)" *$/\1/p' "$manifest") ;;
     esac

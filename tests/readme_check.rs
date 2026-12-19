@@ -64,12 +64,18 @@ const PYPROJECT: &str = "[project]\nname = \"p\"\nreadme = \"README.md\"\n";
 const GEMSPEC: &str = "Gem::Specification.new do |spec|\n  \
     spec.files = Dir[\"lib/**/*.rb\"] + [\"LICENSE\", \"README.md\"]\nend\n";
 
+/// The npm package's committed file list: its paths are the package dir's,
+/// bindings/node, as scripts/pack-check reads them.
+const NPM_LIST: &str = "bindings/node/ts/package-files.txt";
+const NPM_FILES: &str = "LICENSE\nREADME.md\nts/dist/index.js\n";
+
 /// The manifests every fixture below holds.
-const MANIFESTS: [(&str, &str); 4] = [
+const MANIFESTS: [(&str, &str); 5] = [
     ("Cargo.toml", CARGO),
     ("crates/b/Cargo.toml", CARGO_DOCS),
     ("py/pyproject.toml", PYPROJECT),
     ("rb/x.gemspec", GEMSPEC),
+    (NPM_LIST, NPM_FILES),
 ];
 
 #[test]
@@ -80,6 +86,7 @@ fn every_named_readme_present_passes() {
         ("crates/b/docs/intro.md", "r\n"),
         ("py/README.md", "r\n"),
         ("rb/README.md", "r\n"),
+        ("bindings/node/README.md", "r\n"),
     ]);
     let d = repo(&files);
     let o = check(d.path());
@@ -98,6 +105,7 @@ fn each_missing_readme_is_named_by_its_manifest() {
         "crates/b/Cargo.toml: docs/intro.md",
         "py/pyproject.toml: README.md",
         "rb/x.gemspec: README.md",
+        "bindings/node/ts/package-files.txt: README.md",
     ] {
         assert!(
             err.lines().any(|l| l.trim() == want),
@@ -127,6 +135,29 @@ fn a_readme_is_looked_for_beside_its_manifest() {
         !err.lines().any(|l| l.trim() == "Cargo.toml: README.md"),
         "{err}"
     );
+}
+
+/// The npm list's README is the package dir's, bindings/node/README.md, as
+/// scripts/pack-check resolves the list: one beside the list doesn't count,
+/// and only its README entries are checked.
+#[test]
+fn the_npm_lists_readme_is_the_package_dirs() {
+    let d = repo(&[(NPM_LIST, NPM_FILES), ("bindings/node/ts/README.md", "r\n")]);
+    let o = check(d.path());
+    assert_eq!(o.status.code(), Some(1), "{}", common::text(&o));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        err.lines()
+            .any(|l| l.trim() == "bindings/node/ts/package-files.txt: README.md"),
+        "{err}"
+    );
+    assert!(
+        !err.contains("LICENSE") && !err.contains("ts/dist"),
+        "{err}"
+    );
+    let d = repo(&[(NPM_LIST, NPM_FILES), ("bindings/node/README.md", "r\n")]);
+    let o = check(d.path());
+    assert_eq!(o.status.code(), Some(0), "{}", common::text(&o));
 }
 
 /// Deleted from the working tree but still tracked (a change not yet

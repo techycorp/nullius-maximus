@@ -12,7 +12,7 @@ mod common;
 
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 use std::thread;
@@ -48,6 +48,20 @@ fn a_spawn_holds_the_lock_until_its_child_has_execd() {
     );
 }
 
+/// When the writer thread unwinds (write_exec panicked, perhaps before it
+/// opened the FIFO), opens the FIFO for writing and closes it, so the
+/// test's blocking open and read return (EOF) and the join reports the
+/// panic, instead of the test waiting forever for a writer.
+struct WakeReader(PathBuf);
+
+impl Drop for WakeReader {
+    fn drop(&mut self) {
+        if thread::panicking() {
+            let _ = std::fs::OpenOptions::new().write(true).open(&self.0);
+        }
+    }
+}
+
 #[test]
 fn write_exec_holds_the_lock_while_its_file_is_open_for_writing() {
     let _one = one_at_a_time();
@@ -59,7 +73,10 @@ fn write_exec_holds_the_lock_while_its_file_is_open_for_writing() {
     let text = "#".repeat(1 << 20);
     let writer = {
         let (fifo, text) = (fifo.clone(), text.clone());
-        thread::spawn(move || common::write_exec(&fifo, &text))
+        thread::spawn(move || {
+            let _wake = WakeReader(fifo.clone());
+            common::write_exec(&fifo, &text)
+        })
     };
     let mut reader = std::fs::File::open(Path::new(&fifo)).unwrap();
     let held = common::exec_files_held();

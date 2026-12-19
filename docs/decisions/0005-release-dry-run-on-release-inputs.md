@@ -35,22 +35,23 @@ Chosen option: "Run on every path but those the release never reads: `**`, then 
 the release reaches and names", because a path nobody thought about still runs the dry run, and the drops are checked.
 The filter is `**`, `.github/workflows/release.yml` kept explicitly, then drops for every `*.md` but the root
 `CHANGELOG.md` (`scripts/version-check` reads it), the npm package root's copying, license and licence `.md` files in
-any letter case (npm packs a package root's readme, copying, license and licence files, in any letter case and with
-any extension, whatever `files` says; its README is the one its [packaging file](../glossary.md#packaging-file)
-names) and those in a dir whose files ship, kept again (`crates/`, `src/`, `bindings/python/src/nmax/`,
-`bindings/node/ts/dist/`, `bindings/node/npm/`, `bindings/ruby/exe/`, each by its package's file rule, as `release.yml`
-lists them), then every README a packaging file names, dropped again by its path, then `docs/`, the root crate's
-`tests/`, `spec/`, the `justfile`, `ci.yml`, `cache-warm.yml` and each of the gate's own top-level scripts by name, so
-a new script runs the dry run until it is dropped.
-`scripts/release/workflow-check`'s rule 19 refuses a drop of a file the release reaches or names (from the workflow,
-the scripts it runs and every build tool's entry point, as `scripts/release/reach.ts` follows them; its blind spots are
-listed there), of any file in a dir whose files ship, a new `.md` there included, but a README a packaging file names
-(those `scripts/readme-check --list` prints), or of the npm root's copying, license and licence files, each letter
-case of their `.md` included, and holds the triggers: a push of `v*` tags, a dispatch and this pull request,
-unfiltered but for its paths. The `CHANGELOG.md` re-include is held by `tests/release_trigger.rs`, not by rule 19. The
-matching takes only the forms of GitHub's "Patterns to match file paths", and its "Filter pattern cheat sheet"'s `[]`
-and `*` within a segment, that `scripts/release/trigger.ts` quotes; `scripts/release/release-trigger` answers for a
-change set, and `tests/release_trigger.rs` replays the pushes above and four later ones (#34's and #36's).
+any letter case (npm packs a package root's readme, copying, license and licence files, in any letter case and with any
+extension not ending in `~` or `$`, whatever `files` says; a readme there other than the one its [packaging
+file](../glossary.md#packaging-file) names, such as `README.ja.md`, stays dropped by `!**.md`, so a change to it alone
+skips the dry run until the dispatched one before each tag) and those in a dir whose files ship, kept again (`crates/`,
+`src/`, `bindings/python/src/nmax/`, `bindings/node/ts/dist/`, `bindings/node/npm/`, `bindings/ruby/exe/`, each by its
+package's file rule, as `release.yml` lists them), then every README a packaging file names, dropped again by its path,
+then `docs/`, the root crate's `tests/`, `spec/`, the `justfile`, `ci.yml`, `cache-warm.yml` and each of the gate's own
+top-level scripts by name, so a new script runs the dry run until it is dropped. `scripts/release/workflow-check`'s rule
+19 refuses a drop of a file the release reaches or names (from the workflow, the scripts it runs and every build tool's
+entry point, as `scripts/release/reach.ts` follows them; its blind spots are listed there), of any file in a dir whose
+files ship, a new `.md` there included, but a README a packaging file names (those `scripts/readme-check --list`
+prints), or of the npm root's copying, license and licence files, each letter case of their `.md` included, and holds
+the triggers: a push of `v*` tags, a dispatch and this pull request, unfiltered but for its paths. The `CHANGELOG.md`
+re-include is held by `tests/release_trigger.rs`, not by rule 19. The matching takes only the forms of GitHub's
+"Patterns to match file paths", and its "Filter pattern cheat sheet"'s `[]` and `*` within a segment, that
+`scripts/release/trigger.ts` quotes; `scripts/release/release-trigger` answers for a change set, and
+`tests/release_trigger.rs` replays the pushes above and four later ones (#34's and #36's).
 
 The narrower allow-list fails the other way: a new input it doesn't name skips the dry run. A scope job would make the
 mapping our own tested code, but it adds a job to every pull request and puts a script's output in the tag run's path

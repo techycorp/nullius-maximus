@@ -27,8 +27,8 @@ to fetch with the git executable instead (the source claim in `crates/nmax/tests
 the repository.
 
 nmax's CI (`.github/workflows/ci.yml`) runs the gate, rust suite included, on GitHub-hosted ubuntu-24.04 x86_64 and
-arm64 runners (glibc 2.39) and on macos-latest (arm64), for each pull request whose changes need the suite; green in
-run 49228033716 (2026-12-14). The real tier doesn't run in CI. The gate also type-checks the pure-Rust crates for both
+arm64 runners (glibc 2.39) and on macos-latest (arm64, one of the [macOS halves](glossary.md#macos-half)), for each
+pull request and merge-queue entry whose changes need the suite; green in merge-queue run 50465585018 (2026-12-19). The real tier doesn't run in CI. The gate also type-checks the pure-Rust crates for both
 Linux targets. Windows is not supported.
 
 **Dependency floors.** `nmax-macros` asks for `syn` 3.0.0, `quote` 1.0.35 and `proc-macro2` 1.0.91 or later
@@ -60,15 +60,17 @@ a subject that updates itself, so an update stays green while the evidence holds
 equals the number in the [count file](glossary.md#count-file). It replaces the copied `scripts/assumption-ratchet`.
 Details: [product.md](product.md), section 4a.
 
-Install `nmax` per repository, at the rev the consumer's `Cargo.lock` pins, so the CLI can't drift from the macros.
-A `just` recipe can do this:
+Install `nmax` per repository, at the version the consumer's `Cargo.lock` pins, so the CLI can't drift from the
+macros. The binary is in the `nullius-maximus` crate. A `just` recipe can do this:
 
-1. Read the rev with `cargo pkgid nmax`.
-2. Run `cargo install --locked --git ssh://git@github.com/techycorp/nullius-maximus.git --rev <rev>
-   --config net.git-fetch-with-cli=true --root target/nmax-cli/<rev> nullius-maximus --bin nmax`, and rebuild
-   only when the rev changes.
+1. Read the version with `cargo pkgid nmax`, which ends in `#nmax@<version>` for nmax from crates.io.
+2. Run `cargo install --locked nullius-maximus --version <version> --root target/nmax-cli/<version> --bin nmax`,
+   and rebuild only when the version changes.
 
-`cargo install` ignores the repository's `.cargo/config.toml`, hence the `--config`. In a gate, bind the path first,
+For a git dependency on an unreleased commit, `cargo pkgid nmax` gives the rev instead; install from it with
+`cargo install --locked --git ssh://git@github.com/techycorp/nullius-maximus.git --rev <rev>
+--config net.git-fetch-with-cli=true --root target/nmax-cli/<rev> nullius-maximus --bin nmax`. `cargo install`
+ignores the repository's `.cargo/config.toml`, hence the `--config`. In a gate, bind the path first,
 so a failed build fails the line: `cli="$(just nmax-cli)" && "$cli" ratchet …`. Inside a `$(…)` argument the
 failure is lost. `cargo run` can't run a dependency's binary, so there is no lighter way. A global `just install`
 from this repository works, but is unpinned.

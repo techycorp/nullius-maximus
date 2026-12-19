@@ -55,7 +55,8 @@ a consumer's CI has run them on Linux (below).
 On a Python above 3.14 the install still builds (`requires-python` has no upper bound), but `import nmax` raises
 `ImportError: nmax supports Python 3.10 to 3.14 (pyo3 0.28.2); this is 3.15.0`, with that Python's version.
 
-Tested on darwin-arm64. On Linux, 0.6.0's manylinux x86_64 wheel from PyPI has been seen running in a consumer's CI:
+nmax's gate runs the Python suite, on 3.13.11 with the extension built from the checkout rather than a wheel, on
+darwin-arm64 and, in CI, on Linux x86_64 and arm64 (ubuntu-24.04, glibc 2.39). On Linux, 0.6.0's manylinux x86_64 wheel from PyPI has been seen running in a consumer's CI:
 outpunch PR #10's PY12 claim ("127.0.0.1:1 refuses") ran nmax's fast tier, green, on GitHub's ubuntu-26.04 (image
 20261129.15.1) on each of Python 3.10 to 3.14 (2026-12-13; run 49142529284, job 151170522142 is 3.13's).
 Its [faithful stand-in](glossary.md#faithful-stand-in) is the real port 1, so that run made a real loopback connect.
@@ -154,7 +155,8 @@ section 3.
 ## Developing the wrapper
 
 From the repository root: `just py-check` (the fast loop, in-process tests only), `just py-integration` (every fast
-test, child processes included, under the coverage gate; both run in `just check` when the python suite is in scope) and `just py-real` (run by
+test, child processes included, under the coverage gate; both run in `just check` when the python
+[suite](glossary.md#suite) is in scope) and `just py-real` (run by
 `just real`: nmax's own Python claims in `tests/claims`, the tokio source claim and the install route's claim, under
 `nmax-real-guard`; `HEAD` must be on GitHub).
 

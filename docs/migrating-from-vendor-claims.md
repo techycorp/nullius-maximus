@@ -81,7 +81,8 @@ A repo migrates one language, or one claim, at a time, so `nmax check` and nmax 
   `bindings/node/js/server.ts`, `extconf.rb` and its `.tla` models that way): when their claims move, delete the
   entries; section 4 says where the reliance goes.
 - **Two installs of one binary.** `nmax check` comes from the global install (section 8); Rust's
-  `nmax ratchet` from an install pinned to the consumer's `Cargo.lock` rev ([rust.md](rust.md), "The assumption ratchet"). The pinned
+  `nmax ratchet` from an install pinned to the nmax version, or git rev, the consumer's `Cargo.lock` pins
+  ([rust.md](rust.md), "The assumption ratchet"). The pinned
   install also runs `check`: use it for both, or name in each gate line which `nmax` it runs.
 
 ## 3. Retiring the manifest
@@ -93,7 +94,7 @@ details: product.md §3, §4a and §5):
 
 | Language | [Fast tier](glossary.md#fast-tier) (in the gate) | Assumption ratchet (in the gate) | Real tier (on demand, never in the gate) |
 |---|---|---|---|
-| Rust | `cargo test`: each claim's `<claim>::nmax_fast` | `nmax ratchet [--file F] [cargo test args…]` with the gate's features (`nmax ratchet --features real`), from `nmax` installed at the rev `Cargo.lock` pins: `cli="$(just nmax-cli)" && "$cli" ratchet …` | `cargo test --features real -- ::nmax_real` behind a listing guard; Rust has no guard binary, the recipe is product.md §5, "The empty-run guard" (the crate declares `[features] real = []`) |
+| Rust | `cargo test`: each claim's `<claim>::nmax_fast` | `nmax ratchet [--file F] [cargo test args…]` with the gate's features (`nmax ratchet --features real`), from `nmax` installed at the version `Cargo.lock` pins: `cli="$(just nmax-cli)" && "$cli" ratchet …` | `cargo test --features real -- ::nmax_real` behind a listing guard; Rust has no guard binary, the recipe is product.md §5, "The empty-run guard" (the crate declares `[features] real = []`) |
 | TypeScript | `vitest run --project fast`: `<name> > nmax_fast` | `nmax-ratchet [--file F] [--] [vitest list args]` | `nmax-real-guard -- --project real` (the `real` project sets `NMAX_REAL: "1"` in `test.env`, `allowOnly: false`) |
 | Python | `uv run pytest` (nmax's plugin registers `nmax_fast` items) | `uv run nmax-ratchet [--file F] [pytest args]` | `uv run nmax-real-guard [pytest args]` |
 | Ruby | `bundle exec rspec`, with `require "nmax/rspec"` in `spec_helper` | `bundle exec nmax-ratchet [--file F] [-- rspec args]` | `bundle exec nmax-real-guard [-- rspec args]` |
@@ -121,7 +122,7 @@ What nmax offers today:
 - **The claim's own words.** `statement` (or clauses) and `scope` say what the claim covers and where its setup
   differs from the use that relies on it. Uncovered real use is another claim or an assumption, named in
   [`depends_on`](glossary.md#depends_on).
-- **The claim header on the claim's test.** By the claim header convention, its `Relied on by:` line names the
+- **The claim header on the claim's test.** By the [claim header](glossary.md#claim-header) convention, its `Relied on by:` line names the
   production file, the model or the code path. PY12's claim carries it (`test_claim_run_connection.py`,
   the archive's py-pilot-outpunch patch); C06's says it in its module doc.
 - **A comment at the reliance** naming the claim's test (`path::name`), in the production file or the model: a
@@ -481,8 +482,8 @@ claims are kept off Windows.
 
 ### The normal suites
 
-Claim files sit where the consumer's other tests do, named by the claim-file convention (Rust
-`tests/claim_*.rs`, TypeScript `*.claim.test.ts`, Python `test_claim_*.py`, Ruby `*_claim_spec.rb`), with nmax a
+[Claim files](glossary.md#claim-file) sit where the consumer's other tests do, named by the claim-file convention
+(Rust `tests/claim_*.rs`, TypeScript `*.claim.test.ts`, Python `test_claim_*.py`, Ruby `*_claim_spec.rb`), with nmax a
 Unix-only dev dependency from the public registries ([README](../README.md#install)). The fast tier then runs in the
 ordinary suite and its CI on Linux and macOS, and strict mode (Python, Ruby) covers every test in a session that
 loads nmax. The pilots used this layout, each on a branch never merged.
@@ -570,5 +571,6 @@ is consistent with the repo, 1 with each problem on stderr, and 2 on bad usage.
   with the name, or `def name`; JavaScript and TypeScript `it("name"` or `test("name"` (`test.skip` and the like
   included); Python `def name(` or `async def name(`; Rust `fn name(` or `fn name<`. Any other file type has no test finder.
 - **What it doesn't check:** whether a test can actually fail, and vendor tests that no `[[fake]]` names.
-- **Install:** one global binary per machine, built from a clone of this repository with `just install` into
-  `~/.local/bin`; a consumer's gate calls `nmax check`.
+- **Install:** one global binary per machine: `cargo install --locked nullius-maximus --bin nmax` from crates.io
+  (into `~/.cargo/bin`), or `just install` from a clone of this repository, which runs the whole gate first and
+  copies the binary into `~/.local/bin`; a consumer's gate calls `nmax check`.

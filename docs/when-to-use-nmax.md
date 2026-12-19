@@ -6,7 +6,7 @@ write instead when it isn't. It is for someone deciding whether to adopt nmax, o
 outside systems should become claims.
 
 The rules below are the user's decisions of 2026-12-13, made on two pieces of evidence: outpunch's move onto nmax and
-back off it, and a review of the vendor tests of 14 repositories ("Evidence", below). How nmax checks a claim, once
+back off it, and a review of the legacy tests and claims of 14 repositories ("Evidence", below). How nmax checks a claim, once
 you write one, is in [product.md](product.md); the ideas behind its checks are in [learning-path.md](learning-path.md).
 
 In short: product code is what has to be thoroughly tested. A claim is for a fact that product code relies on about a
@@ -110,7 +110,7 @@ The user's, 2026-12-13.
 14. **Name the code that relies on the fact before keeping a claim.** Valuable-sounding claims often have none:
     "Stripe refuses a card update on a canceled subscription" is moot when the product only updates live
     subscriptions. A good test with no reliance is deleted. nmax has no field for the
-    [relying code](glossary.md#relying-code) today; the claim header's `Relied on by:` line or a comment carries it
+    [relying code](glossary.md#relying-code) today; the [claim header](glossary.md#claim-header)'s `Relied on by:` line or a comment carries it
     ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md), §4), and backlog item 1 in
     [product.md](product.md), §10, would make it a required field.
 

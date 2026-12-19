@@ -270,7 +270,7 @@ The difference matters: a wrong world must end in an assertion failure; an error
   A `StandardError`, `ScriptError` or `SystemStackError` errors the run. Anything else propagates and fails the
   example.
 
-Keep the call to the subject (the **probe**) outside `asserting` and `clause`. A probe that crashes inside one counts
+Keep the call to the subject (the [probe](glossary.md#probe)) outside `asserting` and `clause`. A probe that crashes inside one counts
 as an assertion failure, which can turn a wrong-world run green. The dependent pattern's `r.unwrap()` inside
 `clause(K, …)` is fine only because "r is `Some`" is K's own assertion.
 
@@ -1094,17 +1094,23 @@ an unreachable stand-in, and a control where the rules call for one.
   repository, exit 2 with no `origin`. `crates/nmax/tests/git_hook_vars.rs` checks hook variables can't redirect it.
 - `crates/nmax/tests/cargo.rs`: a source claim quoting Cargo's docs on SSH and `net.git-fetch-with-cli`, which a git
   dependency on nmax relies on.
+- `crates/nmax/tests/registries.rs`: the answers of crates.io, npm, PyPI and RubyGems that the release scripts read
+  (200 for a published version, 404 for a missing one), asked through Bun's fetch as the scripts ask.
+- `crates/nmax/tests/github_actions.rs`: source claims quoting GitHub's docs on dispatching a workflow, which the
+  release workflow's dry run relies on.
+- `crates/nmax/tests/mise.rs`: what the workflows rely on about mise's lockfile (`mise install --locked` refuses a
+  changed sha256, a tool with no entry and a missing lock), with source claims quoting mise and mise-action.
 - Each wrapper has its own claims about its runner and libraries, in its `trusted/` and `claims/` test directories.
 
-Of the claims listed here, only the GitHub ones are about a hosted subject. git, Cargo and the wrappers' runners and
-libraries are local programs and in-process libraries, which §2 gives ordinary tests. nmax keeps them as claims
-anyway: they are its own dogfood, and since nmax accepts any subject, they exercise its checks on facts it really
-relies on.
+Of the claims listed here, the GitHub, GitHub Actions and registry ones are about hosted subjects. git, Cargo, mise
+and the wrappers' runners and libraries are local programs and in-process libraries, which §2 gives ordinary tests.
+nmax keeps them as claims anyway: they are its own dogfood, and since nmax accepts any subject, they exercise its
+checks on facts it really relies on.
 
 `just real` runs the real tiers.
 
-**The trusted base** is the code nmax runs as the judge: a broken judge can't vouch for itself. These facts stay
-plain tests with a `Claim:` / `Fails if:` header: libtest; unwinding and `catch_unwind`
+The [trusted base](glossary.md#trusted-base), the code nmax runs as the judge, stays plain tests with a
+[claim header](glossary.md#claim-header): libtest; unwinding and `catch_unwind`
 (`crates/nmax/tests/toolchain.rs`); rustc's errors; the Lean kernel and `Init`; the HTTP client (against a local
 server; TLS only through `just real`); the HTML parser and the NFC library (hand-written expected outputs); `std`'s
 `OnceLock`; in TypeScript, that vitest's running test knows its own file. The subjects the quote check fetches from are
@@ -1189,8 +1195,9 @@ In the Lean model (§9), not about the code:
 
 **TypeScript**
 
-- nmax needs Node 24 or later (`Error.isError`); loading it on an older Node throws, naming the minimum. Tested on
-  Node 26 and Bun 1.4.4, darwin-arm64, vitest 5.1.0. 0.6.0 from npm has been seen running on Node 24, Linux x64 and
+- nmax needs Node 24 or later (`Error.isError`); loading it on an older Node throws, naming the minimum. nmax's gate
+  tests it on Node 26 and Bun 1.4.4 with vitest 5.1.0, on darwin-arm64 and, in CI, on Linux x86_64 and arm64
+  (ubuntu-24.04, glibc 2.39). 0.6.0 from npm has been seen running on Node 24, Linux x64 and
   macOS arm64, in a consumer's CI (2026-12-13; [typescript.md](typescript.md), "Install"). Bun's differences are in
   [typescript.md](typescript.md).
 - A claim, source claim or assumption registers its tests only in the file that declares it, at its top level, while
@@ -1224,7 +1231,8 @@ In the Lean model (§9), not about the code:
 
 **Python**
 
-- Supported: CPython 3.10 to 3.14, darwin-arm64. Above 3.14, `import nmax` raises `ImportError`.
+- Supported: CPython 3.10 to 3.14, on the wheels' platforms: macOS arm64 and Linux x86_64 and aarch64 (glibc 2.28
+  or later). Above 3.14, `import nmax` raises `ImportError`. Where each has been seen running: [python.md](python.md).
 - A claim, source claim or assumption registers only where a module body declares it. One declared in a function
   another module exports, a class body, a lambda, a callback, a fixture, a hook, a comprehension (3.10 and 3.11), or
   after collection is refused. At the end of collection, a declaration that wasn't collected (rebound, two of one
@@ -1256,7 +1264,8 @@ In the Lean model (§9), not about the code:
 
 **Ruby**
 
-- Ruby 3.1 to 4.0, darwin-arm64. rspec-core `>= 3.13, < 4`.
+- Ruby 3.1 to 4.0, on the platform gems' platforms: arm64-darwin, and x86_64-linux and aarch64-linux (glibc 2.31 or
+  later). rspec-core `>= 3.13, < 4`. Where each has been seen running: [ruby.md](ruby.md).
 - Each declaration defines its own top-level group, keyed by its file's real path, line, kind and ID, so a support file
   loaded twice registers once. This uses a private rspec-core API, `loaded_spec_files` (tested on rspec-core 3.13.7);
   without it nmax refuses the declaration. The `--only-failures` check is in [ruby.md](ruby.md).
@@ -1316,7 +1325,7 @@ rejected; the fixtures must regenerate byte for byte. `just mutants` plants deli
 its named theorem. Neither runs in `just check`, which is too slow for them; `just check` only checks that the Rust
 core agrees with the committed fixtures.
 
-**Lean to Rust.** `spec/lean/fixtures/validate.json` and `verdict.json` (format v4). `nmax-core`'s tests read both,
+**Lean to Rust.** `spec/lean/fixtures/validate.json` and `verdict.json` (format v5). `nmax-core`'s tests read both,
 refuse any other format, and must agree on every case. The fixtures cover two-clause claims (one with `needs`, one with
 a perturbation-only clause). A three-clause `needs` chain is covered in Lean by `fast_live` and in Rust by unit tests.
 
@@ -1333,10 +1342,10 @@ a perturbation-only clause). A three-clause `needs` chain is covered in Lean by 
 | Ruby wrapper, on RSpec | built |
 | Strict mode and own-code stand-ins | built in Python and Ruby; Rust and TypeScript have none |
 | Stand-in arguments | not built |
-| Platforms | darwin-arm64; 0.6.0's x86_64 Linux wheel, gem and npm package seen running in a consumer's CI (2026-12-13: [python.md](python.md), [ruby.md](ruby.md), [typescript.md](typescript.md)); Windows not supported |
+| Platforms | packages for darwin-arm64 and for Linux x86_64 and arm64 (glibc); nmax's gate runs on darwin-arm64 and, in CI, on Linux x86_64 and arm64; 0.6.0's x86_64 Linux wheel, gem and npm package seen running in a consumer's CI (2026-12-13: [python.md](python.md), [ruby.md](ruby.md), [typescript.md](typescript.md)); Windows not supported |
 | Packages | on crates.io, npm, PyPI and RubyGems since 0.6.0 (2026-12-13); install as the [README](../README.md#install) says |
 | Old CLI (`nmax check` over `vendor-claims.toml`) | still ships, until repositories have moved off it ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md)) |
-| CI | pull requests run the gate's suites they need on GitHub-hosted Linux (x86_64, arm64) and macOS; `just check` runs it locally ([building.md](building.md)) |
+| CI | pull requests and the merge queue run the gate's [suites](glossary.md#suite) a change needs on GitHub-hosted Linux (x86_64, arm64) and macOS (the [macOS halves](glossary.md#macos-half)); the merge queue's run checks the PR applied to master and the entries ahead of it; `just check` runs the gate locally ([building.md](building.md)) |
 | TLA+ | not scheduled |
 
 Each release is in [CHANGELOG.md](../CHANGELOG.md).
@@ -1353,7 +1362,7 @@ Each release is in [CHANGELOG.md](../CHANGELOG.md).
      consumer's codebase that depends on the fact.
    - The field is required: `nmax check` refuses a claim with no relying code.
    - Ideally the check confirms the named symbol exists.
-   - Why: in a survey of 14 repos' vendor tests, many claims that sounded valuable (e.g. Stripe "a canceled
+   - Why: in a survey of 14 repos' legacy tests and claims, many claims that sounded valuable (e.g. Stripe "a canceled
      subscription refuses a card update") had no product code relying on them, because the product guards against
      both outcomes. That stays invisible until someone reads the code, and it misled both the user and the reviewers
      about what to keep.
@@ -1367,16 +1376,3 @@ Each release is in [CHANGELOG.md](../CHANGELOG.md).
        points back. Product code carries no nmax markers.
    - Known limit: the check proves the symbol exists, not that it actually depends on the fact. That stays the
      [author's word](glossary.md#authors-word), but having to name the code forces the author to look.
-2. **Done (2026-12-18): every test that writes an executable and then runs it holds the
-   [write/spawn lock](glossary.md#writespawn-lock)** (recorded 2026-12-13). A flaky-test design item.
-   - `tests/claim_actionlint.rs`, `tests/gate_suites.rs`, `tests/path_check.rs`, `tests/placeholders.rs` and
-     `tests/release_artifacts.rs` wrote an executable and spawned it without the lock `tests/common` provides; so
-     did `tests/registry_scripts.rs`, whose writes held it but whose spawns didn't. They now write with
-     `write_exec` and spawn with `spawn` or `output_within`.
-   - That is the pattern behind the ETXTBSY ("Text file busy") flakes, fixed for the mise tests in #22 and seen again
-     in `tests/path_check.rs`: a child forked while another thread of the test binary has the file open for writing
-     keeps that descriptor until its exec, and running the file meanwhile fails.
-   - `tests/write_spawn_lock.rs` pins the lock's contract; `tests/write_spawn_guard.rs` fails when a test makes a
-     file executable outside `tests/common`, or a binary that calls `write_exec` spawns another way.
-   - In the same change, CI's `scope` job runs `scripts/conflict-check`, so a docs-only PR, whose check jobs skip
-     the gate, still runs it.

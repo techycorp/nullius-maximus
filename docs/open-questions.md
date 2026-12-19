@@ -6,6 +6,9 @@ their answer.
 This is a new series, numbered from Q1, distinct from the private archive's Q1-Q96, which live docs still cite (e.g.
 Q92, Q63, Q48). Refer to those as "archive Q92", and to these by their plain label.
 
+Q1 to Q6 are below. From Q7 on, each question is its own file, under `docs/questions/open/` while open and
+`docs/questions/closed/` once answered: [Q7](questions/closed/Q7-subject-framing.md), closed.
+
 ## Open
 
 None.

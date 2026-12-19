@@ -239,6 +239,25 @@ fn the_gate_step_runs_the_scoped_suites() {
     );
 }
 
+/// Only a pull request's run saves the cargo cache. A merge group's run is
+/// on its own one-off `gh-readonly-queue/...` ref, which no later run can
+/// restore from, so its save would only churn the repo's cache space
+/// (ADR 0006). It still restores.
+#[test]
+fn only_a_pull_requests_run_saves_the_cargo_cache() {
+    let text = workflow();
+    let ls = lines(&text);
+    let cache = steps(&block(&ls, "check", 2))
+        .into_iter()
+        .find(|s| field(s, "uses").is_some_and(|u| u.starts_with("Swatinem/rust-cache@")))
+        .expect("a rust-cache step");
+    assert_eq!(
+        field(&cache, "save-if"),
+        Some("${{ github.event_name == 'pull_request' }}"),
+        "{cache:?}"
+    );
+}
+
 /// Nothing in the workflow turns a failure green: `continue-on-error`
 /// anywhere (on scope, a failed mapping would leave the scope empty and
 /// every check green); a `shell:` or `defaults:` that drops `-e` or runs

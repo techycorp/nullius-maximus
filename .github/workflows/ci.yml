@@ -164,6 +164,7 @@ jobs:
         if: needs.scope.outputs.suites != ''
         with:
           key: ${{ needs.scope.outputs.suites }}
+          save-if: ${{ github.event_name == 'pull_request' }}
           workspaces: |
             . -> target
             bindings/ruby -> target

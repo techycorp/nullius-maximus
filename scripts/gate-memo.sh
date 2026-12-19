@@ -13,7 +13,9 @@
 # is recorded only if the tree is still clean and the same at the end. A
 # tree changed during the run and changed back before its end is recorded:
 # only the start and the end are compared.
-# NMAX_GATE_FORCE=1 runs a tree that already passed.
+# NMAX_GATE_FORCE=1 runs a tree that already passed. On a skip it calls the
+# recipe's `gate_memo_skipped` first, when there is one (the gate's shows its
+# steps as skipped).
 
 _gate_memo_recipe=$1
 _gate_memo_file="$(git rev-parse --path-format=absolute --git-common-dir)/nmax-gate-green"
@@ -29,6 +31,7 @@ if _gate_memo_tree=$(_gate_memo_clean_tree); then
         grep -qxF "$_gate_memo_recipe $_gate_memo_tree" "$_gate_memo_file" 2>/dev/null; then
         printf 'gate-memo: %s already passed on tree %s; skipped (NMAX_GATE_FORCE=1 runs it)\n' \
             "$_gate_memo_recipe" "$_gate_memo_tree" >&2
+        if declare -F gate_memo_skipped >/dev/null; then gate_memo_skipped; fi
         exit 0
     fi
 else

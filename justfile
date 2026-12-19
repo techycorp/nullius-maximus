@@ -45,7 +45,8 @@ check-all:
 # with it, its workspace-wide clippy and tests cover them. A suite set
 # already passed on this tree is skipped (scripts/gate-memo.sh, keyed by the
 # suites; NMAX_GATE_FORCE=1 runs it anyway). NMAX_GATE_DRY_RUN=1 prints the
-# plan and runs nothing.
+# plan and runs nothing. Each step, and each sub-step a suite recipe times,
+# prints its time; a summary ends the run (scripts/gate-steps.sh).
 [doc("run the always-run checks and the named suites")]
 gate *suites:
     #!/usr/bin/env bash
@@ -80,12 +81,18 @@ gate *suites:
         printf 'gate: just %s\n' "${plan[@]}" >&2
         exit 0
     fi
+    source "{{justfile_directory()}}/scripts/gate-steps.sh"
+    gate_memo_skipped() {
+        for r in "${plan[@]}"; do gate_step_skip "$r" "gate memo"; done
+        gate_steps_summary
+    }
     source "{{justfile_directory()}}/scripts/gate-memo.sh" "gate always${names:+ $names}"
     for r in "${plan[@]}"; do
         echo "gate: just $r" >&2
-        just "$r"
+        gate_step "$r" just "$r"
     done
     gate_memo_record
+    gate_steps_summary
 
 # Run by every gate: the format check (the root workspace's crates, the node
 # and python bindings' included), committed conflict markers
@@ -96,12 +103,14 @@ gate *suites:
 gate-always:
     #!/usr/bin/env bash
     set -euo pipefail
-    cargo fmt --all -- --check
-    scripts/conflict-check
-    scripts/readme-check
-    scripts/actionlint
+    source "{{justfile_directory()}}/scripts/gate-steps.sh" gate-always
+    gate_step fmt cargo fmt --all -- --check
+    gate_step conflict-check scripts/conflict-check
+    gate_step readme-check scripts/readme-check
+    gate_step actionlint scripts/actionlint
     # The first `version = ` line of Cargo.toml is [workspace.package]'s.
-    mise exec -- scripts/version-check "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
+    gate_step version-check mise exec -- scripts/version-check "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
+    gate_steps_summary
 
 # The root crate's tests (tests/*.rs: the scripts', the repo-wide metadata's
 # and the gate's own), for a gate without the rust suite.
@@ -114,19 +123,23 @@ gate-repo-tests:
 gate-node-rust:
     #!/usr/bin/env bash
     set -euo pipefail
-    cargo clippy -p nmax-node --all-targets -- -D warnings
-    cargo clippy -p nmax-node --features local-network --all-targets -- -D warnings
-    cargo test -p nmax-node
+    source "{{justfile_directory()}}/scripts/gate-steps.sh" gate-node-rust
+    gate_step clippy cargo clippy -p nmax-node --all-targets -- -D warnings
+    gate_step clippy-local-network cargo clippy -p nmax-node --features local-network --all-targets -- -D warnings
+    gate_step test cargo test -p nmax-node
+    gate_steps_summary
 
 # The python binding's crate (nmax-py), for a gate without the rust suite.
 [doc("run clippy and the tests of the python binding's crate")]
 gate-python-rust:
     #!/usr/bin/env bash
     set -euo pipefail
-    just py-venv
-    cargo clippy -p nmax-py --all-targets -- -D warnings
-    cargo clippy -p nmax-py --features local-network --all-targets -- -D warnings
-    cargo test -p nmax-py
+    source "{{justfile_directory()}}/scripts/gate-steps.sh" gate-python-rust
+    gate_step py-venv just py-venv
+    gate_step clippy cargo clippy -p nmax-py --all-targets -- -D warnings
+    gate_step clippy-local-network cargo clippy -p nmax-py --features local-network --all-targets -- -D warnings
+    gate_step test cargo test -p nmax-py
+    gate_steps_summary
 
 # The rust suite: clippy (with its feature sets) and tests over every crate
 # in the workspace, deps-check, crate-files, the THIRD-PARTY-NOTICES check
@@ -136,27 +149,29 @@ gate-python-rust:
 gate-rust:
     #!/usr/bin/env bash
     set -euo pipefail
-    just py-venv
-    cargo clippy --workspace --all-targets -- -D warnings
-    cargo clippy -p nmax --all-targets -- -D warnings
-    cargo clippy -p nmax --features source --all-targets -- -D warnings
-    cargo clippy -p nmax --features real --all-targets -- -D warnings
-    cargo clippy -p nmax --features source,real --all-targets -- -D warnings
-    cargo clippy -p nmax-node --features local-network --all-targets -- -D warnings
-    cargo clippy -p nmax-py --features local-network --all-targets -- -D warnings
-    cargo test --workspace
-    cargo test -p nmax
-    cargo test -p nmax --features source
-    cargo test -p nmax --features real --test claims --test git --test async_bodies --test readme_example
-    scripts/deps-check
-    just crate-files
+    source "{{justfile_directory()}}/scripts/gate-steps.sh" gate-rust
+    gate_step py-venv just py-venv
+    gate_step clippy-workspace cargo clippy --workspace --all-targets -- -D warnings
+    gate_step clippy-nmax cargo clippy -p nmax --all-targets -- -D warnings
+    gate_step clippy-nmax-source cargo clippy -p nmax --features source --all-targets -- -D warnings
+    gate_step clippy-nmax-real cargo clippy -p nmax --features real --all-targets -- -D warnings
+    gate_step clippy-nmax-source-real cargo clippy -p nmax --features source,real --all-targets -- -D warnings
+    gate_step clippy-node-local-network cargo clippy -p nmax-node --features local-network --all-targets -- -D warnings
+    gate_step clippy-py-local-network cargo clippy -p nmax-py --features local-network --all-targets -- -D warnings
+    gate_step test-workspace cargo test --workspace
+    gate_step test-nmax cargo test -p nmax
+    gate_step test-nmax-source cargo test -p nmax --features source
+    gate_step test-nmax-real cargo test -p nmax --features real --test claims --test git --test async_bodies --test readme_example
+    gate_step deps-check scripts/deps-check
+    gate_step crate-files just crate-files
     # notices-check reads every target's crates offline; a cold cache holds the host's only.
-    cargo fetch --locked
-    (cd bindings/ruby && cargo fetch --locked)
-    mise exec -- scripts/notices
-    cargo run -q --bin nmax -- ratchet --features nmax/source,nmax/real
-    just negative
-    just linux-targets
+    gate_step fetch cargo fetch --locked
+    gate_step fetch-ruby bash -c 'cd bindings/ruby && cargo fetch --locked'
+    gate_step notices mise exec -- scripts/notices
+    gate_step ratchet cargo run -q --bin nmax -- ratchet --features nmax/source,nmax/real
+    gate_step negative just negative
+    gate_step linux-targets just linux-targets
+    gate_steps_summary
 
 # The TypeScript side: install from the lockfile, the release addon, types,
 # the committed bindings/node/ts/dist and binding.d.ts fresh, the vitest suite
@@ -175,17 +190,19 @@ gate-rust:
 ts-check:
     #!/usr/bin/env bash
     set -euo pipefail
-    mise exec -- bun install --frozen-lockfile --ignore-scripts
-    mise exec -- node ../../scripts/build-addon.mjs
-    mise exec -- node_modules/.bin/tsc -p tsconfig.json
-    mise exec -- ../../scripts/ts-fresh-check
-    mise exec -- node_modules/.bin/vitest run
-    mise exec -- bun --bun node_modules/vitest/vitest.mjs run --config vitest.bun.config.ts
-    mise exec -- node ../../scripts/ts-negative-check.mjs
-    mise exec -- node ../../scripts/ts-red-check.mjs
-    mise exec -- node ts/dist/bin/nmax-ratchet.js --file ts/nmax-assumptions
-    mise exec -- ../../scripts/pack-check
-    mise exec -- ../../scripts/npm-platform-check
+    source "{{justfile_directory()}}/scripts/gate-steps.sh" ts-check
+    gate_step install mise exec -- bun install --frozen-lockfile --ignore-scripts
+    gate_step addon mise exec -- node ../../scripts/build-addon.mjs
+    gate_step tsc mise exec -- node_modules/.bin/tsc -p tsconfig.json
+    gate_step fresh-check mise exec -- ../../scripts/ts-fresh-check
+    gate_step vitest mise exec -- node_modules/.bin/vitest run
+    gate_step vitest-bun mise exec -- bun --bun node_modules/vitest/vitest.mjs run --config vitest.bun.config.ts
+    gate_step negative mise exec -- node ../../scripts/ts-negative-check.mjs
+    gate_step red mise exec -- node ../../scripts/ts-red-check.mjs
+    gate_step ratchet mise exec -- node ts/dist/bin/nmax-ratchet.js --file ts/nmax-assumptions
+    gate_step pack-check mise exec -- ../../scripts/pack-check
+    gate_step npm-platform-check mise exec -- ../../scripts/npm-platform-check
+    gate_steps_summary
 
 # The Ruby side, from bindings/ruby/ with NMAX_REAL unset, every Ruby step
 # through `mise exec --`: a frozen bundle install, the extension compiled for
@@ -203,31 +220,33 @@ ts-check:
 rb-check:
     #!/usr/bin/env bash
     set -euo pipefail
+    source "{{justfile_directory()}}/scripts/gate-steps.sh" rb-check
     unset NMAX_REAL
     cd bindings/ruby
-    BUNDLE_FROZEN=true mise exec -- bundle install --quiet
-    mise exec -- ruby scripts/compile.rb
-    mise exec -- bundle exec ruby scripts/build-test-ext.rb
-    mise exec -- cargo fmt --all -- --check
-    mise exec -- cargo clippy --locked --all-targets -- -D warnings
-    mise exec -- cargo clippy --locked -p nmax --features local-network --all-targets -- -D warnings
-    ../../scripts/lock-agree
-    mise exec -- bundle exec rspec
-    mise exec -- bundle exec rspec --tag test_bundle spec/test_bundle
-    mise exec -- bundle exec ruby scripts/red-check.rb
-    mise exec -- bundle exec rspec spec/claims
-    mise exec -- bundle exec exe/nmax-ratchet --file nmax-assumptions -- spec/claims
-    mise exec -- bundle exec rubocop
-    mise exec -- ruby scripts/other_rubies.rb --syntax 3.1.7 --pure 3.1.7 --pure 4.0.9
+    BUNDLE_FROZEN=true gate_step bundle-install mise exec -- bundle install --quiet
+    gate_step compile mise exec -- ruby scripts/compile.rb
+    gate_step test-ext mise exec -- bundle exec ruby scripts/build-test-ext.rb
+    gate_step fmt mise exec -- cargo fmt --all -- --check
+    gate_step clippy mise exec -- cargo clippy --locked --all-targets -- -D warnings
+    gate_step clippy-local-network mise exec -- cargo clippy --locked -p nmax --features local-network --all-targets -- -D warnings
+    gate_step lock-agree ../../scripts/lock-agree
+    gate_step rspec mise exec -- bundle exec rspec
+    gate_step rspec-test-bundle mise exec -- bundle exec rspec --tag test_bundle spec/test_bundle
+    gate_step red mise exec -- bundle exec ruby scripts/red-check.rb
+    gate_step rspec-claims mise exec -- bundle exec rspec spec/claims
+    gate_step ratchet mise exec -- bundle exec exe/nmax-ratchet --file nmax-assumptions -- spec/claims
+    gate_step rubocop mise exec -- bundle exec rubocop
+    gate_step other-rubies mise exec -- ruby scripts/other_rubies.rb --syntax 3.1.7 --pure 3.1.7 --pure 4.0.9
     out=$(mktemp -d)
     trap 'rm -rf "$out"' EXIT
     # The fallback gem builds anywhere. The arm64-darwin gem builds natively on
     # macOS; the Linux gems build in rb-sys-dock's containers in the release
     # workflow, then scripts/repack-gem.rb.
-    mise exec -- ruby scripts/build-gem.rb --fallback --out "$out"
+    gate_step gem-fallback mise exec -- ruby scripts/build-gem.rb --fallback --out "$out"
     if [ "$(uname -s)" = Darwin ]; then
-        mise exec -- ruby scripts/build-gem.rb --abis 3.3.5 --out "$out"
+        gate_step gem-darwin mise exec -- ruby scripts/build-gem.rb --abis 3.3.5 --out "$out"
     fi
+    gate_steps_summary
 
 # The arm64-darwin gem (a bundle per Ruby in bindings/ruby/ruby-abis.txt) into
 # bindings/ruby/pkg.
@@ -263,16 +282,18 @@ py-venv:
 py-check:
     #!/usr/bin/env bash
     set -euo pipefail
-    just py-venv
-    mise exec -- uv run --no-sync maturin develop --release --locked --features local-network
-    mise exec -- uv run --no-sync ruff format --check
-    mise exec -- uv run --no-sync ruff check
-    mise exec -- uv run --no-sync mypy
-    mise exec -- uv run --no-sync basedpyright
-    mise exec -- uv run --no-sync pytest -m "not child" --inline-snapshot=disable
-    mise exec -- uv run --no-sync python scripts/py-negative-check.py
-    mise exec -- uv run --no-sync python scripts/py-red-check.py
-    mise exec -- uv run --no-sync nmax-ratchet --file nmax-assumptions
+    source "{{justfile_directory()}}/scripts/gate-steps.sh" py-check
+    gate_step py-venv just py-venv
+    gate_step maturin mise exec -- uv run --no-sync maturin develop --release --locked --features local-network
+    gate_step ruff-format mise exec -- uv run --no-sync ruff format --check
+    gate_step ruff mise exec -- uv run --no-sync ruff check
+    gate_step mypy mise exec -- uv run --no-sync mypy
+    gate_step basedpyright mise exec -- uv run --no-sync basedpyright
+    gate_step pytest mise exec -- uv run --no-sync pytest -m "not child" --inline-snapshot=disable
+    gate_step negative mise exec -- uv run --no-sync python scripts/py-negative-check.py
+    gate_step red mise exec -- uv run --no-sync python scripts/py-red-check.py
+    gate_step ratchet mise exec -- uv run --no-sync nmax-ratchet --file nmax-assumptions
+    gate_steps_summary
 
 # The Python side's whole fast suite, the `child` modules (child pytests,
 # Pythons and builds) included, with branch coverage: the one run that sees
@@ -283,9 +304,11 @@ py-check:
 py-integration:
     #!/usr/bin/env bash
     set -euo pipefail
-    just py-venv
-    mise exec -- uv run --no-sync maturin develop --release --locked --features local-network
-    mise exec -- uv run --no-sync pytest --cov --inline-snapshot=disable
+    source "{{justfile_directory()}}/scripts/gate-steps.sh" py-integration
+    gate_step py-venv just py-venv
+    gate_step maturin mise exec -- uv run --no-sync maturin develop --release --locked --features local-network
+    gate_step pytest-cov mise exec -- uv run --no-sync pytest --cov --inline-snapshot=disable
+    gate_steps_summary
 
 # nmax's own Python claims in tests/claims, the tokio source claim (network)
 # and the install route's claim (SSH to GitHub, gh, network, minutes of cold

@@ -369,7 +369,8 @@ fn this_repo_passes() {
     assert_eq!(common::text(&o), "");
 }
 
-/// `just gate-always`, the always-run checks every gate runs first, runs it.
+/// `just gate-always`, the always-run checks every gate runs first, runs it,
+/// as a timed step (`gate_step <name> scripts/readme-check`).
 #[test]
 fn the_always_run_checks_run_it() {
     let o = common::output_within(
@@ -382,7 +383,10 @@ fn the_always_run_checks_run_it() {
     assert!(o.status.success(), "{}", common::text(&o));
     let recipe = String::from_utf8_lossy(&o.stdout);
     assert!(
-        recipe.lines().any(|l| l.trim() == "scripts/readme-check"),
+        recipe.lines().any(|l| {
+            let words: Vec<&str> = l.split_whitespace().collect();
+            matches!(words[..], ["gate_step", _, "scripts/readme-check"])
+        }),
         "{recipe}"
     );
 }

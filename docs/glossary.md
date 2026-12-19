@@ -253,6 +253,14 @@ A language for writing mathematical proofs that a computer checks; nmax's rules 
 
 Technical: Lean 4 under `spec/lean`, built by `just spec`.
 
+### macOS half
+
+**Short:** one of the two CI jobs that share the macOS gate.
+
+The macOS check runs as two jobs at once, each with about half of the test suites a change needs, so it ends sooner; one more job reports them together under the required check's name.
+
+Technical: `check (macos-latest, 1 of 2)` (the `rust` and `node` suites, or `always` alone) and `check (macos-latest, 2 of 2)` (`python` and `ruby`) in `ci.yml`'s check matrix, each running `just gate` with its share from `scripts/gate-split`; the `macos` job reports `check (macos-latest)`, green only when every check job is ([ADR 0007](decisions/0007-split-the-macos-check.md)).
+
 ### manifest
 
 **Short:** the legacy `vendor-claims.toml`, which the old `nmax check` validates.

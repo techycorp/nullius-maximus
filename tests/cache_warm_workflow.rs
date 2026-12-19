@@ -70,7 +70,7 @@ mod workflow;
 
 use std::path::Path;
 
-use workflow::{block, children, field, lines, steps};
+use workflow::{block, children, field, include, lines, steps};
 
 const MISE_KEY_FILES: [&str; 35] = [
     ".config/mise/conf.d/*.toml",
@@ -222,8 +222,9 @@ fn it_runs_on_a_push_to_master_that_changes_a_cache_key_weekly_or_by_hand() {
     }
 }
 
-/// The check job's own condition, which the warm job has no `scope` job for.
-const SCOPED: &str = "needs.scope.outputs.suites != ''";
+/// The check job's own condition (its share of the scope isn't empty), which
+/// the warm job has no `scope` job for.
+const SCOPED: &str = "needs.scope.outputs[matrix.share] != ''";
 
 /// A step's lines without the scope condition, for comparing a check job's
 /// step with the warm job's: an `if:` that is only that condition goes, one
@@ -306,8 +307,40 @@ fn its_steps_up_to_the_cargo_cache_are_the_check_jobs() {
             _ => assert_eq!(cond, None, "{s:?}"),
         }
     }
-    // The same runners, each with the same pinned binary checksum.
-    assert_eq!(block(&job, "strategy", 4), block(&check, "strategy", 4));
+    // The same runners, each with the same pinned binary checksum, and one
+    // warm per runner: the macOS halves share a runner, and so one cache.
+    let warm_strategy = block(&job, "strategy", 4);
+    assert!(
+        warm_strategy.contains(&"      fail-fast: false"),
+        "{warm_strategy:?}"
+    );
+    let warm_runners: Vec<&str> = warm_strategy
+        .iter()
+        .find_map(|l| l.strip_prefix("        os: ["))
+        .and_then(|l| l.strip_suffix(']'))
+        .expect("an os list")
+        .split(", ")
+        .collect();
+    let mut check_runners: Vec<(&str, &str)> = Vec::new();
+    for item in include(&check) {
+        assert!(item.len() >= 2, "{item:?}");
+        let pair = (item[0], item[1]);
+        assert_eq!((pair.0.0, pair.1.0), ("os", "mise_sha256"), "{item:?}");
+        if !check_runners.contains(&(pair.0.1, pair.1.1)) {
+            check_runners.push((pair.0.1, pair.1.1));
+        }
+    }
+    let warm_sums: Vec<(&str, &str)> = include(&job)
+        .iter()
+        .map(|item| {
+            let keys: Vec<&str> = item.iter().map(|(k, _)| *k).collect();
+            assert_eq!(keys, ["os", "mise_sha256"], "{item:?}");
+            (item[0].1, item[1].1)
+        })
+        .collect();
+    assert_eq!(warm_sums, check_runners);
+    let runners: Vec<&str> = check_runners.iter().map(|(r, _)| *r).collect();
+    assert_eq!(warm_runners, runners);
 }
 
 /// The check job's mise steps and the other Rubies, line for line: the
@@ -349,6 +382,12 @@ fn the_cargo_cache_has_one_key_for_every_scope_and_the_warm() {
     assert_eq!(
         field(&cargo, "shared-key"),
         Some("gate-${{ hashFiles('mise.toml', 'mise.lock', 'bindings/python/.python-version') }}"),
+        "{cargo:?}"
+    );
+    // Nothing in it but its condition differs between check jobs on one
+    // runner: the two macOS halves restore the same cache.
+    assert!(
+        bare(&cargo).iter().all(|l| !l.contains("matrix.")),
         "{cargo:?}"
     );
     // Each hashed file exists, and a push to master that changes it

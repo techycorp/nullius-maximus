@@ -1,8 +1,9 @@
 # nmax for Python
 
-nmax checks what your tests believe about systems you don't own. You write each belief as a claim in
-your pytest suite. nmax then checks the evidence for it: a test against the real system, exact quotes
-from the system's own docs, or a plain note that the belief is only an assumption.
+nmax checks what your tests believe about hosted services you can't run yourself, such as a payments
+API or a public data feed. You write each belief as a claim in your pytest suite. nmax then checks
+the evidence for it: a test against the real system, exact quotes from the system's own docs, or a
+plain note that the belief is only an assumption.
 
 ## Install
 

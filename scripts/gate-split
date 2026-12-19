@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Usage: scripts/gate-split [<suite>...]
+#
+# The two macOS halves' shares of a scope (scripts/gate-scope's words:
+# `rust`, `node`, `python`, `ruby`, or `always` alone; none for nothing),
+# as two lines for $GITHUB_OUTPUT:
+#   half1=<rust and node, as given>
+#   half2=<python and ruby, as given>
+# `always` goes to half 1; no words give two empty lines. Together the
+# halves are the scope, and no suite is in both. A word that is no suite
+# fails (exit 2) and prints no half. The split follows the suites' measured
+# macOS times (docs/decisions/0007-split-the-macos-check.md). CI's scope job
+# runs it (AGENTS.md, "CI and the gate's suites"); tested by
+# tests/gate_split.rs.
+set -euo pipefail
+
+half1= half2=
+for s in "$@"; do
+    case $s in
+    rust | node | always) half1="$half1 $s" ;;
+    python | ruby) half2="$half2 $s" ;;
+    *)
+        echo "gate-split: unknown suite '$s' (rust, node, python, ruby, always)" >&2
+        exit 2
+        ;;
+    esac
+done
+echo "half1=${half1# }"
+echo "half2=${half2# }"

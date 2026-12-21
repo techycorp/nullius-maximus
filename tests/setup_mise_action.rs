@@ -25,6 +25,9 @@
 //!   mise-action's post finds the cache key its main step saved.
 //! - src/Runner.Worker/ActionRunner.cs: a local action refuses only `pre`
 //!   ("`pre` execution is not supported for local action").
+//! - src/Runner.Worker/action_yaml.json: a composite step's `with` may read
+//!   `runner` ("step-with": "context": [..., "runner", ...]), which the
+//!   action's `sha256` picks the runner's sum by.
 //!
 //! So mise-action's post step, which saves the mise cache, still runs, as
 //! before, whatever the job's result.

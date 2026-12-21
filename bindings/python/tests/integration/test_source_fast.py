@@ -7,13 +7,13 @@ tempgit does), so the user's `insteadOf` rules can't change the answer."""
 import json
 import os
 import subprocess
-import sys
 import tempfile
-from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
+import children  # pyright: ignore[reportImplicitRelativeImport]
 import pytest
+from children import write  # pyright: ignore[reportImplicitRelativeImport]
 
 pytestmark = pytest.mark.child
 
@@ -39,26 +39,10 @@ def git(root: Path, *args: str) -> None:
     )
 
 
-def write(root: Path, files: Mapping[str, str]) -> None:
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _ = path.write_text(text)
-
-
 def pytest_child(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """pytest in `root` with nmax's plugin, without the gate's pytest environment or
-    `NMAX_REAL`, git isolated."""
-    clean = {
-        k: v for k, v in os.environ.items() if not k.startswith("PYTEST_") and k != "NMAX_REAL"
-    }
-    return subprocess.run(
-        [sys.executable, "-m", "pytest", "-p", "nmax", "-p", "no:cacheprovider", *args],
-        cwd=root,
-        env=clean | GIT | {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
-        capture_output=True,
-        text=True,
-        timeout=60,
+    """pytest in `root` with nmax's plugin, git isolated."""
+    return children.pytest_child(
+        root, "-p", "nmax", *args, **GIT, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1"
     )
 
 

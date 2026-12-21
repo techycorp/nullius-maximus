@@ -58,7 +58,8 @@ def _immutable(value: object) -> bool:
 
 def _own_value(p: Perturbation[object], real: object) -> Callable[[object], str | None]:
     """Refuses a perturbation's value that is the real value itself (Decision 37: a perturbation
-    makes a new value), so a mutation can't carry into later runs; an immutable real value can't
+    makes a new value). The refusal comes after the factory ran, so a mutation it made has
+    already reached the real value and carries into later runs. An immutable real value can't
     be mutated, so it may be passed on unchanged (a perturbation that changes the environment
     and yields the URL it was given). A copy of the real value passes; a mutated real value
     returned as a copy isn't detected (no `&T`)."""

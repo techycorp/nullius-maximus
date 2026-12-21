@@ -1,5 +1,6 @@
 //! `scripts/mise-pinned`: runs the mise every workflow's mise-action installs
-//! (its version and per-platform sha256s, held equal to the workflows' here),
+//! (its version and per-platform sha256s, held equal here to the setup-mise
+//! action's and release.yml's),
 //! downloading the release's raw binary once into the user's cache and
 //! checking its sha256 on every run. `just mise-lock` and the mise claims'
 //! real tier run it. No test here downloads: `curl` and `uname` are stand-ins
@@ -12,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use common::{output_within, text, write_exec};
-use workflow::{block, lines, steps};
+use workflow::lines;
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -50,30 +51,23 @@ fn its_version_and_sums_are_the_workflows() {
     let own = std::fs::read_to_string(script()).unwrap();
     let version = assignment(&own, "VERSION");
 
-    // ci.yml: the check job's mise-action version and its matrix's sum per runner.
-    let ci = workflow::read("ci.yml");
-    let ci_ls = lines(&ci);
-    let check = block(&ci_ls, "check", 2);
-    let mise = steps(&check)
-        .into_iter()
-        .find(|s| workflow::field(s, "uses").is_some_and(|u| u.starts_with("jdx/mise-action@")))
-        .expect("a mise-action step");
-    assert_eq!(workflow::field(&mise, "version"), Some(version.as_str()));
-    let include = block(&block(&check, "strategy", 4), "include", 8);
-    for (runner, name) in [
-        ("ubuntu-24.04", "SHA256_LINUX_X64"),
-        ("ubuntu-24.04-arm", "SHA256_LINUX_ARM64"),
-        ("macos-latest", "SHA256_MACOS_ARM64"),
+    // The setup-mise action (ci.yml, cache-warm.yml, slow-tiers.yml): its
+    // mise-action version and its sum per runner.
+    let action = workflow::read_action(workflow::SETUP_MISE);
+    let ls = lines(&action);
+    let mise = |key: &str| -> &str {
+        ls.iter()
+            .find_map(|l| l.trim().strip_prefix(&format!("{key}: ")))
+            .unwrap_or_else(|| panic!("no {key} in the setup-mise action"))
+    };
+    assert_eq!(mise("version"), version);
+    let (macos, arm, x64) = workflow::mise_sums(mise("sha256")).expect("a per-runner sha256");
+    for (name, sum) in [
+        ("SHA256_MACOS_ARM64", macos),
+        ("SHA256_LINUX_ARM64", arm),
+        ("SHA256_LINUX_X64", x64),
     ] {
-        let at = include
-            .iter()
-            .position(|l| l.trim() == format!("- os: {runner}"))
-            .unwrap_or_else(|| panic!("no {runner} in ci.yml's matrix"));
-        let ci_sum = include[at + 1]
-            .trim()
-            .strip_prefix("mise_sha256: ")
-            .unwrap_or_else(|| panic!("{runner}: no mise_sha256"));
-        assert_eq!(assignment(&own, name), ci_sum, "{runner}");
+        assert_eq!(assignment(&own, name), sum, "{name}");
     }
 
     // release.yml: the workflow env values every mise-action reads.

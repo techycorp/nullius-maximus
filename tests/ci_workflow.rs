@@ -70,25 +70,21 @@ fn it_reads_the_repo_and_nothing_more() {
     }
 }
 
+/// Every action by a full commit SHA, the local setup-mise action's own
+/// `uses:` included (it is at the checkout's commit).
 #[test]
 fn every_action_is_pinned_by_a_full_sha() {
     let text = workflow();
-    let uses: Vec<&str> = lines(&text)
+    let uses = lines(&text)
         .into_iter()
-        .filter_map(|l| {
+        .filter(|l| {
             l.trim_start()
                 .trim_start_matches("- ")
-                .strip_prefix("uses: ")
+                .starts_with("uses: ")
         })
-        .collect();
-    assert!(uses.len() >= 4, "{uses:?}");
-    for u in uses {
-        let sha = u.split('@').nth(1).unwrap_or("").split(' ').next().unwrap();
-        assert!(
-            sha.len() == 40 && sha.chars().all(|c| c.is_ascii_hexdigit()),
-            "{u}"
-        );
-    }
+        .count();
+    assert!(uses >= 4, "{uses}");
+    workflow::assert_pinned(&text);
 }
 
 #[test]
@@ -421,62 +417,30 @@ fn nothing_turns_a_failure_green() {
     assert_eq!(children(&job, "env", 4), ["NMAX_GATE_FORCE"]);
 }
 
-/// mise-action installs a pinned mise and checks the binary it extracts
-/// against a SHA-256 per runner, from the check job's matrix.
+/// mise is set up by the setup-mise action (tests/setup_mise_action.rs:
+/// a pinned mise, checked by sha256 per runner, `--locked`), under the
+/// scope condition only; each include item is exactly its runner, label and
+/// share, in that order, none twice.
 #[test]
-fn mise_is_pinned_and_checked_on_every_runner() {
+fn mise_is_set_up_by_the_shared_action() {
     let text = workflow();
     let ls = lines(&text);
     let job = block(&ls, "check", 2);
-    let mise = steps(&job)
+    let mise: Vec<Vec<&str>> = steps(&job)
         .into_iter()
-        .find(|s| field(s, "uses").is_some_and(|u| u.starts_with("jdx/mise-action@")))
-        .expect("a mise-action step");
-    // X.Y.Z, digits only.
-    let version = field(&mise, "version").expect("a version");
-    let parts: Vec<&str> = version.split('.').collect();
-    assert!(
-        parts.len() == 3
-            && parts
-                .iter()
-                .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())),
-        "{version}"
-    );
+        .filter(|s| field(s, "uses").is_some_and(|u| u.contains("mise")))
+        .collect();
     assert_eq!(
-        field(&mise, "sha256"),
-        Some("${{ matrix.mise_sha256 }}"),
-        "{mise:?}"
+        mise,
+        [[
+            "      - uses: ./.github/actions/setup-mise",
+            "        if: needs.scope.outputs[matrix.share] != ''",
+        ]]
     );
-    // mise.lock's versions and checksums, and an error where it has no entry
-    // for the runner's platform (ADR 0002). Given here, not left to
-    // mise-action's own detection of the lock, which can turn off unseen.
-    assert_eq!(field(&mise, "install_args"), Some("--locked"), "{mise:?}");
-    // Each include item is exactly its four keys, in this order: `- os:
-    // <runner>`, then `mise_sha256: <64 hex>` (scripts/mise-pinned's test
-    // reads the line after a runner's first `- os:`), then the label and
-    // the share. No other key, none twice. Which platform's checksum
-    // belongs to which runner isn't checked here (that needs the release's
-    // checksums file); a swap fails closed, with a mismatch on every run.
     let items = include(&job);
     assert!(!items.is_empty());
-    let mut sums: Vec<(&str, &str)> = Vec::new();
     for item in &items {
         let keys: Vec<&str> = item.iter().map(|(k, _)| *k).collect();
-        assert_eq!(keys, ["os", "mise_sha256", "label", "share"], "{item:?}");
-        let (runner, sha) = (item[0].1, item[1].1);
-        assert!(!runner.is_empty(), "{item:?}");
-        assert!(
-            // Lowercase: mise-action compares it with a lowercase hex digest.
-            sha.len() == 64 && sha.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')),
-            "{runner}: {sha}"
-        );
-        sums.push((runner, sha));
-    }
-    // A runner's halves run the same binary.
-    for (runner, sha) in &sums {
-        assert!(
-            sums.iter().all(|(r, s)| r != runner || s == sha),
-            "{runner}: {sums:?}"
-        );
+        assert_eq!(keys, ["os", "label", "share"], "{item:?}");
     }
 }

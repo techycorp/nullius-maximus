@@ -144,7 +144,7 @@ fn each_job_runs_its_recipe() {
             .collect()
     };
     assert_eq!(
-        runners(&slow, &["os", "mise_sha256", "suite"]),
+        runners(&slow, &["os", "suite"]),
         pairs(&[
             ("ubuntu-24.04", "rust"),
             ("ubuntu-24.04", "node"),
@@ -169,10 +169,7 @@ fn each_job_runs_its_recipe() {
         ]
     );
     let real = block(&ls, "real", 2);
-    assert_eq!(
-        runners(&real, &["os", "mise_sha256"]),
-        pairs(&[("ubuntu-24.04", "")])
-    );
+    assert_eq!(runners(&real, &["os"]), pairs(&[("ubuntu-24.04", "")]));
     let all = steps(&real);
     assert_eq!(
         all[all.len() - 2..],
@@ -220,8 +217,8 @@ fn it_has_one_macos_job() {
 }
 
 /// Every step up to the cargo cache is ci.yml's check job's, but the scope
-/// conditions, with the same mise binary sum per runner: the same keys, so
-/// both caches restore. The cargo cache never saves here.
+/// conditions, the setup-mise action included: the same keys, so both
+/// caches restore. The cargo cache never saves here.
 #[test]
 fn its_setup_is_the_check_jobs_and_saves_no_cargo_cache() {
     let ci = workflow::read("ci.yml");
@@ -229,11 +226,6 @@ fn its_setup_is_the_check_jobs_and_saves_no_cargo_cache() {
     let check = block(&ci_ls, "check", 2);
     let want = setup(&check);
     assert!(want.len() >= 7, "{want:?}");
-    let mut sums: Vec<(&str, &str)> = include(&check)
-        .iter()
-        .map(|item| (item[0].1, item[1].1))
-        .collect();
-    sums.dedup();
     let text = text();
     let ls = lines(&text);
     for name in ["slow", "real"] {
@@ -241,13 +233,6 @@ fn its_setup_is_the_check_jobs_and_saves_no_cargo_cache() {
         assert_eq!(setup(&job), want, "{name}");
         let cache = steps(&job).into_iter().find(|s| is_cargo_cache(s)).unwrap();
         assert_eq!(field(&cache, "save-if"), Some("false"), "{name}");
-        for item in include(&job) {
-            let sum = sums
-                .iter()
-                .find(|(os, _)| *os == item[0].1)
-                .unwrap_or_else(|| panic!("{name}: no {} in ci.yml", item[0].1));
-            assert_eq!(item[1], ("mise_sha256", sum.1), "{name}");
-        }
         // The only conditions: the macOS rustup and the mise data guard.
         for s in steps(&job) {
             let cond = field(&s, "if");

@@ -21,8 +21,8 @@
 # - a red warm run saves no tools cache (see the "Drop" step; the mise
 #   binary's own cache may still be saved), and no cargo cache: the next
 #   push to master re-warms;
-# - a change to the other Rubies needs a cache_key_prefix bump in both
-#   workflows (the push then re-warms);
+# - a change to the other Rubies needs a cache_key_prefix bump in the
+#   setup-mise action (the push then re-warms);
 # - a new ImageOS, or a cache evicted after 7 days unused, is re-warmed by
 #   the weekly run (its exact hits also count as accesses); until then PRs
 #   save their own, as before this job, unless it is run by hand;
@@ -63,16 +63,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
         # As ci.yml's check job, one warm per runner: its two macOS halves
         # restore one cache.
-        include:
-          - os: ubuntu-24.04
-            mise_sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
-          - os: ubuntu-24.04-arm
-            mise_sha256: 7bd3b2d5ffff077a7662ba186c09600e5b40c1eee9df0c264ed67642ce0a8698
-          - os: macos-latest
-            mise_sha256: ad39dddb61236cc546ecbd0294aa3fc72a5ae7f1f8c7e6dc6fd4211f99eb3b79
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     # Every step up to the cargo cache is ci.yml's check job's, without its
@@ -100,15 +93,8 @@ jobs:
         with:
           just-version: "1.59.0"
 
-      # The post step saves the mise cache.
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
-        with:
-          version: 2026.11.14
-          sha256: ${{ matrix.mise_sha256 }}
-          install_args: --locked
-          cache_save_post: true
-          cache_key_prefix: mise-v2
-          cache_max_age_days: 0
+      # mise-action's post step saves the mise cache.
+      - uses: ./.github/actions/setup-mise
 
       - name: Other Rubies
         run: |

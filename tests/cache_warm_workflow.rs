@@ -118,12 +118,14 @@ fn it_runs_on_every_push_to_master_weekly_or_by_hand() {
         .split(' ')
         .collect();
     assert_eq!(cron.len(), 5, "{cron:?}");
-    // Every month, any day of the month, on one day of the week.
+    // One minute of one hour, any day of the month, every month, on one day of the week.
     assert_eq!(&cron[2..4], ["*", "*"], "{cron:?}");
-    assert!(
-        !cron[4].is_empty() && cron[4].chars().all(|c| c.is_ascii_digit()),
-        "{cron:?}"
-    );
+    for field in [cron[0], cron[1], cron[4]] {
+        assert!(
+            !field.is_empty() && field.chars().all(|c| c.is_ascii_digit()),
+            "{cron:?}"
+        );
+    }
 }
 
 /// The check job's own condition (its share of the scope isn't empty), which

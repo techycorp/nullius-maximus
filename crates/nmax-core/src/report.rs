@@ -174,7 +174,9 @@ pub fn version_field(declared: &DeclaredVersion, failure: &Failure) -> String {
 fn write_reds(f: &mut fmt::Formatter<'_>, reds: &[Red]) -> fmt::Result {
     f.write_str("the claim's evidence doesn't hold:")?;
     for r in reds {
-        write!(f, "\n  {}", reason_text(r))?;
+        // An `Error` that is a clause not reached says what the run gave in
+        // the report's words ([`Red::got_shown`]).
+        write!(f, "\n  {}", r.reason.text(r.got_shown.as_deref()))?;
         match &r.cause {
             Some(c) if c.contains('\n') => {
                 if let Some(at) = &r.at {
@@ -237,17 +239,6 @@ impl fmt::Display for Failure {
                 }
             }
         }
-    }
-}
-
-/// A red's reason in words; an `Error` that is a clause not reached says
-/// what the run gave in the report's words ([`Red::got_shown`]).
-fn reason_text(r: &Red) -> String {
-    let text = r.reason.to_string();
-    let error = format!("got {}", Outcome::Error);
-    match (text.strip_suffix(&error), &r.got_shown) {
-        (Some(head), Some(shown)) => format!("{head}got {shown}"),
-        _ => text,
     }
 }
 

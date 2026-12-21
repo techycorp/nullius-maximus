@@ -38,6 +38,7 @@ check:
 check-all:
     just gate rust node python ruby
 
+# The fast tier only: the slow steps are the `slow-*` recipes' (ADR 0008).
 # The always-run checks, then each suite named (rust, node, python, ruby), in
 # the whole gate's order; `always` (gate-scope's word for no suite but the
 # always-run checks) adds nothing. Without the rust suite, the root crate's
@@ -73,7 +74,7 @@ gate *suites:
         [[ -z $python ]] || plan+=(gate-python-rust)
     fi
     [[ -z $node ]] || { names="$names node"; plan+=(ts-check); }
-    [[ -z $python ]] || { names="$names python"; plan+=(py-check py-integration); }
+    [[ -z $python ]] || { names="$names python"; plan+=(py-check); }
     [[ -z $ruby ]] || { names="$names ruby"; plan+=(rb-check); }
     names=${names# }
     echo "gate: suites: ${names:-none}" >&2
@@ -143,8 +144,8 @@ gate-python-rust:
 
 # The rust suite: clippy (with its feature sets) and tests over every crate
 # in the workspace, deps-check, crate-files, the THIRD-PARTY-NOTICES check
-# (scripts/notices), the Rust assumption ratchet, the macros' negative cases
-# and the Linux targets.
+# (scripts/notices) and the Rust assumption ratchet. The macros' negative
+# cases and the Linux targets are slow-rust's.
 [doc("run the rust suite")]
 gate-rust:
     #!/usr/bin/env bash
@@ -169,20 +170,18 @@ gate-rust:
     gate_step fetch-ruby bash -c 'cd bindings/ruby && cargo fetch --locked'
     gate_step notices mise exec -- scripts/notices
     gate_step ratchet cargo run -q --bin nmax -- ratchet --features nmax/source,nmax/real
-    gate_step negative just negative
-    gate_step linux-targets just linux-targets
     gate_steps_summary
 
 # What the gate compiles into the target dirs CI's cargo cache holds
 # (target/ and bindings/ruby/target/), built and not run, for
 # .github/workflows/cache-warm.yml: the Rust recipes' clippy runs as they
-# run them, their `cargo test`s with --no-run, the negative cases' clean
-# check, the ratchet's binary, the Linux targets' check, the node addon in
-# release (build-addon.mjs's, and ts-fresh-check's napi build, which lands in
+# run them, their `cargo test`s with --no-run, the ratchet's binary, the node
+# addon in release (build-addon.mjs's, and ts-fresh-check's napi build, which lands in
 # target/release), the python extension in release, the ruby extension
 # (compile.rb's `rake compile`, into bindings/ruby/target/remapped) and the
 # ruby workspace's clippy. The Ruby test bundle (build-test-ext.rb) builds
-# in bindings/ruby/tmp/, which the cache doesn't hold, so it skips that.
+# in bindings/ruby/tmp/, which the cache doesn't hold, so it skips that; the
+# slow tier's builds are not the gate's, so it skips those too.
 # tests/cache_warm_workflow.rs holds its lines to the gate recipes'.
 [doc("build what the gate compiles, running none of it")]
 cache-warm:
@@ -207,9 +206,7 @@ cache-warm:
     cargo test -p nullius-maximus --no-run
     cargo test -p nmax-node --no-run
     cargo test -p nmax-py --no-run
-    cargo check -q -p nmax-negative --tests
     cargo build --bin nmax
-    just linux-targets
     cd "{{justfile_directory()}}/bindings/node"
     mise exec -- bun install --frozen-lockfile --ignore-scripts
     mise exec -- node ../../scripts/build-addon.mjs
@@ -226,10 +223,7 @@ cache-warm:
 
 # The TypeScript side: install from the lockfile, the release addon, types,
 # the committed bindings/node/ts/dist and binding.d.ts fresh, the vitest suite
-# under Node, the same suite under Bun (vitest.bun.config.ts: the tests
-# bindings/node/ts/tests/support/bun-exclusions.ts names are left out, each
-# with its reason, and its reporter fails the run unless exactly those and
-# the assumptions were skipped), the type-level negative cases
+# under Node (under Bun it is slow-node's), the type-level negative cases
 # (bindings/node/ts/negative, one tsc program), the red corpus
 # (bindings/node/ts/red, each test run alone in a child vitest), the
 # assumption ratchet on nmax's own TS assumptions (its own count file), and
@@ -247,7 +241,6 @@ ts-check:
     gate_step tsc mise exec -- node_modules/.bin/tsc -p tsconfig.json
     gate_step fresh-check mise exec -- ../../scripts/ts-fresh-check
     gate_step vitest mise exec -- node_modules/.bin/vitest run
-    gate_step vitest-bun mise exec -- bun --bun node_modules/vitest/vitest.mjs run --config vitest.bun.config.ts
     gate_step negative mise exec -- node ../../scripts/ts-negative-check.mjs
     gate_step red mise exec -- node ../../scripts/ts-red-check.mjs
     gate_step ratchet mise exec -- node ts/dist/bin/nmax-ratchet.js --file ts/nmax-assumptions
@@ -263,10 +256,8 @@ ts-check:
 # spec/test_bundle left out), the test bundle's specs in their own rspec
 # (never in one process with the shipped bundle), the red corpus (each case
 # alone in a child rspec), nmax's own claims and assumptions (spec/claims, in
-# their own rspec) and the assumption ratchet over them, rubocop, then
-# `ruby -wc` under Ruby 3.1.7 and the :pure specs under 3.1.7 and 4.0.9, and
-# the fallback gem and, on macOS, the arm64-darwin gem built for 3.3.5 into a
-# temp dir, each with its file list and platform checked.
+# their own rspec) and the assumption ratchet over them, then rubocop. The
+# other Rubies and the gem builds are slow-ruby's.
 [doc("run the Ruby checks")]
 rb-check:
     #!/usr/bin/env bash
@@ -287,6 +278,78 @@ rb-check:
     gate_step rspec-claims mise exec -- bundle exec rspec spec/claims
     gate_step ratchet mise exec -- bundle exec exe/nmax-ratchet --file nmax-assumptions -- spec/claims
     gate_step rubocop mise exec -- bundle exec rubocop
+    gate_steps_summary
+
+# The slow tier (ADR 0008): what the fast gate leaves out, by suite, each
+# recipe runnable alone on a fresh checkout and timed as the gate's are;
+# `just slow` runs all four. Run on request, and weekly on GitHub
+# (.github/workflows/slow-tiers.yml).
+[doc("run every suite's slow tier")]
+slow:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source "{{justfile_directory()}}/scripts/gate-steps.sh"
+    gate_step slow-rust just slow-rust
+    gate_step slow-node just slow-node
+    gate_step slow-python just slow-python
+    gate_step slow-ruby just slow-ruby
+    gate_steps_summary
+
+# The rust suite's slow tier: the macros' compile-fail cases (`just
+# negative`) and the Linux targets' check (`just linux-targets`, which needs
+# both targets' standard libraries).
+[doc("run the rust suite's slow tier")]
+slow-rust:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source "{{justfile_directory()}}/scripts/gate-steps.sh" slow-rust
+    gate_step negative just negative
+    gate_step linux-targets just linux-targets
+    gate_steps_summary
+
+# The node suite's slow tier: the vitest suite under Bun
+# (vitest.bun.config.ts: the tests bindings/node/ts/tests/support/bun-exclusions.ts
+# names are left out, each with its reason, and its reporter fails the run
+# unless exactly those and the assumptions were skipped), after the install
+# and the release addon it needs.
+[doc("run the node suite's slow tier")]
+[working-directory: 'bindings/node']
+slow-node:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source "{{justfile_directory()}}/scripts/gate-steps.sh" slow-node
+    gate_step install mise exec -- bun install --frozen-lockfile --ignore-scripts
+    gate_step addon mise exec -- node ../../scripts/build-addon.mjs
+    gate_step vitest-bun mise exec -- bun --bun node_modules/vitest/vitest.mjs run --config vitest.bun.config.ts
+    gate_steps_summary
+
+# The python suite's slow tier: the whole Python suite, the `child` modules
+# (child pytests, Pythons and builds) included, with branch coverage: the one
+# run that sees every test, so pyproject's `fail_under` gates on all of them.
+# It rebuilds the extension so it never tests a stale one.
+[doc("run every Python test with coverage")]
+[working-directory: 'bindings/python']
+slow-python:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source "{{justfile_directory()}}/scripts/gate-steps.sh" slow-python
+    gate_step py-venv just py-venv
+    gate_step maturin mise exec -- uv run --no-sync maturin develop --release --locked --features local-network
+    gate_step pytest-cov mise exec -- uv run --no-sync pytest --cov --inline-snapshot=disable
+    gate_steps_summary
+
+# The ruby suite's slow tier, from bindings/ruby/ with NMAX_REAL unset:
+# `ruby -wc` under Ruby 3.1.7 and the :pure specs under 3.1.7 and 4.0.9
+# (both Rubies installed through mise), then the fallback gem and, on macOS,
+# the arm64-darwin gem built for 3.3.5 into a temp dir, each with its file
+# list and platform checked.
+[doc("run the ruby suite's slow tier")]
+slow-ruby:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source "{{justfile_directory()}}/scripts/gate-steps.sh" slow-ruby
+    unset NMAX_REAL
+    cd bindings/ruby
     gate_step other-rubies mise exec -- ruby scripts/other_rubies.rb --syntax 3.1.7 --pure 3.1.7 --pure 4.0.9
     out=$(mktemp -d)
     trap 'rm -rf "$out"' EXIT
@@ -327,7 +390,7 @@ py-venv:
 # (negative/), the red corpus (red/, each case alone in a child pytest), then
 # the assumption ratchet on nmax's own Python assumptions (tests/; its count
 # file bindings/python/nmax-assumptions). The fast loop; the coverage gate is
-# py-integration's. Every step through `mise exec`, so uv is mise.toml's.
+# slow-python's. Every step through `mise exec`, so uv is mise.toml's.
 [doc("run the fast Python checks")]
 [working-directory: 'bindings/python']
 py-check:
@@ -344,21 +407,6 @@ py-check:
     gate_step negative mise exec -- uv run --no-sync python scripts/py-negative-check.py
     gate_step red mise exec -- uv run --no-sync python scripts/py-red-check.py
     gate_step ratchet mise exec -- uv run --no-sync nmax-ratchet --file nmax-assumptions
-    gate_steps_summary
-
-# The Python side's whole fast suite, the `child` modules (child pytests,
-# Pythons and builds) included, with branch coverage: the one run that sees
-# every test, so pyproject's `fail_under` gates on all of them. It rebuilds
-# the extension so it never tests a stale one.
-[doc("run every Python test with coverage")]
-[working-directory: 'bindings/python']
-py-integration:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    source "{{justfile_directory()}}/scripts/gate-steps.sh" py-integration
-    gate_step py-venv just py-venv
-    gate_step maturin mise exec -- uv run --no-sync maturin develop --release --locked --features local-network
-    gate_step pytest-cov mise exec -- uv run --no-sync pytest --cov --inline-snapshot=disable
     gate_steps_summary
 
 # nmax's own Python claims in tests/claims, the tokio source claim (network)

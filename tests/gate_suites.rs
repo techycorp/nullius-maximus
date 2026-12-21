@@ -68,7 +68,6 @@ fn gate_runs_the_always_run_checks_and_each_named_suite() {
                 "gate-repo-tests",
                 "gate-python-rust",
                 "py-check",
-                "py-integration",
             ],
         ),
         // The rust suite's workspace-wide clippy and tests cover the root
@@ -81,7 +80,6 @@ fn gate_runs_the_always_run_checks_and_each_named_suite() {
                 "gate-repo-tests",
                 "gate-python-rust",
                 "py-check",
-                "py-integration",
                 "rb-check",
             ],
         ),
@@ -92,7 +90,6 @@ fn gate_runs_the_always_run_checks_and_each_named_suite() {
                 "gate-rust",
                 "ts-check",
                 "py-check",
-                "py-integration",
                 "rb-check",
             ],
         ),
@@ -130,9 +127,130 @@ fn check_all_runs_every_suite() {
             "gate-rust",
             "ts-check",
             "py-check",
-            "py-integration",
             "rb-check"
         ]
+    );
+}
+
+/// `just --show <recipe>`'s lines, trimmed.
+fn shown(recipe: &str) -> Vec<String> {
+    let o = common::output_within(
+        Command::new("just")
+            .arg("--justfile")
+            .arg(root().join("justfile"))
+            .args(["--show", recipe]),
+    );
+    assert!(o.status.success(), "just --show {recipe}: {o:?}");
+    String::from_utf8(o.stdout)
+        .unwrap()
+        .lines()
+        .map(|l| l.trim().to_owned())
+        .collect()
+}
+
+/// The commands of the slow tier (ADR 0008, fast local gate):
+/// the macros' compile-fail cases, the Linux targets' check, the vitest
+/// suite under Bun, every Python test (the `child` modules included) under
+/// the coverage gate, the other Rubies, and the gem builds.
+const SLOW: [&str; 6] = [
+    "just negative",
+    "just linux-targets",
+    "vitest.bun.config.ts",
+    "pytest --cov",
+    "scripts/other_rubies.rb",
+    "scripts/build-gem.rb",
+];
+
+/// The fast gate: no recipe `just gate` plans runs a slow-tier command.
+#[test]
+fn the_gate_runs_no_slow_step() {
+    for recipe in [
+        "gate-always",
+        "gate-repo-tests",
+        "gate-node-rust",
+        "gate-python-rust",
+        "gate-rust",
+        "ts-check",
+        "py-check",
+        "rb-check",
+    ] {
+        for line in shown(recipe) {
+            for slow in SLOW {
+                assert!(!line.contains(slow), "{recipe} runs {slow}: {line}");
+            }
+        }
+    }
+}
+
+/// Each suite's slow recipe times its steps (`gate_step <name> ...`), in
+/// this order, the cheap setup it needs on a fresh checkout included; the
+/// arm64-darwin gem only on macOS.
+#[test]
+fn each_slow_recipe_runs_its_suites_slow_steps() {
+    for (recipe, want) in [
+        ("slow-rust", &["negative", "linux-targets"][..]),
+        ("slow-node", &["install", "addon", "vitest-bun"][..]),
+        ("slow-python", &["py-venv", "maturin", "pytest-cov"][..]),
+        (
+            "slow-ruby",
+            &["other-rubies", "gem-fallback", "gem-darwin"][..],
+        ),
+    ] {
+        let lines = shown(recipe);
+        let steps: Vec<&str> = lines
+            .iter()
+            .filter_map(|l| l.split_once("gate_step ").map(|(_, rest)| rest))
+            .map(|rest| rest.split(' ').next().unwrap())
+            .collect();
+        assert_eq!(steps, want, "{recipe}:\n{}", lines.join("\n"));
+    }
+    let ruby = shown("slow-ruby");
+    let darwin = ruby
+        .iter()
+        .position(|l| l.contains("gate_step gem-darwin "))
+        .unwrap();
+    assert_eq!(
+        ruby[darwin - 1],
+        "if [ \"$(uname -s)\" = Darwin ]; then",
+        "{ruby:?}"
+    );
+    // Every slow command is in exactly one slow recipe.
+    for slow in SLOW {
+        let n = ["slow-rust", "slow-node", "slow-python", "slow-ruby"]
+            .iter()
+            .filter(|r| shown(r).iter().any(|l| l.contains(slow)))
+            .count();
+        assert_eq!(n, 1, "{slow}");
+    }
+}
+
+/// `just slow` runs the four suites' slow recipes, each timed, and prints
+/// one summary.
+#[test]
+fn slow_runs_every_suites_slow_recipe() {
+    let lines = shown("slow");
+    let steps: Vec<&String> = lines
+        .iter()
+        .filter(|l| l.starts_with("gate_step "))
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            "gate_step slow-rust just slow-rust",
+            "gate_step slow-node just slow-node",
+            "gate_step slow-python just slow-python",
+            "gate_step slow-ruby just slow-ruby",
+        ]
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("source ") && l.ends_with("/scripts/gate-steps.sh\"")),
+        "{lines:?}"
+    );
+    assert_eq!(
+        lines.iter().rfind(|l| !l.is_empty()).map(String::as_str),
+        Some("gate_steps_summary")
     );
 }
 
@@ -168,7 +286,6 @@ fn check_runs_exactly_the_suites_the_mapping_returns() {
             "gate-repo-tests",
             "gate-python-rust",
             "py-check",
-            "py-integration",
             "rb-check"
         ]
     );

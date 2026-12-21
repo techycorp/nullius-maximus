@@ -182,8 +182,11 @@ fn the_suite_recipes_time_their_sub_steps() {
         "gate-rust",
         "ts-check",
         "py-check",
-        "py-integration",
         "rb-check",
+        "slow-rust",
+        "slow-node",
+        "slow-python",
+        "slow-ruby",
     ] {
         let o = common::output_within(
             Command::new("just")

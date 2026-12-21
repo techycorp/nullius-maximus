@@ -627,14 +627,13 @@ fn logical(ls: &[String]) -> Vec<String> {
 }
 
 /// The recipes `just gate` runs that compile Rust.
-const GATE_RECIPES: [&str; 8] = [
+const GATE_RECIPES: [&str; 7] = [
     "gate-rust",
     "gate-repo-tests",
     "gate-node-rust",
     "gate-python-rust",
     "ts-check",
     "py-check",
-    "py-integration",
     "rb-check",
 ];
 
@@ -692,7 +691,6 @@ fn the_cache_warm_recipe_builds_what_the_gate_compiles_and_runs_none_of_it() {
         );
     }
     for (r, line) in [
-        ("gate-rust", "just linux-targets"),
         (
             "ts-check",
             "mise exec -- bun install --frozen-lockfile --ignore-scripts",
@@ -739,6 +737,17 @@ fn the_cache_warm_recipe_builds_what_the_gate_compiles_and_runs_none_of_it() {
     want.push(format!("mise exec -- {}", napi[0]));
     for line in &want {
         assert!(warm.contains(line), "cache-warm has no {line:?}: {warm:?}");
+    }
+    // And nothing the gate doesn't compile (the slow tier's builds, ADR
+    // 0008, fast local gate): each of its lines that runs cargo or a recipe
+    // is one of those, or a line the gate runs itself (`just py-venv`).
+    for line in &warm {
+        if line.contains("cargo ") || line.starts_with("just ") {
+            assert!(
+                want.contains(line) || gate_lines.contains(line),
+                "cache-warm builds what the gate doesn't: {line}"
+            );
+        }
     }
     for line in &warm {
         if line.starts_with("cargo test ") {

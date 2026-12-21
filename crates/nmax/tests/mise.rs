@@ -178,9 +178,10 @@ fn run_within(
 /// The real mise: scripts/mise-pinned in a fresh project holding the repo's
 /// mise.toml and, edited as the ask says, its mise.lock. MISE_YES=1 and
 /// MISE_TRUSTED_CONFIG_PATHS are set as mise-action sets them
-/// (mise_action_says_yes_and_trusts_the_workspace); no other MISE_* or CI
-/// variable passes, and mise's config, data, cache and state dirs are in
-/// the temp dir.
+/// (mise_action_says_yes_and_trusts_the_workspace); NO_COLOR=1 keeps the
+/// output plain (mise colours it itself on a CI runner); no other MISE_* or
+/// CI variable passes, FORCE_COLOR and CLICOLOR_FORCE are dropped, and
+/// mise's config, data, cache and state dirs are in the temp dir.
 fn real_ask(ask: Ask) -> Result<Run, String> {
     let t = Temp::new();
     let project = t.path().join("project");
@@ -205,7 +206,9 @@ fn real_ask(ask: Ask) -> Result<Run, String> {
         let mut cmd = Command::new(root().join("scripts/mise-pinned"));
         cmd.args(args).current_dir(&project);
         for (k, _) in std::env::vars() {
-            if k.starts_with("MISE_") || k == "CI" {
+            if k.starts_with("MISE_")
+                || matches!(k.as_str(), "CI" | "FORCE_COLOR" | "CLICOLOR_FORCE")
+            {
                 cmd.env_remove(k);
             }
         }
@@ -221,6 +224,7 @@ fn real_ask(ask: Ask) -> Result<Run, String> {
             "MISE_GLOBAL_CONFIG_FILE",
             t.path().join("config/config.toml"),
         )
+        .env("NO_COLOR", "1")
         .env("MISE_YES", "1")
         .env("MISE_TRUSTED_CONFIG_PATHS", &project);
         run_within(&mut cmd, t.path(), Duration::from_secs(900))
@@ -470,7 +474,7 @@ fn installs_without_a_lockfile() -> Mise {
 
 #[claim(MISE,
     statement = "mise install --locked of actionlint (aqua), cargo-about (github), node, bun and ruby (core) with the committed mise.lock exits 0, and mise which then finds all five",
-    scope = "mise 2026.11.14 through scripts/mise-pinned on the machine running `just real` (macos-arm64 so far), in a temp project holding the repo's mise.toml and its mise.lock (edited as the claim says), with MISE_YES=1 and MISE_TRUSTED_CONFIG_PATHS as mise-action sets them, no CI variable, and mise's config, data, cache and state dirs in the temp dir, each run starting with nothing downloaded; real use is mise-action's `mise install --locked [tools]` on ubuntu-24.04, ubuntu-24.04-arm and macos-latest runners and in the manylinux_2_28 containers, whose locked installs the PR's CI and release dry run show succeeding, not refusing",
+    scope = "mise 2026.11.14 through scripts/mise-pinned on the machine running `just real` (macos-arm64 so far), in a temp project holding the repo's mise.toml and its mise.lock (edited as the claim says), with MISE_YES=1 and MISE_TRUSTED_CONFIG_PATHS as mise-action sets them, no CI variable, NO_COLOR=1 so its output is plain text, and mise's config, data, cache and state dirs in the temp dir, each run starting with nothing downloaded; real use is mise-action's `mise install --locked [tools]` on ubuntu-24.04, ubuntu-24.04-arm and macos-latest runners and in the manylinux_2_28 containers, whose locked installs the PR's CI and release dry run show succeeding, not refusing",
     version = "=2026.11.14",
     control = none,
     faithful = [mise_as_observed],
@@ -489,7 +493,7 @@ fn the_committed_lock_installs(m: &Mise) {
         SUMS = "its output has, for each of the five, a line \"Expected: sha256:\" with the changed value of the tool's entry for the platform and a line starting \"Actual:\" ending with the committed value",
         NOTHING = "mise which then finds none of the five",
     ],
-    scope = "mise 2026.11.14 through scripts/mise-pinned on the machine running `just real` (macos-arm64 so far), in a temp project holding the repo's mise.toml and its mise.lock (edited as the claim says), with MISE_YES=1 and MISE_TRUSTED_CONFIG_PATHS as mise-action sets them, no CI variable, and mise's config, data, cache and state dirs in the temp dir, each run starting with nothing downloaded; real use is mise-action's `mise install --locked [tools]` on ubuntu-24.04, ubuntu-24.04-arm and macos-latest runners and in the manylinux_2_28 containers, whose locked installs the PR's CI and release dry run show succeeding, not refusing",
+    scope = "mise 2026.11.14 through scripts/mise-pinned on the machine running `just real` (macos-arm64 so far), in a temp project holding the repo's mise.toml and its mise.lock (edited as the claim says), with MISE_YES=1 and MISE_TRUSTED_CONFIG_PATHS as mise-action sets them, no CI variable, NO_COLOR=1 so its output is plain text, and mise's config, data, cache and state dirs in the temp dir, each run starting with nothing downloaded; real use is mise-action's `mise install --locked [tools]` on ubuntu-24.04, ubuntu-24.04-arm and macos-latest runners and in the manylinux_2_28 containers, whose locked installs the PR's CI and release dry run show succeeding, not refusing",
     version = "=2026.11.14",
     control = the_committed_lock_installs,
     faithful = [mise_as_observed],
@@ -538,7 +542,7 @@ fn a_checksum_mismatch_is_refused(m: &Mise) {
 
 #[claim(MISE,
     statement = "with actionlint's platform tables removed from mise.lock, mise install --locked of actionlint exits non-zero, its output says \"No lockfile URL found for aqua:rhysd/actionlint@1.7.12 on platform\" and \"(--locked mode)\", and mise which then doesn't find it",
-    scope = "mise 2026.11.14 through scripts/mise-pinned on the machine running `just real` (macos-arm64 so far), in a temp project holding the repo's mise.toml and its mise.lock (edited as the claim says), with MISE_YES=1 and MISE_TRUSTED_CONFIG_PATHS as mise-action sets them, no CI variable, and mise's config, data, cache and state dirs in the temp dir, each run starting with nothing downloaded; real use is mise-action's `mise install --locked [tools]` on ubuntu-24.04, ubuntu-24.04-arm and macos-latest runners and in the manylinux_2_28 containers, whose locked installs the PR's CI and release dry run show succeeding, not refusing",
+    scope = "mise 2026.11.14 through scripts/mise-pinned on the machine running `just real` (macos-arm64 so far), in a temp project holding the repo's mise.toml and its mise.lock (edited as the claim says), with MISE_YES=1 and MISE_TRUSTED_CONFIG_PATHS as mise-action sets them, no CI variable, NO_COLOR=1 so its output is plain text, and mise's config, data, cache and state dirs in the temp dir, each run starting with nothing downloaded; real use is mise-action's `mise install --locked [tools]` on ubuntu-24.04, ubuntu-24.04-arm and macos-latest runners and in the manylinux_2_28 containers, whose locked installs the PR's CI and release dry run show succeeding, not refusing",
     version = "=2026.11.14",
     control = the_committed_lock_installs,
     faithful = [mise_as_observed],
@@ -569,7 +573,7 @@ fn a_tool_without_an_entry_is_refused(m: &Mise) {
 
 #[claim(MISE,
     statement = "with no mise.lock, mise install --locked of actionlint exits non-zero, its output says \"aqua:rhysd/actionlint@1.7.12 is not in the lockfile\", and mise which then doesn't find it",
-    scope = "mise 2026.11.14 through scripts/mise-pinned on the machine running `just real` (macos-arm64 so far), in a temp project holding the repo's mise.toml and its mise.lock (edited as the claim says), with MISE_YES=1 and MISE_TRUSTED_CONFIG_PATHS as mise-action sets them, no CI variable, and mise's config, data, cache and state dirs in the temp dir, each run starting with nothing downloaded; real use is mise-action's `mise install --locked [tools]` on ubuntu-24.04, ubuntu-24.04-arm and macos-latest runners and in the manylinux_2_28 containers, whose locked installs the PR's CI and release dry run show succeeding, not refusing",
+    scope = "mise 2026.11.14 through scripts/mise-pinned on the machine running `just real` (macos-arm64 so far), in a temp project holding the repo's mise.toml and its mise.lock (edited as the claim says), with MISE_YES=1 and MISE_TRUSTED_CONFIG_PATHS as mise-action sets them, no CI variable, NO_COLOR=1 so its output is plain text, and mise's config, data, cache and state dirs in the temp dir, each run starting with nothing downloaded; real use is mise-action's `mise install --locked [tools]` on ubuntu-24.04, ubuntu-24.04-arm and macos-latest runners and in the manylinux_2_28 containers, whose locked installs the PR's CI and release dry run show succeeding, not refusing",
     version = "=2026.11.14",
     control = the_committed_lock_installs,
     faithful = [mise_as_observed],

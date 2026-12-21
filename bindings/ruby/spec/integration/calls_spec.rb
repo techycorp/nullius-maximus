@@ -208,7 +208,7 @@ RSpec.describe "Nmax::Native's calls" do
       )
       text = Nmax::Native.red_text(clauses, { text: "f", version_field: { kind: :declared } }, nil)
       expect(text).to start_with("A: a\nB: b\n")
-      expect(text).to include("stateless")
+      expect(text.lines(chomp: true)).to include("  depends on assumption stateless: it is stateless")
     end
   end
 

@@ -12,8 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Breaking: `nmax check` and the `vendor-claims.toml` manifest it read are removed; `nmax check` now fails as an unknown
   command (exit 2). Declare each claim in test code instead ([docs/migrating-from-vendor-claims.md](docs/migrating-from-vendor-claims.md));
   `nmax ratchet` is unchanged. A repository whose gate still calls `nmax check` must drop that step or stay on 0.6.1 or earlier.
-- Breaking: the shims for the real tier's old name, `vendor`, are removed. `nmax::Tier::Vendor` (`nmax_core::Tier::Vendor`) and
-  `nmax_core::verdict_vendor` are gone: use `Tier::Real` and `verdict_real_tier`. A crate enabling a `vendor` feature
+- Breaking: the shims for the real tier's old name, `vendor`, are removed.
+  `nmax::Tier::Vendor` (`nmax_core::Tier::Vendor`) and `nmax_core::verdict_vendor` are gone: use `Tier::Real` and `verdict_real_tier`. A crate enabling a `vendor` feature
   no longer fails to compile with a rename hint (and `nmax-allow-vendor` no longer means anything): name the feature
   `real`, or a stale `vendor` feature now builds with no real-tier tests.
 

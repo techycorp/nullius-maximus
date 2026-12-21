@@ -1,8 +1,12 @@
 # Migrating from `vendor-claims.toml` to nmax
 
-This guide moves a consumer repository from the legacy [manifest](glossary.md#manifest), `vendor-claims.toml`, to
-[claims](glossary.md#claim) declared in code. The manifest is checked by `nmax check`, formerly
-`vending-machine check`; section 8 has the facts about it this guide relies on.
+This guide moves a consumer repository from the legacy manifest, `vendor-claims.toml`, to
+[claims](glossary.md#claim) declared in code. `nmax check`, formerly `vending-machine check`, which checked the
+manifest, is removed: nothing in nmax reads `vendor-claims.toml` any more, so a repo that still has one keeps
+it only until its claims have moved.
+
+**Status (2026-12-14):** every known repository has moved off `vendor-claims.toml`; none uses it. This guide is the
+record of how, and for any repository found later.
 
 The worked examples come from outpunch (`techycorp/outpunch`), the first real consumer. It is public, runs CI on
 Linux, macOS and Windows, and ships packages on crates.io, npm, PyPI and RubyGems, in Rust, TypeScript, Python and
@@ -37,7 +41,7 @@ source, making a source claim; else an assumption. Only facts some code, stand-i
 
 ### Words
 
-The old CLI keeps its own vocabulary. The glossary's [`vendor`](glossary.md#vendor) and
+The old CLI kept its own vocabulary. The glossary's [`vendor`](glossary.md#vendor) and
 [`fake`](glossary.md#fake) entries map every old name; the ones a migration meets:
 
 | Old | nmax |
@@ -45,7 +49,7 @@ The old CLI keeps its own vocabulary. The glossary's [`vendor`](glossary.md#vend
 | vendor | [subject](glossary.md#subject), named by `about` |
 | fake (any stand-in for a vendor) | [stand-in](glossary.md#stand-in): [faithful](glossary.md#faithful-stand-in) or [wrong-world](glossary.md#wrong-world-stand-in) per claim |
 | vendor test (any test against the real system) | a tested claim's test; its run against the real subject is the generated [real-tier test](glossary.md#real-tier-test), `nmax_real` |
-| vendor tier, `just test-vendor`, `#[ignore = "vendor test"]`, rspec's `:vendor` tag, `tests/vendor/` | the real tier: Rust's `real` cargo feature, `NMAX_REAL=1` elsewhere, run under an [empty-run guard](glossary.md#empty-run-guard) (section 3) |
+| vendor tier, `just test-vendor`, `#[ignore = "vendor test"]`, rspec's `:vendor` tag, `tests/vendor/` | the real tier: Rust's `real` cargo feature, `NMAX_REAL=1` elsewhere, run under an [empty-run guard](glossary.md#empty-run-guard) (section 2) |
 | `// Claim:` header with no manifest entry | a [header-only claim](glossary.md#header-only-claim): triaged like any other |
 
 ### No counterpart
@@ -58,34 +62,9 @@ The old CLI keeps its own vocabulary. The glossary's [`vendor`](glossary.md#vend
 - **`fake_globs` coverage.** nmax checks a stand-in only through the claims that name it (Decisions 15 and 27), so
   a hand-written fake no claim names is invisible to it; review catches that. Strict mode, where it exists, refuses
   an undeclared library stub.
-- **What relies on a claim.** No field (Decision 2 dropped `relied_on_by`); section 4.
+- **What relies on a claim.** No field (Decision 2 dropped `relied_on_by`); section 3.
 
-## 2. Both checkers in one repo
-
-A repo migrates one language, or one claim, at a time, so `nmax check` and nmax run side by side for a while.
-
-- **One checker per claim.** A claim's `[[fake.claim]]` entry leaves the manifest in the change that declares it in
-  nmax. Two records of one claim drift: the manifest's `behaviour` and the nmax statement get edited apart, and
-  either can name evidence the other has lost.
-- **Never point `verified_by` at an nmax claim.** The old checker only finds a test by its name (section 8): `fn name(` or `fn name<` in Rust and `def name(` in Python (`src/test_id.rs`) also match a claim's
-  function, so it accepts `verified_by` naming one, whether or not that claim's real tier has ever run or is green.
-  The manifest's evidence for such an entry proves nothing (replay pilot, "nmax friction and bugs found", item 12:
-  the archive's replay-pilot notes). The C06 pilot's first commit repointed `verified_by` that way
-  (the archive's replay-pilot-outpunch patch); don't copy it: delete the entry.
-- **`fake_globs` still demands a `[[fake]]` for every matching file**, and a `[[fake]]` whose `vendor` isn't
-  `"none"` must have at least one claim (section 8). So when a stand-in file's last claim moves to
-  nmax, its entry can't stay and the glob still matches it. Per language, as it migrates: narrow the glob to the
-  files still listed, or move the migrated stand-ins out of the glob's reach. Don't relabel a subject's stand-in
-  `vendor = "none"`: that says it stands in for our own code.
-- **Production files and models filed as `[[fake]]`** only to record reliance (outpunch files
-  `bindings/node/js/server.ts`, `extconf.rb` and its `.tla` models that way): when their claims move, delete the
-  entries; section 4 says where the reliance goes.
-- **Two installs of one binary.** `nmax check` comes from the global install (section 8); Rust's
-  `nmax ratchet` from an install pinned to the nmax version, or git rev, the consumer's `Cargo.lock` pins
-  ([rust.md](rust.md), "The assumption ratchet"). The pinned
-  install also runs `check`: use it for both, or name in each gate line which `nmax` it runs.
-
-## 3. Retiring the manifest
+## 2. Retiring the manifest
 
 Once no `[[fake.claim]]` is left (only `vendor = "none"` entries, if any), delete `vendor-claims.toml`, the
 `vendor-claims` recipe and its line in the gate. What takes its place in the gate, per language (exact forms in
@@ -108,9 +87,9 @@ details: product.md §3, §4a and §5):
 - A TypeScript fast project that doesn't include the claim files leaves their `nmax_fast` out of the gate: T10's
   `fast` project excluded `tests/vendor/`, so the claim's fast tier ran only with its real tier
   (the archive's ts-pilot notes, friction 6).
-- Where those steps run, and on which platforms: section 6.
+- Where those steps run, and on which platforms: section 5.
 
-## 4. Reliance that isn't a test
+## 3. Reliance that isn't a test
 
 The manifest filed production files and TLA+ models as `[[fake]]` to record that they rely on a claim. nmax has no
 field for this. Decision 2 dropped `relied_on_by`: it can't be kept in sync, and checking it would put nmax
@@ -140,15 +119,15 @@ model's comments name the claims it assumes; a behaviour it assumes that no clai
 **Reliances no manifest listed.** Migration is the time to find them: tests that rely on a subject's behaviour with
 no `Claim:` header and no manifest entry. outpunch's two:
 
-- `bindings/python/tests/test_run.py:9`: `127.0.0.1:1` refuses a connect. PY12 made it a tested claim (section 5,
+- `bindings/python/tests/test_run.py:9`: `127.0.0.1:1` refuses a connect. PY12 made it a tested claim (section 4,
   Python).
 - `bindings/ruby/spec/run_spec.rb:8`: `127.0.0.1:19999` is unused.
 
 Each becomes a tested claim, a source claim or an assumption by the triage order (section 1).
 
-## 5. From a pass-only test to a claim
+## 4. From a pass-only test to a claim
 
-The old checker asked only that a named test exists, not whether it can actually fail (section 8). A test that asserts too little passes against the real subject and against a subject for which the
+The old checker asked only that a named test exists, not whether it can actually fail. A test that asserts too little passes against the real subject and against a subject for which the
 claim is false. Porting it to nmax shows that at once: the claim's wrong worlds pass, or a clause is
 [not reached](glossary.md#not-reached), and the claim is red. The way out is the same in every language:
 
@@ -327,7 +306,7 @@ shapes (`subject` with `versionProbe`, `perturbation` returning a new value, key
 ### Python: outpunch PY12 (`127.0.0.1:1` refuses)
 
 Record: the archive's py-pilot notes; patch the archive's py-pilot-outpunch patch. An
-unclaimed reliance (section 4): no manifest entry, no header.
+unclaimed reliance (section 3): no manifest entry, no header.
 
 **The old test** (`bindings/python/tests/test_run.py`):
 
@@ -473,7 +452,7 @@ keyed `fails_if`, `t.clause(:K) { … }` with `expect`) are checked against `bin
 seen by swapping the two worlds' clauses (the record, "Each clause's red"). The review (2026-12-10) ran it under
 rspec against today's gem with toy stand-ins, not Puma.
 
-## 6. Where claim files live
+## 5. Where claim files live
 
 Since 0.6.0 (2026-12-13), nmax ships Linux builds and is on the public registries (crates.io, npm, PyPI, RubyGems);
 claims are kept off Windows.
@@ -547,30 +526,12 @@ each is an **assumption** until one shows it:
   requiring `nmax/rspec` only off Windows, and the Windows job's rspec run with
   `--exclude-pattern "**/*_claim_spec.rb"`. Claims declared in support files need the same guard as the spec files.
 
-## 7. Per language, in order
+## 6. Per language, in order
 
 1. List the language's manifest entries, its header-only claims and its unclaimed reliances.
 2. Triage each (section 1): test, else source, else assumption.
-3. Port each tested claim (section 5): red as the test stood, then green, each clause's wrong world failing its own
+3. Port each tested claim (section 4): red as the test stood, then green, each clause's wrong world failing its own
    assertion.
 4. In the same change: delete the migrated `[[fake.claim]]` entries, narrow `fake_globs`, delete `[[fake]]` entries
-   left without claims, and add the language's gate steps (section 3).
-5. When the manifest has no claim left, retire it (section 3).
-
-## 8. The old checker
-
-`nmax check [--root DIR] [--manifest FILE]` reads `vendor-claims.toml` at the repo root. It exits 0 when the manifest
-is consistent with the repo, 1 with each problem on stderr, and 2 on bad usage.
-
-- **Fields.** Every file matching a `fake_globs` glob needs a `[[fake]]` entry (`__init__.py` is ignored; a wildcard
-  never enters a directory whose name starts with `.`). A `[[fake]]`'s `path` must exist, and its `vendor` is
-  required: `"none"` marks a stand-in of our own code and must have no claims; any other vendor needs at least one.
-  Each `[[fake.claim]]` has a `behaviour` and exactly one of `verified_by` (`path::test name`, a test that must
-  exist), `observed` (what was seen, non-empty) or `unverified` (why it can't be tested, non-empty).
-- **How `verified_by` finds a test**, by the file's language: Ruby `it`, `test`, `specify`, `scenario` or `example`
-  with the name, or `def name`; JavaScript and TypeScript `it("name"` or `test("name"` (`test.skip` and the like
-  included); Python `def name(` or `async def name(`; Rust `fn name(` or `fn name<`. Any other file type has no test finder.
-- **What it doesn't check:** whether a test can actually fail, and vendor tests that no `[[fake]]` names.
-- **Install:** one global binary per machine: `cargo install --locked nullius-maximus --bin nmax` from crates.io
-  (into `~/.cargo/bin`), or `just install` from a clone of this repository, which runs the whole gate first and
-  copies the binary into `~/.local/bin`; a consumer's gate calls `nmax check`.
+   left without claims, and add the language's gate steps (section 2).
+5. When the manifest has no claim left, retire it (section 2).

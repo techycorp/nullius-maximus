@@ -48,7 +48,7 @@ total; a suite recipe run alone prints its own. A tree that already passed the s
 
 ```
 just ts-build     # regenerate the committed bindings/node/ts/dist and bindings/node/ts/native/binding.d.ts
-just release      # target/release/nmax (`nmax ratchet` and the old CLI)
+just release      # target/release/nmax (`nmax ratchet`)
 just install      # check-all (the fast gate), release, copy nmax to ~/.local/bin
 ```
 

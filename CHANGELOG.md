@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Removed
+
+- Breaking: `nmax check` and the `vendor-claims.toml` manifest it read are removed; `nmax check` now fails as an unknown
+  command (exit 2). Declare each claim in test code instead ([docs/migrating-from-vendor-claims.md](docs/migrating-from-vendor-claims.md));
+  `nmax ratchet` is unchanged. A repository whose gate still calls `nmax check` must drop that step or stay on 0.6.1 or earlier.
+
 ### Fixed
 
 - pytest: strict mode on `responses` fails closed when its check raises: the import and every later one are refused,

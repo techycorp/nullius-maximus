@@ -192,8 +192,9 @@ const isObject = (v: unknown): v is object => (typeof v === "object" && v !== nu
 /**
  * Why a perturbation's value can't be its own (Decision 37: a value made
  * from the real one, ended before the next run): it is the real value
- * itself, so a mutation would carry into later runs and its dispose would
- * end the real value; or it resolves the real value's own dispose function
+ * itself, so its dispose would end the real value (a mutation its factory
+ * made has already reached the real value, and carries into later runs);
+ * or it resolves the real value's own dispose function
  * (a spread, `Object.assign`, `Object.create(real)`, a Proxy), so ending it
  * ends the real value under the later runs. A fresh class instance's
  * dispose is on its prototype, not the real value's own, so it passes.

@@ -1053,8 +1053,7 @@ bindings/node             the Node binding (napi-rs) and the TypeScript package 
 bindings/python           the Python package (pyo3, maturin)
 bindings/ruby             the Ruby gem (magnus, rb-sys)
 spec/lean                 the Lean 4 model, theorems and fixtures
-src/                      the `nmax` binary: `nmax ratchet`, and the old `nmax check` CLI over
-                          vendor-claims.toml
+src/                      the `nmax` binary: `nmax ratchet`
 ```
 
 - **One Rust core, thin wrappers.** Each language's package is made with its own FFI tool, never a reimplementation.
@@ -1344,7 +1343,7 @@ a perturbation-only clause). A three-clause `needs` chain is covered in Lean by 
 | Stand-in arguments | not built |
 | Platforms | packages for darwin-arm64 and for Linux x86_64 and arm64 (glibc); nmax's gate runs on darwin-arm64 and, in CI, on Linux x86_64 and arm64; 0.6.0's x86_64 Linux wheel, gem and npm package seen running in a consumer's CI (2026-12-13: [python.md](python.md), [ruby.md](ruby.md), [typescript.md](typescript.md)); Windows not supported |
 | Packages | on crates.io, npm, PyPI and RubyGems since 0.6.0 (2026-12-13); install as the [README](../README.md#install) says |
-| Old CLI (`nmax check` over `vendor-claims.toml`) | still ships, until repositories have moved off it ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md)) |
+| Old CLI (`nmax check` over `vendor-claims.toml`) | removed; moving a repository's claims off the manifest: [migrating-from-vendor-claims.md](migrating-from-vendor-claims.md) |
 | CI | pull requests and the merge queue run the gate's [suites](glossary.md#suite) a change needs on GitHub-hosted Linux (x86_64, arm64) and macOS (the [macOS halves](glossary.md#macos-half)); the merge queue's run checks the PR applied to master and the entries ahead of it; `just check` runs the gate locally ([building.md](building.md)); the [slow tier](glossary.md#slow-tier) and the real tier run weekly on GitHub (`.github/workflows/slow-tiers.yml`) |
 | TLA+ | not scheduled |
 
@@ -1352,25 +1351,24 @@ Each release is in [CHANGELOG.md](../CHANGELOG.md).
 
 **Next:**
 
-1. Move existing repositories' claims from `vendor-claims.toml` onto nmax. When the old CLI retires is not planned
-   yet.
+1. Move existing repositories' claims from `vendor-claims.toml` onto nmax ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md)); the old CLI is removed.
 
 **Backlog** (recorded, not scheduled):
 
 1. **Every claim names the product code that relies on it** (the user, 2026-12-13).
    - Each [claim](glossary.md#claim) names its relying code: the function, method or other unique qualifier in the
      consumer's codebase that depends on the fact.
-   - The field is required: `nmax check` refuses a claim with no relying code.
+   - The field is required: nmax refuses a claim with no relying code.
    - Ideally the check confirms the named symbol exists.
    - Why: in a survey of 14 repos' legacy tests and claims, many claims that sounded valuable (e.g. Stripe "a canceled
      subscription refuses a card update") had no product code relying on them, because the product guards against
      both outcomes. That stays invisible until someone reads the code, and it misled both the user and the reviewers
      about what to keep.
    - It reverses Decision 2, which dropped `relied_on_by`
-     ([migrating-from-vendor-claims.md §4](migrating-from-vendor-claims.md#4-reliance-that-isnt-a-test)). Today nmax
-     refuses a claim through the validation rules (§2); `nmax check` is the old CLI. The intended answers to that
+     ([migrating-from-vendor-claims.md §3](migrating-from-vendor-claims.md#3-reliance-that-isnt-a-test)). Today nmax
+     refuses a claim through the validation rules (§2). The intended answers to that
      decision's two reasons:
-     - Drift: `nmax check` fails when the named function or symbol no longer exists in the consumer's repo, so a
+     - Drift: the check fails when the named function or symbol no longer exists in the consumer's repo, so a
        rename breaks the check instead of leaving a stale link.
      - Annotations in product code: the link lives only in the claim. The claim points at the code; the code never
        points back. Product code carries no nmax markers.

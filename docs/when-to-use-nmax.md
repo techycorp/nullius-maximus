@@ -111,7 +111,7 @@ The user's, 2026-12-13.
     "Stripe refuses a card update on a canceled subscription" is moot when the product only updates live
     subscriptions. A good test with no reliance is deleted. nmax has no field for the
     [relying code](glossary.md#relying-code) today; the [claim header](glossary.md#claim-header)'s `Relied on by:` line or a comment carries it
-    ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md), §4), and backlog item 1 in
+    ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md), §3), and backlog item 1 in
     [product.md](product.md), §10, would make it a required field.
 
 Two more, from the 14-repo review:

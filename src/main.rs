@@ -6,7 +6,6 @@ use clap::{Parser, Subcommand};
 use nmax_core::Vocabulary;
 use nmax_core::ratchet as rules;
 use nullius_maximus::ratchet;
-use nullius_maximus::{MANIFEST, check_repo};
 
 #[derive(Parser)]
 #[command(
@@ -21,15 +20,6 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Check a repo's vendor-claims.toml against its fakes and vendor tests
-    Check {
-        /// Repo root (default: the current directory)
-        #[arg(long)]
-        root: Option<PathBuf>,
-        /// Manifest path (default: <root>/vendor-claims.toml)
-        #[arg(long)]
-        manifest: Option<PathBuf>,
-    },
     /// The assumption ratchet: the assumptions `cargo test --workspace
     /// <args> -- --list` names (tests ending `::nmax_assumption`) must
     /// equal the number in the count file (missing: 0)
@@ -45,7 +35,6 @@ enum Command {
 
 fn main() -> ExitCode {
     match Cli::parse().command {
-        Command::Check { root, manifest } => check(root, manifest),
         Command::Ratchet { file, cargo_args } => run_ratchet(file, &cargo_args),
     }
 }
@@ -118,31 +107,4 @@ fn workspace_root() -> Result<PathBuf, String> {
         .parent()
         .map(Path::to_path_buf)
         .ok_or_else(|| format!("no directory for {}", manifest.display()))
-}
-
-fn check(root: Option<PathBuf>, manifest: Option<PathBuf>) -> ExitCode {
-    let root = resolve(&root.unwrap_or_else(|| PathBuf::from(".")));
-    let manifest = manifest.unwrap_or_else(|| root.join(MANIFEST));
-    let (problems, summary) = match check_repo(&root, &manifest) {
-        Ok(report) => (report.problems, Some(report.summary)),
-        Err(problem) => (vec![problem], None),
-    };
-    for problem in &problems {
-        eprintln!("vendor-claims: {problem}");
-    }
-    if let Some(summary) = summary {
-        println!("vendor-claims: {summary}");
-    }
-    if problems.is_empty() {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
-}
-
-/// Absolute and with symlinks resolved where the path exists.
-fn resolve(path: &Path) -> PathBuf {
-    path.canonicalize()
-        .or_else(|_| std::path::absolute(path))
-        .unwrap_or_else(|_| path.to_path_buf())
 }

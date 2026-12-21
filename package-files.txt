@@ -5,11 +5,6 @@ Cargo.toml.orig
 LICENSE
 README.md
 THIRD-PARTY-NOTICES
-src/check.rs
 src/lib.rs
 src/main.rs
-src/manifest.rs
 src/ratchet.rs
-src/repo.rs
-src/repr.rs
-src/test_id.rs

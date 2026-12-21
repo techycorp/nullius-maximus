@@ -10,8 +10,8 @@
 # Fails if: pytest exits `OK` for an empty selection, or another code such as `USAGE_ERROR`,
 #           which the bins would read as a failed listing: each red on the exit-code assertion
 #           against a stand-in for that world, a root conftest whose `pytest_sessionfinish`
-#           turns the empty selection's exit into `OK` (`EMPTY_EXITS[...]`), then into
-#           `USAGE_ERROR`, in the deselecting run only.
+#           turns the empty selection's exit into `OK`, then into `USAGE_ERROR`, in the
+#           deselecting run only.
 # Control:  the test is collected: the same session's `--collect-only` without `-k` lists it.
 
 from pathlib import Path
@@ -27,22 +27,8 @@ def test_nothing():
 """
 
 
-# Stand-ins for the wrong worlds, each a root conftest rewriting an empty selection's exit.
-EMPTY_EXITS = {
-    name: f"""\
-import pytest
-
-
-def pytest_sessionfinish(session, exitstatus):
-    if exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED:
-        session.exitstatus = pytest.ExitCode.{name}
-"""
-    for name in ("OK", "USAGE_ERROR")
-}
-
-
-def listing(root: Path, *flags: str, conftest: str = "") -> tuple[int, str]:
-    write(root, {"pytest.ini": "", "conftest.py": conftest, "test_a.py": TEST_MODULE})
+def listing(root: Path, *flags: str) -> tuple[int, str]:
+    write(root, {"pytest.ini": "", "test_a.py": TEST_MODULE})
     child = pytest_child(root, "--collect-only", "-q", *flags)
     return child.returncode, child.stdout + child.stderr
 

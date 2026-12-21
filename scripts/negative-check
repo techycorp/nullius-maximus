@@ -11,8 +11,6 @@
 #  - `::nmax_fast` / `::nmax_real` count exactly the claims and source
 #    claims red.rs declares, beside hand-written tests named `fast` and
 #    `real` that the old names would have counted;
-#  - the stale-`vendor` cases compile beside `real` and with
-#    `nmax-allow-vendor`;
 #  - the `assumptions` feature's two assumptions show as ignored tests
 #    whose reason is the report, never as passed; `nmax ratchet` counts
 #    them, and fails when the count file is one too high or one too low or
@@ -56,15 +54,6 @@ for file in "$dir"/cf_*.rs; do
     fi
     grep -qF -- "$text" <<<"$errors" || fail "$case: lacks \"$text\": $errors"
     cases=$((cases + 1))
-done
-
-# The tombstone fires only on `vendor` alone: not beside `real`, not with
-# the opt-out for an unrelated `vendor` feature.
-for with in real nmax-allow-vendor; do
-    for case in cf_stale_vendor_feature cf_stale_vendor_feature_source; do
-        cargo check -q -p "$pkg" --tests --features "$case,$with" 2>/dev/null ||
-            fail "$case with $with: the tombstone fired"
-    done
 done
 
 listed=$(cargo test -q -p "$pkg" --features red -- --list 2>/dev/null)

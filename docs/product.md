@@ -981,9 +981,6 @@ lowercase or reserved clause names), a blank `scope`, a refused `version`, `clau
 that is `async` or takes `&mut T`, and an async claim on an interface without `block_on`.
 The cases are in `crates/nmax-negative`.
 
-A crate whose `[features]` still has the old `vendor` feature fails to compile and is told to rename it `real`. A
-crate whose own `vendor` feature is unrelated declares and enables `nmax-allow-vendor`.
-
 **Selecting tests.** libtest filters match substrings of the full name. Fast tier only: build without `real`, or
 filter `::nmax_fast`. Real tier only: `--features real -- ::nmax_real`. Everything but the real tier:
 `-- --skip ::nmax_real`. One claim: `-- geo::<claim>::`. `--exact` needs the full path

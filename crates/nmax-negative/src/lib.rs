@@ -155,10 +155,6 @@ mod cf_source_short_sha;
 mod cf_source_unknown_key;
 #[cfg(feature = "cf_source_version_omitted")]
 mod cf_source_version_omitted;
-#[cfg(feature = "cf_stale_vendor_feature")]
-mod cf_stale_vendor_feature;
-#[cfg(feature = "cf_stale_vendor_feature_source")]
-mod cf_stale_vendor_feature_source;
 #[cfg(feature = "cf_stand_in_duplicate_key")]
 mod cf_stand_in_duplicate_key;
 #[cfg(feature = "cf_stand_in_unknown_key")]

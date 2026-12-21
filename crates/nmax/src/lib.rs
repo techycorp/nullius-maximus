@@ -259,12 +259,7 @@
 //!   when the crate's own `real` feature is on: declare `[features] real =
 //!   []` in the consuming crate (nmax can't declare it for you; a missing
 //!   declaration shows as
-//!   an `unexpected_cfgs` warning, fatal under `-D warnings`). The feature
-//!   was `vendor` before Decision 35: a crate enabling `vendor` without
-//!   `real` fails to compile, once per claim and source claim, so a stale
-//!   setup can't run no real-tier tests in silence; a crate whose own
-//!   `vendor` feature means something else declares and enables
-//!   `nmax-allow-vendor`. A control
+//!   an `unexpected_cfgs` warning, fatal under `-D warnings`). A control
 //!   must name a claim, `faithful` stand-ins, and `fails_if` stand-ins or
 //!   perturbations: anything else fails to compile. IDs are module paths
 //!   without the crate.

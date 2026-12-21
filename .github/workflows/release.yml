@@ -70,6 +70,7 @@ on:
       - "!justfile"
       - "!.github/workflows/ci.yml"
       - "!.github/workflows/cache-warm.yml"
+      - "!.github/workflows/slow-tiers.yml"
       - "!scripts/actionlint"
       - "!scripts/conflict-check"
       - "!scripts/crate-files-check"

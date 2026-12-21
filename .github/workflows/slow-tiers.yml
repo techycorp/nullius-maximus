@@ -1,0 +1,184 @@
+# The slow tiers on GitHub-hosted runners (ADR 0008): what the fast gate
+# (ci.yml, `just check`) leaves out. Weekly (schedule) and by hand
+# (workflow_dispatch) only: never on a push, a pull request or the merge
+# queue, so nothing waits on it and no required check reads it; a red run
+# shows in the Actions tab. Its shape is tests/slow_tiers_workflow.rs's.
+#
+# - slow: each suite's slow recipe (`just slow-<suite>`) on x86_64 Linux, one
+#   job per suite in parallel, and slow-ruby once more on macOS: the only
+#   macOS job, because the arm64-darwin gem builds only natively on a Mac
+#   (the release builds the Linux gems in rb-sys-dock's containers), and
+#   macOS minutes cost ten times Linux's.
+# - real: the real tier (`just real`) on Linux, but the Python claim on the
+#   install route (bindings/python/tests/claims/test_claim_uv_git_ssh.py),
+#   which needs SSH to GitHub with the user's key and gh logged in; it stays
+#   local. No other real-tier claim needs an account.
+#
+# Every step up to the cargo cache is ci.yml's check job's, line for line but
+# the scope conditions, so both caches restore under the keys cache-warm.yml
+# saves on master. The cargo cache never saves here: the slow builds aren't
+# the gate's, and the gate's key is cache-warm.yml's alone.
+name: Slow tiers
+
+on:
+  # Sundays 03:23 UTC, off the hour.
+  schedule:
+    - cron: '23 3 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  slow:
+    name: slow (${{ matrix.suite }}, ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # mise 2026.11.14's binary for each runner, as in ci.yml.
+        include:
+          - os: ubuntu-24.04
+            mise_sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+            suite: rust
+          - os: ubuntu-24.04
+            mise_sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+            suite: node
+          - os: ubuntu-24.04
+            mise_sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+            suite: python
+          - os: ubuntu-24.04
+            mise_sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+            suite: ruby
+          # The arm64-darwin gem (slow-ruby's gem-darwin step, on macOS only).
+          - os: macos-latest
+            mise_sha256: ad39dddb61236cc546ecbd0294aa3fc72a5ae7f1f8c7e6dc6fd4211f99eb3b79
+            suite: ruby
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: rustup (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+            sh -s -- -y --no-modify-path --default-toolchain none --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      # With the two Linux targets slow-rust's linux-targets checks.
+      - name: Rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --component rustfmt,clippy \
+            --target x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
+          rustc --version
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: "1.59.0"
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.11.14
+          sha256: ${{ matrix.mise_sha256 }}
+          install_args: --locked
+          cache_save_post: true
+          cache_key_prefix: mise-v2
+          cache_max_age_days: 0
+
+      # The Rubies slow-ruby's other_rubies.rb runs.
+      - name: Other Rubies
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            CFLAGS=-Wno-default-const-init-field-unsafe mise install ruby@3.1.7
+          fi
+          mise install ruby@3.1.7 ruby@4.0.9
+          mise exec ruby@3.1.7 -- ruby -e 'require "socket"'
+
+      # As in ci.yml: a failed or cancelled run's mise data never reaches the
+      # cache mise-action's post step saves.
+      - name: Drop a failed run's mise data
+        if: failure() || cancelled()
+        run: rm -rf "${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: gate-${{ hashFiles('mise.toml', 'mise.lock', 'bindings/python/.python-version') }}
+          save-if: false
+          workspaces: |
+            . -> target
+            bindings/ruby -> target
+
+      - name: Slow tier
+        run: just slow-${{ matrix.suite }}
+
+  real:
+    name: real (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            mise_sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: rustup (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+            sh -s -- -y --no-modify-path --default-toolchain none --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --component rustfmt,clippy \
+            --target x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
+          rustc --version
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: "1.59.0"
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.11.14
+          sha256: ${{ matrix.mise_sha256 }}
+          install_args: --locked
+          cache_save_post: true
+          cache_key_prefix: mise-v2
+          cache_max_age_days: 0
+
+      - name: Other Rubies
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            CFLAGS=-Wno-default-const-init-field-unsafe mise install ruby@3.1.7
+          fi
+          mise install ruby@3.1.7 ruby@4.0.9
+          mise exec ruby@3.1.7 -- ruby -e 'require "socket"'
+
+      - name: Drop a failed run's mise data
+        if: failure() || cancelled()
+        run: rm -rf "${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: gate-${{ hashFiles('mise.toml', 'mise.lock', 'bindings/python/.python-version') }}
+          save-if: false
+          workspaces: |
+            . -> target
+            bindings/ruby -> target
+
+      # The node addon and the ruby extension the real tier loads.
+      - name: Build for the real tier
+        run: just real-deps
+
+      - name: Real tier
+        run: just real tests/claims/test_github.py

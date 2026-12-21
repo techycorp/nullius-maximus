@@ -413,12 +413,14 @@ py-check:
 # and the install route's claim (SSH to GitHub, gh, network, minutes of cold
 # compiling; HEAD must be on GitHub), under nmax-real-guard, which fails
 # unless every listed nmax_real ran. `py-venv` uninstalls nmax
-# (`--no-install-project`), so it builds the extension again first.
+# (`--no-install-project`), so it builds the extension again first. Given
+# paths (from bindings/python), runs only the claims there: the weekly
+# workflow leaves out the install route's, which needs the user's SSH key.
 [doc("run the Python real-tier claims")]
 [working-directory: 'bindings/python']
-py-real: py-venv
+py-real *claims="tests/claims": py-venv
     mise exec -- uv run --no-sync maturin develop --release --locked --features local-network
-    mise exec -- uv run --no-sync nmax-real-guard -- tests/claims -p no:randomly -rA
+    mise exec -- uv run --no-sync nmax-real-guard -- {{claims}} -p no:randomly -rA
 
 # nmax added at a pushed commit (a full sha or a prefix GitHub expands;
 # default HEAD) into throwaway consumers, each with a fresh uv cache, on
@@ -459,9 +461,10 @@ ts-build:
 # test binary would run no real-tier test: each listing uses the run's own
 # arguments and filter, captured, never piped. The TS run builds nothing: it
 # uses the committed bindings/node/ts/dist and the addon the gate's ts-check
-# last built.
+# (or `just real-deps`) last built. Given paths, py-real runs only the Python
+# claims there (from bindings/python; default: all of tests/claims).
 [doc("run nmax's own real-tier claims")]
-real:
+real *py_claims="tests/claims":
     #!/usr/bin/env bash
     set -euo pipefail
     args=(-p nmax --features source,real)
@@ -475,7 +478,17 @@ real:
         --test github_actions --test mise -- "$filter" --nocapture
     (cd bindings/node && mise exec -- node ts/dist/bin/nmax-real-guard.js -- --config vitest.real.config.ts)
     (cd bindings/ruby && mise exec -- bundle exec exe/nmax-real-guard -- spec/claims)
-    just py-real
+    just py-real {{py_claims}}
+
+# What `just real` uses that a fresh checkout lacks, without running the
+# gate: the node install and release addon (ts-check's first two steps), the
+# ruby bundle and extension (rb-check's). py-real builds its own.
+[doc("build what the real tier uses, running none of it")]
+real-deps:
+    cd bindings/node && mise exec -- bun install --frozen-lockfile --ignore-scripts
+    cd bindings/node && mise exec -- node ../../scripts/build-addon.mjs
+    cd bindings/ruby && BUNDLE_FROZEN=true mise exec -- bundle install --quiet
+    cd bindings/ruby && mise exec -- ruby scripts/compile.rb
 
 # Red claims and declarations that must not compile.
 [doc("check the macros' compile-fail cases")]

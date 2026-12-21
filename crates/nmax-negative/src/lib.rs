@@ -87,8 +87,6 @@ mod cf_needs_unknown_clause;
 mod cf_needs_with_statement;
 #[cfg(feature = "cf_no_argument")]
 mod cf_no_argument;
-#[cfg(feature = "cf_old_stand_in_attribute")]
-mod cf_old_stand_in_attribute;
 #[cfg(feature = "cf_omitted_control")]
 mod cf_omitted_control;
 #[cfg(feature = "cf_omitted_fails_if")]

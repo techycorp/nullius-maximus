@@ -237,4 +237,8 @@ def test_the_sessions_end_must_restore_every_registry_class_it_hooked() -> None:
         assert FirstMatchRegistry.add is not hooked
     finally:
         _strict.open_session(_strict_check.check)
-    assert FirstMatchRegistry.add is not hooked
+    # The reopened session hooks again: a stub is refused.
+    mock = responses.RequestsMock(assert_all_requests_are_fired=False)
+    with refused():
+        _ = mock.get("http://geo.invalid/where", body="after the reopen")
+    assert mock.registered() == []

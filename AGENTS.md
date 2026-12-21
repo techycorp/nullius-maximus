@@ -50,8 +50,9 @@ Run from this repository's root. Each recipe's comment in the `justfile` says wh
 - mise: `just check` needs it (`mise.toml` pins the tools: [docs/building.md](docs/building.md)), and so does
   `cargo test --workspace` (`tests/actionlint.rs` and `tests/claim_actionlint.rs` run actionlint through mise; the
   first run downloads it). `mise.lock` ([ADR 0002](docs/decisions/0002-lock-mise-tools.md), lock mise tools) locks
-  every tool `mise.toml` pins; what it does and doesn't check: ADR 0002 and
-  [releasing.md, Assumptions](docs/releasing.md#assumptions). Not locked: the other Rubies (ADR 0002), Rust (rustup),
+  every tool `mise.toml` pins; what it does and doesn't check: ADR 0002 (lock mise tools) and
+  [releasing.md, Assumptions](docs/releasing.md#assumptions) and [Sources](docs/releasing.md#sources) (the lock only
+  pins versions and checksums until a machine has trusted this repo's mise config). Not locked: the other Rubies (ADR 0002, lock mise tools), Rust (rustup),
   uv's Python, just.
   - After changing `mise.toml`, run `just mise-lock` and commit both (`scripts/mise-lock`'s header says how it writes
     the lock).

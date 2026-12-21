@@ -19,8 +19,8 @@ wrapper per language:
   (the archive's ruby-wrapper plan). `Nmax.claim`, `Nmax.source` and `Nmax.assumption` go in a spec or
   support file.
 
-The binary's legacy `nmax check` still validates a repository's `vendor-claims.toml`, for repositories not yet moved
-to nmax. It checks the manifest's consistency, not whether vendor tests run or prove their claims.
+The binary's legacy `nmax check` still validates a `vendor-claims.toml`, though every known repository has moved to
+nmax (2026-12-14) and none uses one. It checks the manifest's consistency, not whether vendor tests run or prove their claims.
 
 ## Layout
 

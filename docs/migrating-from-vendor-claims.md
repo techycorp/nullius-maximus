@@ -4,6 +4,9 @@ This guide moves a consumer repository from the legacy [manifest](glossary.md#ma
 [claims](glossary.md#claim) declared in code. The manifest is checked by `nmax check`, formerly
 `vending-machine check`; section 8 has the facts about it this guide relies on.
 
+**Status (2026-12-14):** every known repository has moved off `vendor-claims.toml`; none uses it. This guide is the
+record of how, and for any repository found later.
+
 The worked examples come from outpunch (`techycorp/outpunch`), the first real consumer. It is public, runs CI on
 Linux, macOS and Windows, and ships packages on crates.io, npm, PyPI and RubyGems, in Rust, TypeScript, Python and
 Ruby. Its three [consumer checks](glossary.md#consumer-check) and the M7 replay pilot are the examples below.

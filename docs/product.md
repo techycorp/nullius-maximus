@@ -586,7 +586,7 @@ recipe. A repository with assumptions in more than one language gives each ratch
 misses what its runner doesn't list: in Rust, examples, features not passed, cfg-gated modules (and a file compiled
 into two test binaries counts twice); elsewhere, files the arguments or the project config leave out.
 
-**Converting an old `observed` entry** from `vendor-claims.toml`: write the test if you can, else find a source, else
+**Converting an old `observed` entry** from `vendor-claims.toml` (every known repository has done so): write the test if you can, else find a source, else
 declare an assumption whose context points at the committed evidence (a log excerpt, a transcript) and its date. See
 [migrating-from-vendor-claims.md](migrating-from-vendor-claims.md).
 
@@ -1054,7 +1054,7 @@ bindings/python           the Python package (pyo3, maturin)
 bindings/ruby             the Ruby gem (magnus, rb-sys)
 spec/lean                 the Lean 4 model, theorems and fixtures
 src/                      the `nmax` binary: `nmax ratchet`, and the old `nmax check` CLI over
-                          vendor-claims.toml
+                          vendor-claims.toml (no known user)
 ```
 
 - **One Rust core, thin wrappers.** Each language's package is made with its own FFI tool, never a reimplementation.
@@ -1344,7 +1344,7 @@ a perturbation-only clause). A three-clause `needs` chain is covered in Lean by 
 | Stand-in arguments | not built |
 | Platforms | packages for darwin-arm64 and for Linux x86_64 and arm64 (glibc); nmax's gate runs on darwin-arm64 and, in CI, on Linux x86_64 and arm64; 0.6.0's x86_64 Linux wheel, gem and npm package seen running in a consumer's CI (2026-12-13: [python.md](python.md), [ruby.md](ruby.md), [typescript.md](typescript.md)); Windows not supported |
 | Packages | on crates.io, npm, PyPI and RubyGems since 0.6.0 (2026-12-13); install as the [README](../README.md#install) says |
-| Old CLI (`nmax check` over `vendor-claims.toml`) | still ships, until repositories have moved off it ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md)) |
+| Old CLI (`nmax check` over `vendor-claims.toml`) | still ships, with no known user: every known repository moved off `vendor-claims.toml` by 2026-12-14 ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md)) |
 | CI | pull requests and the merge queue run the gate's [suites](glossary.md#suite) a change needs on GitHub-hosted Linux (x86_64, arm64) and macOS (the [macOS halves](glossary.md#macos-half)); the merge queue's run checks the PR applied to master and the entries ahead of it; `just check` runs the gate locally ([building.md](building.md)); the [slow tier](glossary.md#slow-tier) and the real tier run weekly on GitHub (`.github/workflows/slow-tiers.yml`) |
 | TLA+ | not scheduled |
 
@@ -1352,8 +1352,8 @@ Each release is in [CHANGELOG.md](../CHANGELOG.md).
 
 **Next:**
 
-1. Move existing repositories' claims from `vendor-claims.toml` onto nmax. When the old CLI retires is not planned
-   yet.
+1. Retire the old CLI (`nmax check`, `vendor-claims.toml`): every known repository has moved off it (2026-12-14), so
+   nothing needs it; not scheduled, the user decides.
 
 **Backlog** (recorded, not scheduled):
 

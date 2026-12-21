@@ -231,13 +231,19 @@ RSpec.describe "load-time refusals" do
       "Nmax.claim: clause `B` has no wrong world: list a stand-in or a perturbation under it in " \
       "`fails_if: { B: [wrong worlds], … }`"
     ],
-    "a Float version" => [-> { statement_claim(version: 1.2) }, "#{version_shape}a Float"],
+    "a Float version" => [-> { statement_claim(version: 1.2) }, "#{version_shape}the Float 1.2"],
     "the String \"any\" as a version" => [
       -> { statement_claim(version: "any") },
       "Nmax.claim: `version`: `any` doesn't start with an operator: >=, >, <, <= or ="
     ],
-    "an exact version with an Integer" => [-> { statement_claim(version: Nmax.exact("a", 2)) }, "#{version_shape}Nmax.exact(…) with an Integer"],
-    "a version whose == says :any" => [-> { statement_claim(version: NmaxSaysEqual.new) }, "#{version_shape}a NmaxSaysEqual"],
+    "an exact version with an Integer" => [
+      -> { statement_claim(version: Nmax.exact("a", 2)) },
+      "#{version_shape}Nmax.exact(…) with the Integer 2"
+    ],
+    "a version whose == says :any" => [
+      -> { statement_claim(version: NmaxSaysEqual.new) },
+      "#{version_shape}a NmaxSaysEqual"
+    ],
     "a control whose == says :none" => [
       -> { statement_claim(control: NmaxSaysEqual.new) },
       "Nmax.claim: `control` is :none or a claim, not a NmaxSaysEqual"

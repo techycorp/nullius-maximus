@@ -38,7 +38,7 @@ source, making a source claim; else an assumption. Only facts some code, stand-i
 
 ### Words
 
-The old CLI keeps its own vocabulary. The glossary's [`vendor`](glossary.md#vendor) and
+The old CLI kept its own vocabulary. The glossary's [`vendor`](glossary.md#vendor) and
 [`fake`](glossary.md#fake) entries map every old name; the ones a migration meets:
 
 | Old | nmax |

@@ -612,7 +612,7 @@ Technical: the `unreachable` of `interface!` or `subject(…)`; a claim with `co
 
 **Short:** the former name of a [subject](#subject).
 
-Older text and the old checker say vendor where nmax now says subject; a vendor test is now a [real-tier test](#real-tier-test), and the vendor tier the [real tier](#real-tier).
+Older text and the retired checker said vendor where nmax now says subject; a vendor test is now a [real-tier test](#real-tier-test), and the vendor tier the [real tier](#real-tier).
 
 ### verdict
 

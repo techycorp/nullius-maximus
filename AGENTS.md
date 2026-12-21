@@ -89,10 +89,9 @@ Run from this repository's root:
   - Push when CI evidence is needed (e.g. release dry runs) or when the feature is done; the merge queue's run then checks the merged tree (see "CI and the gate's suites").
 - Suggest mathlib, Batteries, TLA+ or similar as soon as they're valuable and needed; add them only with the maintainer's OK.
 
-- Add regression tests for bug fixes, including malformed input and false-positive discovery cases. Use temporary repositories for filesystem and CLI tests.
+- Add regression tests for bug fixes, including malformed input. Use temporary repositories for filesystem and CLI tests.
 - Preserve deterministic diagnostics and summaries. Update CLI tests when intentionally changing output.
-- CLI exit codes: 0 for success, 1 for a failed ratchet, 2 for invalid command-line usage.
-- Do not make stronger evidence claims than the implementation supports: locating a test definition does not establish execution, success, or sensitivity to a false claim.
+- CLI exit codes: 0 for success, 1 for a failed or errored ratchet, 2 for invalid command-line usage.
 - Update `README.md`, the language guide (`docs/rust.md`, `docs/typescript.md`, `docs/python.md` or `docs/ruby.md`) when changing user-facing behavior.
 - Every PR with a user-visible change adds its line under `## [Unreleased]` in `CHANGELOG.md` (Keep a Changelog 1.1.0); a release moves those lines under its version.
 - Review existing changes before editing; do not overwrite unrelated work.

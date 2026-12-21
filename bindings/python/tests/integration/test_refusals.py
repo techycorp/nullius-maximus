@@ -117,7 +117,7 @@ VERSION_HINT = (
     '`version=">=1.2, <2"`, `"any"` for a subject with no version, or `nmax.exact("…")` '
     "for an opaque one"
 )
-VERSION_SHAPE = 'nmax.claim: `version` is a range (`">=1.2, <2"`), `"any"`, or `nmax.exact("…", …)`'
+VERSION_SHAPE = 'nmax.claim: `version` is a range (`">=1.2, <2"`), `"any"`, or `nmax.exact("…", …)`, not '
 CLAIM_KEYS = "statement, clauses, scope, version, depends_on, needs, control, faithful or fails_if"
 
 
@@ -307,9 +307,9 @@ CLAIM_CASES = [
         ),
         id="clause-missing-from-keyed-fails-if",
     ),
-    pytest.param(lambda: statement_claim(version=1.2), VERSION_SHAPE, id="version-a-float"),
+    pytest.param(lambda: statement_claim(version=1.2), VERSION_SHAPE + "a float", id="version-a-float"),
     pytest.param(
-        lambda: statement_claim(version=exact("a", 2)), VERSION_SHAPE, id="exact-with-an-int"
+        lambda: statement_claim(version=exact("a", 2)), VERSION_SHAPE + "nmax.exact(…) with an int", id="exact-with-an-int"
     ),
     pytest.param(
         lambda: statement_claim(control=always_zero),

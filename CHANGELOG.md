@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- pytest: strict mode on `responses` fails closed when its check raises: the import and every later one are refused,
+  where before a caller that swallowed the first error got an unchecked `responses`.
+- A `version` that is neither a range, `any` nor `exact(...)` is refused with what was found (`not a float`), as the
+  other shape refusals are, instead of the same text for any wrong shape.
+- An empty `scope` on a source claim is refused with advice about the quoted pages, not the test's setup.
+
 ## [0.6.1] - 2026-12-21
 
 ### Fixed

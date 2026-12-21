@@ -124,8 +124,7 @@ module Nmax
 
     # The perturbation named `world` among those `claim` names.
     def perturbation(claim, world)
-      wrong = claim.statement ? claim.fails_if : claim.clauses.flat_map(&:fails_if)
-      found = wrong.find { |w| w.is_a?(Perturbation) && w.name.to_s == world }
+      found = Runs.wrong_worlds(claim).find { |w| w.is_a?(Perturbation) && w.name.to_s == world }
       raise Nmax::Error, "nmax: internal: no perturbation #{world} for a planned run of #{claim.name}" unless found
 
       found

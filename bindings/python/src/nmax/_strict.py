@@ -157,7 +157,12 @@ def _checked(package: ModuleType) -> None:
     after."""
     if not STATE.checked:
         STATE.checked = True
-        STATE.refusal = STATE.check(package)
+        try:
+            STATE.refusal = STATE.check(package)
+        except BaseException:
+            # A check that raised never vouched for `responses`: refuse it from now on.
+            STATE.refusal = "nmax: strict mode's check of `responses` raised, so it is unchecked"
+            raise
     if STATE.refusal is not None:
         raise StrictModeError(STATE.refusal)
 

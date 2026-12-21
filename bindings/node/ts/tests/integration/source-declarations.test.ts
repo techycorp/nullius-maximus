@@ -122,7 +122,7 @@ const CASES: readonly { name: string; make: () => unknown; message: string }[] =
   {
     name: "an empty scope (cf_source_scope_empty)",
     make: () => sourceClaim({ scope: "" }),
-    message: "nmax.source: `scope` is empty: say where the test's setup differs from real use, or that it doesn't",
+    message: "nmax.source: `scope` is empty: say where the quoted pages may differ from the subject our code uses, or that they don't",
   },
   {
     name: "scope left out (cf_source_scope_omitted)",

@@ -441,7 +441,7 @@ fn claim_cases() -> Vec<(&'static str, ClaimDeclaration, String)> {
                 ..st()
             },
             s(
-                "nmax.claim: `version` is a range (`\">=1.2, <2\"`), `\"any\"`, or `exact(\"…\", …)`",
+                "nmax.claim: `version` is a range (`\">=1.2, <2\"`), `\"any\"`, or `exact(\"…\", …)`, not a number",
             ),
         ),
         (
@@ -453,7 +453,7 @@ fn claim_cases() -> Vec<(&'static str, ClaimDeclaration, String)> {
                 ..st()
             },
             s(
-                "nmax.claim: `version` is a range (`\">=1.2, <2\"`), `\"any\"`, or `exact(\"…\", …)`",
+                "nmax.claim: `version` is a range (`\">=1.2, <2\"`), `\"any\"`, or `exact(\"…\", …)`, not exact(…) with a number",
             ),
         ),
         (
@@ -1365,7 +1365,7 @@ fn a_source_claim_is_refused_with_typescripts_words() {
                 ..sc()
             },
             s(
-                "nmax.source: `scope` is empty: say where the test's setup differs from real use, or that it doesn't",
+                "nmax.source: `scope` is empty: say where the quoted pages may differ from the subject our code uses, or that they don't",
             ),
         ),
         (
@@ -1657,7 +1657,7 @@ fn pythons_refusals_write_its_names_keys_and_shapes() {
         "nmax.claim: `faithful` lists stand-ins (made by `@nmax.stand_in`), not the perturbation `answers_ok`",
         "nmax.claim: `fails_if` is a list of wrong worlds or a dict of clause names to lists of them, not a str",
         "nmax.claim: `depends_on` lists assumptions, not the stand-in `always_ok`",
-        "nmax.claim: `version` is a range (`\">=1.2, <2\"`), `\"any\"`, or `nmax.exact(\"…\", …)`",
+        "nmax.claim: `version` is a range (`\">=1.2, <2\"`), `\"any\"`, or `nmax.exact(\"…\", …)`, not a float",
         "nmax.claim: `clauses` is a dict of clause names to texts, not a list",
         "nmax.claim: `needs` is a dict of clause names to lists of clause names, not a list",
         "nmax.claim: the body is a function, not missing",
@@ -1888,7 +1888,7 @@ fn rubys_refusals_write_its_names_keys_and_shapes() {
         check_claim(
             &ClaimDeclaration {
                 version: VersionValue::Other {
-                    found: s("a Float"),
+                    found: s("the Float 1.2"),
                 },
                 ..rb_claim()
             },
@@ -2041,7 +2041,7 @@ fn rubys_refusals_write_its_names_keys_and_shapes() {
         check_source(
             &SourceDeclaration {
                 version: VersionValue::Other {
-                    found: s("an Integer"),
+                    found: s("the Integer 2"),
                 },
                 ..source_claim()
             },
@@ -2102,7 +2102,7 @@ fn rubys_refusals_write_its_names_keys_and_shapes() {
         "Nmax.claim: `faithful` is an Array, not a Hash",
         "Nmax.claim: `fails_if` is an Array of wrong worlds or a Hash of clause names to Arrays of them, not a String",
         "Nmax.claim: `depends_on` lists assumptions, not the stand-in `always_ok`",
-        "Nmax.claim: `version` is a range (`\">=1.2, <2\"`), `:any`, or `Nmax.exact(\"…\", …)`",
+        "Nmax.claim: `version` is a range (`\">=1.2, <2\"`), `:any`, or `Nmax.exact(\"…\", …)`, not the Float 1.2",
         "Nmax.claim: `clauses` is a Hash of clause names to texts, not an Array",
         "Nmax.claim: clause `A`'s text is a String, not nil",
         "Nmax.claim: `needs` is a Hash of clause names to Arrays of clause names, not an Array",
@@ -2122,7 +2122,7 @@ fn rubys_refusals_write_its_names_keys_and_shapes() {
         "Nmax.source: unknown key `timeout`; expected about, statement, scope, version, depends_on or sources",
         "Nmax.source: `about` is required (`about: \"…\"`)",
         "Nmax.source: `version` is required (`version: \">=1.2, <2\"`, the versions the quoted pages describe; `:any` or `Nmax.exact(\"…\")`)",
-        "Nmax.source: `version` is a range (`\">=1.2, <2\"`), `:any`, or `Nmax.exact(\"…\", …)`",
+        "Nmax.source: `version` is a range (`\">=1.2, <2\"`), `:any`, or `Nmax.exact(\"…\", …)`, not the Integer 2",
         "Nmax.source: `sources` is an Array of { url: …, quote: … }, not a Hash",
         "Nmax.source: source 1 is a Hash { url: …, quote: … }, not a String",
         "Nmax.subject: `about` is a String, not the Symbol :geo",

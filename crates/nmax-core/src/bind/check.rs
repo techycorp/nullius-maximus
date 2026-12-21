@@ -413,12 +413,12 @@ impl<'v> Refusals<'v> {
             VersionValue::Exact { values } => {
                 version::check_exact(&values.iter().map(String::as_str).collect::<Vec<_>>())
             }
-            VersionValue::Other { .. } => {
+            VersionValue::Other { found } => {
                 let (any, exact) = (self.w.any, self.w.exact);
                 self.add(
                     who,
                     format!(
-                        "`version` is a range (`\">=1.2, <2\"`), `{any}`, or `{exact}(\"…\", …)`"
+                        "`version` is a range (`\">=1.2, <2\"`), `{any}`, or `{exact}(\"…\", …)`, not {found}"
                     ),
                 );
                 Ok(())

@@ -184,12 +184,12 @@ const CLAIM_CASES: readonly { name: string; make: () => unknown; message: string
   {
     name: "a version neither a range, any, nor exact",
     make: () => statementClaim({ version: 1.2 }),
-    message: "nmax.claim: `version` is a range (`\">=1.2, <2\"`), `\"any\"`, or `exact(\"…\", …)`",
+    message: "nmax.claim: `version` is a range (`\">=1.2, <2\"`), `\"any\"`, or `exact(\"…\", …)`, not a number",
   },
   {
     name: "exact with a value that isn't a string",
     make: () => statementClaim({ version: (exact as (...v: unknown[]) => unknown)("a", 2) }),
-    message: "nmax.claim: `version` is a range (`\">=1.2, <2\"`), `\"any\"`, or `exact(\"…\", …)`",
+    message: "nmax.claim: `version` is a range (`\">=1.2, <2\"`), `\"any\"`, or `exact(\"…\", …)`, not exact(…) with a number",
   },
   // The type-level cases with their types bypassed.
   {

@@ -440,7 +440,8 @@ impl DeclareError {
                 }
             },
             EmptyStatement(_) => "`statement` is empty".to_owned(),
-            EmptyScope(_) => "`scope` is empty: say where the test's setup differs from real use, or that it doesn't".to_owned(),
+            EmptyScope(Decl::Claim) => "`scope` is empty: say where the test's setup differs from real use, or that it doesn't".to_owned(),
+            EmptyScope(Decl::Source) => "`scope` is empty: say where the quoted pages may differ from the subject our code uses, or that they don't".to_owned(),
             StatementAndClauses => "`statement` and `clauses` are exclusive: one implicit clause, or named clauses".to_owned(),
             NeedsWithStatement => format!(
                 "`needs` names clauses: declare them with {}",
@@ -1034,7 +1035,7 @@ mod tests {
             assert_eq!(e.at(), Place::Scope);
             assert_eq!(
                 text(&check_scope(Decl::Source, blank).unwrap_err()),
-                "nmax::source: `scope` is empty: say where the test's setup differs from real use, or that it doesn't"
+                "nmax::source: `scope` is empty: say where the quoted pages may differ from the subject our code uses, or that they don't"
             );
         }
         assert_eq!(check_statement(Decl::Claim, " x "), Ok(()));

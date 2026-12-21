@@ -45,7 +45,7 @@ RSpec.describe "load-time refusals" do
   scope_hint = "`scope: \"…\"`: where the test's setup differs from real use, or that it doesn't"
   version_hint = "`version: \">=1.2, <2\"`, `:any` for a subject with no version, or `Nmax.exact(\"…\")` " \
                  "for an opaque one"
-  version_shape = "Nmax.claim: `version` is a range (`\">=1.2, <2\"`), `:any`, or `Nmax.exact(\"…\", …)`"
+  version_shape = "Nmax.claim: `version` is a range (`\">=1.2, <2\"`), `:any`, or `Nmax.exact(\"…\", …)`, not "
   claim_keys = "statement, clauses, scope, version, depends_on, needs, control, faithful or fails_if"
   source_keys = "about, statement, scope, version, depends_on or sources"
   blob = "https://github.com/tokio-rs/tokio/blob/#{'a' * 40}/README.md"
@@ -231,13 +231,19 @@ RSpec.describe "load-time refusals" do
       "Nmax.claim: clause `B` has no wrong world: list a stand-in or a perturbation under it in " \
       "`fails_if: { B: [wrong worlds], … }`"
     ],
-    "a Float version" => [-> { statement_claim(version: 1.2) }, version_shape],
+    "a Float version" => [-> { statement_claim(version: 1.2) }, "#{version_shape}the Float 1.2"],
     "the String \"any\" as a version" => [
       -> { statement_claim(version: "any") },
       "Nmax.claim: `version`: `any` doesn't start with an operator: >=, >, <, <= or ="
     ],
-    "an exact version with an Integer" => [-> { statement_claim(version: Nmax.exact("a", 2)) }, version_shape],
-    "a version whose == says :any" => [-> { statement_claim(version: NmaxSaysEqual.new) }, version_shape],
+    "an exact version with an Integer" => [
+      -> { statement_claim(version: Nmax.exact("a", 2)) },
+      "#{version_shape}Nmax.exact(…) with the Integer 2"
+    ],
+    "a version whose == says :any" => [
+      -> { statement_claim(version: NmaxSaysEqual.new) },
+      "#{version_shape}a NmaxSaysEqual"
+    ],
     "a control whose == says :none" => [
       -> { statement_claim(control: NmaxSaysEqual.new) },
       "Nmax.claim: `control` is :none or a claim, not a NmaxSaysEqual"

@@ -13,6 +13,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   command (exit 2). Declare each claim in test code instead ([docs/migrating-from-vendor-claims.md](docs/migrating-from-vendor-claims.md));
   `nmax ratchet` is unchanged. A repository whose gate still calls `nmax check` must drop that step or stay on 0.6.1 or earlier.
 
+### Fixed
+
+- pytest: strict mode on `responses` fails closed when its check raises: the import and every later one are refused,
+  where before a caller that swallowed the first error got an unchecked `responses`.
+- TypeScript, Python, Ruby: a `version` that is neither a range, `any` nor `exact(...)` is refused with what was found
+  (`not a float`), as the other shape refusals are, instead of the same text for any wrong shape.
+- An empty `scope` on a source claim is refused with advice about the quoted pages, not the test's setup.
+
 ## [0.6.1] - 2026-12-21
 
 ### Fixed

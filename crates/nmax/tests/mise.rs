@@ -178,9 +178,10 @@ fn run_within(
 /// The real mise: scripts/mise-pinned in a fresh project holding the repo's
 /// mise.toml and, edited as the ask says, its mise.lock. MISE_YES=1 and
 /// MISE_TRUSTED_CONFIG_PATHS are set as mise-action sets them
-/// (mise_action_says_yes_and_trusts_the_workspace); no other MISE_* or CI
-/// variable passes, and mise's config, data, cache and state dirs are in
-/// the temp dir.
+/// (mise_action_says_yes_and_trusts_the_workspace); NO_COLOR=1 keeps the
+/// output plain (mise colours it itself on a CI runner); no other MISE_* or
+/// CI variable passes, FORCE_COLOR and CLICOLOR_FORCE are dropped, and
+/// mise's config, data, cache and state dirs are in the temp dir.
 fn real_ask(ask: Ask) -> Result<Run, String> {
     let t = Temp::new();
     let project = t.path().join("project");

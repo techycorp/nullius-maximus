@@ -474,7 +474,7 @@ fn installs_without_a_lockfile() -> Mise {
 
 #[claim(MISE,
     statement = "mise install --locked of actionlint (aqua), cargo-about (github), node, bun and ruby (core) with the committed mise.lock exits 0, and mise which then finds all five",
-    scope = "mise 2026.11.14 through scripts/mise-pinned on the machine running `just real` (macos-arm64 so far), in a temp project holding the repo's mise.toml and its mise.lock (edited as the claim says), with MISE_YES=1 and MISE_TRUSTED_CONFIG_PATHS as mise-action sets them, no CI variable, NO_COLOR=1 so its output is plain text, and mise's config, data, cache and state dirs in the temp dir, each run starting with nothing downloaded; real use is mise-action's `mise install --locked [tools]` on ubuntu-24.04, ubuntu-24.04-arm and macos-latest runners and in the manylinux_2_28 containers, whose locked installs the PR's CI and release dry run show succeeding, not refusing",
+    scope = "mise 2026.11.14 through scripts/mise-pinned on the machine running `just real` (macos-arm64 and ubuntu-24.04 linux-x64 so far), in a temp project holding the repo's mise.toml and its mise.lock (edited as the claim says), with MISE_YES=1 and MISE_TRUSTED_CONFIG_PATHS as mise-action sets them, no CI variable, NO_COLOR=1 so its output is plain text, and mise's config, data, cache and state dirs in the temp dir, each run starting with nothing downloaded; real use is mise-action's `mise install --locked [tools]` on ubuntu-24.04, ubuntu-24.04-arm and macos-latest runners and in the manylinux_2_28 containers, whose locked installs the PR's CI and release dry run show succeeding, not refusing",
     version = "=2026.11.14",
     control = none,
     faithful = [mise_as_observed],
@@ -493,7 +493,7 @@ fn the_committed_lock_installs(m: &Mise) {
         SUMS = "its output has, for each of the five, a line \"Expected: sha256:\" with the changed value of the tool's entry for the platform and a line starting \"Actual:\" ending with the committed value",
         NOTHING = "mise which then finds none of the five",
     ],
-    scope = "mise 2026.11.14 through scripts/mise-pinned on the machine running `just real` (macos-arm64 so far), in a temp project holding the repo's mise.toml and its mise.lock (edited as the claim says), with MISE_YES=1 and MISE_TRUSTED_CONFIG_PATHS as mise-action sets them, no CI variable, NO_COLOR=1 so its output is plain text, and mise's config, data, cache and state dirs in the temp dir, each run starting with nothing downloaded; real use is mise-action's `mise install --locked [tools]` on ubuntu-24.04, ubuntu-24.04-arm and macos-latest runners and in the manylinux_2_28 containers, whose locked installs the PR's CI and release dry run show succeeding, not refusing",
+    scope = "mise 2026.11.14 through scripts/mise-pinned on the machine running `just real` (macos-arm64 and ubuntu-24.04 linux-x64 so far), in a temp project holding the repo's mise.toml and its mise.lock (edited as the claim says), with MISE_YES=1 and MISE_TRUSTED_CONFIG_PATHS as mise-action sets them, no CI variable, NO_COLOR=1 so its output is plain text, and mise's config, data, cache and state dirs in the temp dir, each run starting with nothing downloaded; real use is mise-action's `mise install --locked [tools]` on ubuntu-24.04, ubuntu-24.04-arm and macos-latest runners and in the manylinux_2_28 containers, whose locked installs the PR's CI and release dry run show succeeding, not refusing",
     version = "=2026.11.14",
     control = the_committed_lock_installs,
     faithful = [mise_as_observed],
@@ -542,7 +542,7 @@ fn a_checksum_mismatch_is_refused(m: &Mise) {
 
 #[claim(MISE,
     statement = "with actionlint's platform tables removed from mise.lock, mise install --locked of actionlint exits non-zero, its output says \"No lockfile URL found for aqua:rhysd/actionlint@1.7.12 on platform\" and \"(--locked mode)\", and mise which then doesn't find it",
-    scope = "mise 2026.11.14 through scripts/mise-pinned on the machine running `just real` (macos-arm64 so far), in a temp project holding the repo's mise.toml and its mise.lock (edited as the claim says), with MISE_YES=1 and MISE_TRUSTED_CONFIG_PATHS as mise-action sets them, no CI variable, NO_COLOR=1 so its output is plain text, and mise's config, data, cache and state dirs in the temp dir, each run starting with nothing downloaded; real use is mise-action's `mise install --locked [tools]` on ubuntu-24.04, ubuntu-24.04-arm and macos-latest runners and in the manylinux_2_28 containers, whose locked installs the PR's CI and release dry run show succeeding, not refusing",
+    scope = "mise 2026.11.14 through scripts/mise-pinned on the machine running `just real` (macos-arm64 and ubuntu-24.04 linux-x64 so far), in a temp project holding the repo's mise.toml and its mise.lock (edited as the claim says), with MISE_YES=1 and MISE_TRUSTED_CONFIG_PATHS as mise-action sets them, no CI variable, NO_COLOR=1 so its output is plain text, and mise's config, data, cache and state dirs in the temp dir, each run starting with nothing downloaded; real use is mise-action's `mise install --locked [tools]` on ubuntu-24.04, ubuntu-24.04-arm and macos-latest runners and in the manylinux_2_28 containers, whose locked installs the PR's CI and release dry run show succeeding, not refusing",
     version = "=2026.11.14",
     control = the_committed_lock_installs,
     faithful = [mise_as_observed],
@@ -573,7 +573,7 @@ fn a_tool_without_an_entry_is_refused(m: &Mise) {
 
 #[claim(MISE,
     statement = "with no mise.lock, mise install --locked of actionlint exits non-zero, its output says \"aqua:rhysd/actionlint@1.7.12 is not in the lockfile\", and mise which then doesn't find it",
-    scope = "mise 2026.11.14 through scripts/mise-pinned on the machine running `just real` (macos-arm64 so far), in a temp project holding the repo's mise.toml and its mise.lock (edited as the claim says), with MISE_YES=1 and MISE_TRUSTED_CONFIG_PATHS as mise-action sets them, no CI variable, NO_COLOR=1 so its output is plain text, and mise's config, data, cache and state dirs in the temp dir, each run starting with nothing downloaded; real use is mise-action's `mise install --locked [tools]` on ubuntu-24.04, ubuntu-24.04-arm and macos-latest runners and in the manylinux_2_28 containers, whose locked installs the PR's CI and release dry run show succeeding, not refusing",
+    scope = "mise 2026.11.14 through scripts/mise-pinned on the machine running `just real` (macos-arm64 and ubuntu-24.04 linux-x64 so far), in a temp project holding the repo's mise.toml and its mise.lock (edited as the claim says), with MISE_YES=1 and MISE_TRUSTED_CONFIG_PATHS as mise-action sets them, no CI variable, NO_COLOR=1 so its output is plain text, and mise's config, data, cache and state dirs in the temp dir, each run starting with nothing downloaded; real use is mise-action's `mise install --locked [tools]` on ubuntu-24.04, ubuntu-24.04-arm and macos-latest runners and in the manylinux_2_28 containers, whose locked installs the PR's CI and release dry run show succeeding, not refusing",
     version = "=2026.11.14",
     control = the_committed_lock_installs,
     faithful = [mise_as_observed],
@@ -919,6 +919,6 @@ nmax::assumption!(
 nmax::assumption!(
     locked_installs_refuse_alike_on_the_runners,
     about = "mise:cli",
-    statement = "mise 2026.11.14 refuses a changed sha256, a tool without an entry and a missing lock on linux-x64 and linux-arm64, in the manylinux_2_28 containers, and with a bare `mise install --locked` (no tools named, the form ci.yml and cache-warm.yml run), as it does on macos-arm64 with the tools named",
-    context = "not run: the real tier's refusals ran on macos-arm64 with tools named (2026-12-13); the PR's CI and release dry run show locked installs succeeding on those runners and in that form, not refusing"
+    statement = "mise 2026.11.14 refuses a changed sha256, a tool without an entry and a missing lock on linux-arm64, in the manylinux_2_28 containers, and with a bare `mise install --locked` (no tools named, the form ci.yml and cache-warm.yml run), as it does on macos-arm64 and linux-x64 with the tools named",
+    context = "not run on linux-arm64, in the containers or bare: the real tier's refusals ran with tools named on macos-arm64 (2026-12-13) and on ubuntu-24.04 linux-x64 (weekly slow-tiers run, 2026-12-21); the PR's CI and release dry run show locked installs succeeding on those runners and in that form, not refusing"
 );

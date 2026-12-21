@@ -2393,10 +2393,10 @@ SOFTWARE.
 
 ================================================================================
 MIT License (MIT), used by:
-- nmax-core 0.6.0
-- nmax-fetch 0.6.0
-- nmax-html 0.6.0
-- nmax-source 0.6.0
+- nmax-core 0.6.1
+- nmax-fetch 0.6.1
+- nmax-html 0.6.1
+- nmax-source 0.6.1
 
 MIT License
 
@@ -2423,7 +2423,7 @@ SOFTWARE.
 
 ================================================================================
 MIT License (MIT), used by:
-- nmax 0.6.0
+- nmax 0.6.1
 - windows-link 0.2.1
 - windows-sys 0.52.0
 - windows-targets 0.52.6

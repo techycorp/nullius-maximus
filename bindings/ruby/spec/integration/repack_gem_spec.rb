@@ -86,8 +86,8 @@ RSpec.describe "scripts/repack-gem.rb" do
   it "refuses a bundle linking libssl, naming it, and writes no gem" do
     log, status = repack(rake_gem(minors, needed: %w[libc.so.6 libssl.so.3], holds: commit))
     expect(status.success?).to be(false)
-    expect(log).to include("repack-gem: lib/nmax/3.1/nmax.so links libssl.so.3, outside libc, libm, libpthread, " \
-                           "libdl, librt, libutil, libgcc_s and ld-linux")
+    expect(log).to include("repack-gem: lib/nmax/#{minors.first}/nmax.so links libssl.so.3, outside libc, libm, " \
+                           "libpthread, libdl, librt, libutil, libgcc_s and ld-linux")
     expect(out_files).to eq([])
   end
 
@@ -102,14 +102,14 @@ RSpec.describe "scripts/repack-gem.rb" do
   it "refuses a bundle that doesn't hold the commit, naming it, and writes no gem" do
     log, status = repack(rake_gem(minors, holds: "f" * 40))
     expect(status.success?).to be(false)
-    expect(log).to include("repack-gem: lib/nmax/3.1/nmax.so doesn't hold the commit #{commit}")
+    expect(log).to include("repack-gem: lib/nmax/#{minors.first}/nmax.so doesn't hold the commit #{commit}")
     expect(out_files).to eq([])
   end
 
   it "refuses aarch64 bundles for the x86_64-linux gem, naming the machine, and writes no gem" do
     log, status = repack(rake_gem(minors, holds: commit, machine: 183), platform: "x86_64-linux")
     expect(status.success?).to be(false)
-    expect(log).to include("repack-gem: lib/nmax/3.1/nmax.so is built for aarch64, not x86_64-linux")
+    expect(log).to include("repack-gem: lib/nmax/#{minors.first}/nmax.so is built for aarch64, not x86_64-linux")
     expect(out_files).to eq([])
   end
 
@@ -125,7 +125,7 @@ RSpec.describe "scripts/repack-gem.rb" do
   it "refuses a bundle holding the commit marked -dirty, and writes no gem" do
     log, status = repack(rake_gem(minors, holds: "#{commit}-dirty"))
     expect(status.success?).to be(false)
-    expect(log).to include("repack-gem: lib/nmax/3.1/nmax.so doesn't hold the commit #{commit}")
+    expect(log).to include("repack-gem: lib/nmax/#{minors.first}/nmax.so doesn't hold the commit #{commit}")
     expect(out_files).to eq([])
   end
 
@@ -139,14 +139,15 @@ RSpec.describe "scripts/repack-gem.rb" do
   it "refuses a bundle holding a build machine's path, naming the bundle and the path, and writes no gem" do
     log, status = repack(rake_gem(minors, holds: "#{commit}\0/home/runner/work/nmax/src/lib.rs\0"))
     expect(status.success?).to be(false)
-    expect(log).to match(%r{repack-gem: .*lib/nmax/3\.1/nmax\.so: \d+: /home/runner/work/nmax/src/lib\.rs})
+    minor = Regexp.escape(minors.first)
+    expect(log).to match(%r{repack-gem: .*lib/nmax/#{minor}/nmax\.so: \d+: /home/runner/work/nmax/src/lib\.rs})
     expect(out_files).to eq([])
   end
 
   it "refuses a bundle holding no remapped path, naming the bundle, and writes no gem" do
     log, status = repack(rake_gem(minors, holds: commit, remapped: false))
     expect(status.success?).to be(false)
-    expect(log).to match(%r{repack-gem: .*lib/nmax/3\.1/nmax\.so: holds no remapped path})
+    expect(log).to match(%r{repack-gem: .*lib/nmax/#{Regexp.escape(minors.first)}/nmax\.so: holds no remapped path})
     expect(out_files).to eq([])
   end
 end

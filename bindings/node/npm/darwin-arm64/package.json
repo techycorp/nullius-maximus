@@ -1,6 +1,6 @@
 {
   "name": "@techycorp/nmax-darwin-arm64",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "nmax's native addon for darwin-arm64, installed by @techycorp/nmax",
   "license": "MIT",
   "repository": {

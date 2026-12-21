@@ -1,6 +1,6 @@
 {
   "name": "@techycorp/nmax-linux-x64-gnu",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "nmax's native addon for linux-x64-gnu, installed by @techycorp/nmax",
   "license": "MIT",
   "repository": {

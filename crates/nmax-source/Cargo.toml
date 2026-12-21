@@ -10,9 +10,9 @@ readme = "README.md"
 exclude = ["tests/", "package-files.txt"]
 
 [dependencies]
-nmax-core = { version = "=0.6.0", path = "../nmax-core" }
-nmax-fetch = { version = "=0.6.0", path = "../nmax-fetch", optional = true }
-nmax-html = { version = "=0.6.0", path = "../nmax-html", optional = true }
+nmax-core = { version = "=0.6.1", path = "../nmax-core" }
+nmax-fetch = { version = "=0.6.1", path = "../nmax-fetch", optional = true }
+nmax-html = { version = "=0.6.1", path = "../nmax-html", optional = true }
 
 [features]
 # the real tier's fetch and match: the HTTP client, TLS and the HTML

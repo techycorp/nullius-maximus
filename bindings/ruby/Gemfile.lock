@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    techycorp-nmax (0.6.0)
+    techycorp-nmax (0.6.1)
       rspec-core (>= 3.13, < 4)
 
 GEM

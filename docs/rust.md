@@ -28,8 +28,9 @@ the repository.
 
 nmax's CI (`.github/workflows/ci.yml`) runs the gate, rust suite included, on GitHub-hosted ubuntu-24.04 x86_64 and
 arm64 runners (glibc 2.39) and on macos-latest (arm64, one of the [macOS halves](glossary.md#macos-half)), for each
-pull request and merge-queue entry whose changes need the suite; green in merge-queue run 50465585018 (2026-12-19). The real tier doesn't run in CI. The gate also type-checks the pure-Rust crates for both
-Linux targets. Windows is not supported.
+pull request and merge-queue entry whose changes need the suite; green in merge-queue run 50465585018 (2026-12-19). The real tier doesn't run in CI's gate; it runs weekly on ubuntu-24.04 in
+`.github/workflows/slow-tiers.yml`, which also type-checks the pure-Rust crates for both Linux targets (`just
+slow-rust`). Windows is not supported.
 
 **Dependency floors.** `nmax-macros` asks for `syn` 3.0.0, `quote` 1.0.35 and `proc-macro2` 1.0.91 or later
 (`syn` 3.0.0's own minimums), so `cargo add` works on a lock already at those; an older lock needs

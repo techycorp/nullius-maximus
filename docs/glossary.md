@@ -516,6 +516,14 @@ A report-only message pointing at a check in a test that none of the deliberatel
 
 Technical: `nmax: <claim>: clause K: the assertion at <file:line> failed in no wrong world of this tier`, for each [assertion site](#assertion-site) reached in the passing runs; never red.
 
+### slow tier
+
+**Short:** nmax's own slow checks, left out of its gate and run weekly.
+
+The checks of nmax's own code that take minutes, such as building on other Rubies or running the TypeScript tests under Bun, run once a week and on request instead of on every change, so the everyday check stays quick. Not a claim's tier, unlike the [fast tier](#fast-tier) and the [real tier](#real-tier).
+
+Technical: `just slow-rust` (the macros' compile-fail cases, the Linux targets), `slow-node` (vitest under Bun), `slow-python` (every Python test, under the coverage gate) and `slow-ruby` (the other Rubies, the fallback gem, the arm64-darwin gem on macOS); `just slow` runs all four, and `.github/workflows/slow-tiers.yml` runs them and the real tier weekly ([ADR 0008](decisions/0008-fast-local-gate-slow-tiers-weekly.md), fast local gate).
+
 ### source claim
 
 **Short:** a claim backed by the subject's own words, not a test.
@@ -570,7 +578,7 @@ Technical: a required `version` on each claim: a range such as `">=1.2, <2"`, `a
 
 nmax's gate is split into four groups of checks, so a change runs only the groups its files can affect.
 
-Technical: `rust` (the `gate-rust` recipe), `node` (`ts-check`), `python` (`py-check`, then `py-integration`) and `ruby` (`rb-check`); `scripts/gate-scope` picks the suites a change needs, `just gate <suites>` runs them after the [always-run checks](#always-run-checks), and `just check-all` runs all four.
+Technical: `rust` (the `gate-rust` recipe), `node` (`ts-check`), `python` (`py-check`) and `ruby` (`rb-check`); `scripts/gate-scope` picks the suites a change needs, `just gate <suites>` runs them after the [always-run checks](#always-run-checks), and `just check-all` runs all four; each suite's slow checks are its [slow tier](#slow-tier).
 
 ### tested claim
 

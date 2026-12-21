@@ -74,7 +74,7 @@ addopts = [
 # The real tier's temp dirs hold a uv cache and a release build (about 250 MB a run).
 tmp_path_retention_policy = "failed"
 markers = [
-    "child: a module that starts child processes; `just py-check` deselects it, `just py-integration` runs it",
+    "child: a module that starts child processes; `just py-check` deselects it, `just slow-python` runs it",
 ]
 
 [tool.coverage.run]

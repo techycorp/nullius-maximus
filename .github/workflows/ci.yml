@@ -4,7 +4,8 @@
 # Pull requests and the merge queue run it, never a push to master: the
 # queue's run is the merged-tree check, on the PR applied to master and the
 # entries ahead of it (ADR 0006). No secrets, read-only token, no real-tier,
-# publish or token steps.
+# publish or token steps. The gate is the fast tier only; the slow tiers run
+# weekly in slow-tiers.yml (ADR 0008, fast local gate).
 name: CI
 
 on:
@@ -125,7 +126,8 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       # rust-toolchain.toml's channel, installed before anything runs cargo,
-      # with the two Linux targets `just linux-targets` checks.
+      # with the two Linux targets `just linux-targets` checks (slow-rust's:
+      # kept here so slow-tiers.yml's setup stays this job's, line for line).
       - name: Rust
         if: needs.scope.outputs[matrix.share] != ''
         run: |
@@ -160,8 +162,9 @@ jobs:
           # files change, and only then.
           cache_max_age_days: 0
 
-      # The Rubies `rb-check`'s other_rubies.rb runs. Installed for every
-      # scope, so the mise cache a run saves always holds them. They aren't
+      # The Rubies `slow-ruby`'s other_rubies.rb runs (slow-tiers.yml, which
+      # restores this mise cache). Installed for every scope, so the mise
+      # cache a run saves always holds them; on a hit this costs seconds. They aren't
       # in the mise key: changing them needs a cache_key_prefix bump here
       # and in cache-warm.yml.
       # The macOS image's clang 21 adds -Wdefault-const-init-field-unsafe, which

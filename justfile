@@ -38,7 +38,7 @@ check:
 check-all:
     just gate rust node python ruby
 
-# The fast tier only: the slow steps are the `slow-*` recipes' (ADR 0008).
+# The fast tier only: the slow steps are the `slow-*` recipes' (ADR 0008, fast local gate).
 # The always-run checks, then each suite named (rust, node, python, ruby), in
 # the whole gate's order; `always` (gate-scope's word for no suite but the
 # always-run checks) adds nothing. Without the rust suite, the root crate's
@@ -280,7 +280,7 @@ rb-check:
     gate_step rubocop mise exec -- bundle exec rubocop
     gate_steps_summary
 
-# The slow tier (ADR 0008): what the fast gate leaves out, by suite, each
+# The slow tier (ADR 0008, fast local gate): what the fast gate leaves out, by suite, each
 # recipe runnable alone on a fresh checkout and timed as the gate's are;
 # `just slow` runs all four. Run on request, and weekly on GitHub
 # (.github/workflows/slow-tiers.yml).

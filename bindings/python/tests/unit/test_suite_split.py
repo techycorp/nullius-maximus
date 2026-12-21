@@ -1,5 +1,5 @@
 """The suite's split: `just py-check`, the fast loop, deselects the `child` marker, and
-`just py-integration` runs every test under the coverage gate. A test module that starts a child
+`just slow-python` runs every test under the coverage gate. A test module that starts a child
 process (it imports `subprocess`, `multiprocessing` or the trusted claims' `children` helper,
 which wraps `subprocess`, at any depth; or it names `os.system`, `os.popen`, `os.fork*`, `os.exec*`
 or `os.spawn*`) carries `pytestmark = pytest.mark.child`, and one that starts none doesn't, so

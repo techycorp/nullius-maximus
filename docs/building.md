@@ -13,11 +13,28 @@ run `just mise-lock` and commit both.
 
 ```
 just check        # the always-run checks and the suites this change needs (AGENTS.md, "CI and the gate's suites")
-just check-all    # the whole gate: the always-run checks, then every suite: the rust suite (clippy, unit, fixture, CLI and negative tests, the Linux targets), then just ts-check, py-check, py-integration and rb-check
+just check-all    # the whole gate: the always-run checks, then every suite: the rust suite (clippy, unit, fixture and CLI tests), then just ts-check, py-check and rb-check
 just gate ruby    # the always-run checks and the suites named (rust, node, python, ruby)
-just ts-check     # the TS side (the node suite): bun install, the addon, tsc, bindings/node/ts/dist and binding.d.ts fresh, vitest under Node, then under Bun, type-level negative cases, the red corpus, the TS ratchet, the package checks
-just py-check     # the Python side (the python suite, with py-integration): the extension, ruff, mypy, basedpyright, pytest, the negative cases, the red corpus, the ratchet
-just rb-check     # the Ruby side (the ruby suite): the extension, rspec, the red corpus, the ratchet, rubocop, other Rubies, the gem build
+just ts-check     # the TS side (the node suite): bun install, the addon, tsc, bindings/node/ts/dist and binding.d.ts fresh, vitest under Node, type-level negative cases, the red corpus, the TS ratchet, the package checks
+just py-check     # the Python side (the python suite): the extension, ruff, mypy, basedpyright, pytest in-process, the negative cases, the red corpus, the ratchet
+just rb-check     # the Ruby side (the ruby suite): the extension, rspec, the red corpus, the ratchet, rubocop
+```
+
+The gate is the fast tier only: unit and integration tests, lint, types, formatting and static checks. The
+[slow tier](glossary.md#slow-tier) runs weekly on GitHub (`.github/workflows/slow-tiers.yml`, with the real tier) and
+on request:
+
+```
+just slow         # all four below, with one timing summary
+just slow-rust    # the macros' compile-fail cases, the Linux targets (needs both targets' standard libraries)
+just slow-node    # the vitest suite under Bun
+just slow-python  # every Python test, child processes included, under the coverage gate (fail_under)
+just slow-ruby    # ruby -wc under 3.1.7, the :pure specs under 3.1.7 and 4.0.9, the fallback gem, and on macOS the arm64-darwin gem
+```
+
+Local only, on request (not weekly):
+
+```
 just spec         # build and gate the Lean model
 just mutants      # every deliberate bug in the Lean model must be caught (slow)
 ```
@@ -32,7 +49,7 @@ total; a suite recipe run alone prints its own. A tree that already passed the s
 ```
 just ts-build     # regenerate the committed bindings/node/ts/dist and bindings/node/ts/native/binding.d.ts
 just release      # target/release/nmax (`nmax ratchet` and the old CLI)
-just install      # check-all, release, copy nmax to ~/.local/bin
+just install      # check-all (the fast gate), release, copy nmax to ~/.local/bin
 ```
 
 ## Against real systems
@@ -40,7 +57,7 @@ just install      # check-all, release, copy nmax to ~/.local/bin
 These need the network.
 
 ```
-just real         # nmax's own claims against the real systems
+just real         # nmax's own claims against the real systems (weekly on GitHub too, without the Python install route's claim, which needs your SSH key)
 just py-smoke [rev]     # install nmax from a pushed commit (default HEAD) into throwaway uv projects on 3.13.11 and 3.10 and run it there
 just gem-smoke-local    # build the gem, install it in a throwaway project and run it there
 ```

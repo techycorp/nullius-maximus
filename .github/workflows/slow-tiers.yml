@@ -1,4 +1,4 @@
-# The slow tiers on GitHub-hosted runners (ADR 0008): what the fast gate
+# The slow tiers on GitHub-hosted runners (ADR 0008, fast local gate): what the fast gate
 # (ci.yml, `just check`) leaves out. Weekly (schedule) and by hand
 # (workflow_dispatch) only: never on a push, a pull request or the merge
 # queue, so nothing waits on it and no required check reads it; a red run

@@ -14,7 +14,7 @@ fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-const GATES: [&str; 12] = [
+const GATES: [&str; 16] = [
     "check",
     "check-all",
     "gate",
@@ -25,8 +25,12 @@ const GATES: [&str; 12] = [
     "gate-rust",
     "ts-check",
     "py-check",
-    "py-integration",
     "rb-check",
+    "slow",
+    "slow-rust",
+    "slow-node",
+    "slow-python",
+    "slow-ruby",
 ];
 
 /// What would point a build at a target dir other than the worktree's own.
@@ -221,7 +225,7 @@ fn preamble(recipe: &str, dir: &Path) -> String {
 #[test]
 fn two_worktrees_get_no_shared_target_dir() {
     let (a, b) = worktrees();
-    for recipe in ["gate"] {
+    for recipe in ["gate", "slow"] {
         for dir in [&a, &b] {
             assert_eq!(
                 preamble(recipe, dir),

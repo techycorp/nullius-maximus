@@ -239,6 +239,23 @@ fn a_change_to_a_release_input_runs_the_dry_run() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// The other workflows, which the release never reads, skip the dry run:
+/// the gate's, the cache warm and the weekly slow tiers (ADR 0008, fast
+/// local gate).
+#[test]
+fn a_change_to_another_workflow_skips_the_dry_run() {
+    let rows: Vec<(&[&str], &str)> = [
+        ".github/workflows/ci.yml",
+        ".github/workflows/cache-warm.yml",
+        ".github/workflows/slow-tiers.yml",
+    ]
+    .iter()
+    .map(|p| (std::slice::from_ref(p), "skip"))
+    .collect();
+    let bad = mismatches(&release_yml(), &rows);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 /// A README a packaging file names skips the dry run, in a dir whose
 /// files ship too (ADR 0005): scripts/readme-check, run on every pull
 /// request, refuses its removal, and its content changes no shipped file

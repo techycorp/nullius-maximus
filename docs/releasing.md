@@ -89,7 +89,10 @@ npm logout --registry https://registry.npmjs.org/
 
 ## 2. Checks before anything timed
 
-Do these first: the steps after them start clocks (npm's 2 days, RubyGems' 12 hours).
+Do these first: the steps after them start clocks (npm's 2 days, RubyGems' 12 hours). The gate CI runs is the fast tier
+only, so check too that a run of `.github/workflows/slow-tiers.yml` on the release commit is green (the
+[slow tier](glossary.md#slow-tier) and the real tier; dispatch one with `gh workflow run slow-tiers.yml`), and run
+`just real` locally for the claim that needs your SSH key.
 
 1. **The version is set and the changelog dated,** first, so the dry run's commit holds them: every place
    `scripts/version-check` reads states `<version>` (the gate's version check fails otherwise), and `CHANGELOG.md`'s

@@ -5,6 +5,9 @@ This guide moves a consumer repository from the legacy manifest, `vendor-claims.
 manifest, is removed: nothing in nmax reads `vendor-claims.toml` any more, so a repo that still has one keeps
 it only until its claims have moved.
 
+**Status (2026-12-14):** every known repository has moved off `vendor-claims.toml`; none uses it. This guide is the
+record of how, and for any repository found later.
+
 The worked examples come from outpunch (`techycorp/outpunch`), the first real consumer. It is public, runs CI on
 Linux, macOS and Windows, and ships packages on crates.io, npm, PyPI and RubyGems, in Rust, TypeScript, Python and
 Ruby. Its three [consumer checks](glossary.md#consumer-check) and the M7 replay pilot are the examples below.

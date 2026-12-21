@@ -586,7 +586,7 @@ recipe. A repository with assumptions in more than one language gives each ratch
 misses what its runner doesn't list: in Rust, examples, features not passed, cfg-gated modules (and a file compiled
 into two test binaries counts twice); elsewhere, files the arguments or the project config leave out.
 
-**Converting an old `observed` entry** from `vendor-claims.toml`: write the test if you can, else find a source, else
+**Converting an old `observed` entry** from `vendor-claims.toml` (every known repository has done so): write the test if you can, else find a source, else
 declare an assumption whose context points at the committed evidence (a log excerpt, a transcript) and its date. See
 [migrating-from-vendor-claims.md](migrating-from-vendor-claims.md).
 
@@ -1351,7 +1351,7 @@ Each release is in [CHANGELOG.md](../CHANGELOG.md).
 
 **Next:**
 
-1. Move existing repositories' claims from `vendor-claims.toml` onto nmax ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md)); the old CLI is removed.
+Nothing scheduled; the old CLI is removed.
 
 **Backlog** (recorded, not scheduled):
 

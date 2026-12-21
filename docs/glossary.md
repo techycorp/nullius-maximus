@@ -202,7 +202,7 @@ Technical: listed in a claim's `faithful = [...]`; the test must pass against ea
 
 Older text says fake, faithful fake, wrong-world fake and dead stub where nmax now says stand-in, faithful stand-in, wrong-world stand-in and unreachable stand-in.
 
-Technical: the old checker's `vendor-claims.toml` keeps its keys `[[fake]]` and `fake_globs`; see the [manifest](#manifest).
+Technical: the old checker's `vendor-claims.toml`, which no known repository uses any more, keeps its keys `[[fake]]` and `fake_globs`; see the [manifest](#manifest).
 
 ### fast tier
 
@@ -250,7 +250,7 @@ Technical: the highest `GLIBC_` symbol version a shipped `.so` or `.node` needs;
 
 A claim that sits in a test's comment and in no claims list, so no checker knows it exists.
 
-Technical: in the old `vendor-claims.toml` setup, a test with a `Claim:` header that no `verified_by` names.
+Technical: in the old `vendor-claims.toml` setup (no known repository uses it now), a test with a `Claim:` header that no `verified_by` names.
 
 ### hosted subject
 
@@ -294,7 +294,7 @@ Technical: `check (macos-latest, 1 of 2)` (the `rust` and `node` [suites](#suite
 
 ### manifest
 
-**Short:** the legacy `vendor-claims.toml`, which the old `nmax check` validates.
+**Short:** the legacy `vendor-claims.toml`, which the old `nmax check` validates; no known repository uses one now.
 
 The file where, before claims lived in tests, each fake and the claims it relied on were listed by hand; nmax itself has none.
 

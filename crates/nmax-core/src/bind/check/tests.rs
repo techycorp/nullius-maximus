@@ -1682,52 +1682,70 @@ fn pythons_refusals_write_its_names_keys_and_shapes() {
 
 /// An own-code stand-in (S4 a) has no subject and no claims, so a claim
 /// can't run against it: it is refused as a faithful stand-in, a wrong
-/// world (flat or keyed) and a control.
+/// world (flat or keyed) and a control, in Python's words and in Ruby's
+/// (`Nmax.own_stand_in` makes one, writer's call 11).
 #[test]
 fn an_own_code_stand_in_is_refused_where_a_claim_names_a_world_or_its_control() {
-    let got = vec![
-        check_claim(
-            &ClaimDeclaration {
-                faithful: refs(vec![own_geo()]),
-                ..py_claim()
-            },
+    type Claim = fn() -> ClaimDeclaration;
+    let languages: [(&Vocabulary, Claim, [&str; 4]); 2] = [
+        (
             PY,
+            py_claim,
+            [
+                "nmax.claim: `faithful` lists stand-ins (made by `@nmax.stand_in`), not the own-code stand-in `own_geo`",
+                "nmax.claim: `fails_if` lists wrong worlds, each a stand-in or a perturbation, not the own-code stand-in `own_geo`",
+                "nmax.claim: `fails_if` lists wrong worlds, each a stand-in or a perturbation, not the own-code stand-in `own_geo`",
+                "nmax.claim: `control` is None or a claim, not the own-code stand-in `own_geo`",
+            ],
         ),
-        check_claim(
-            &ClaimDeclaration {
-                fails_if: FailsIfValue::Flat {
-                    refs: vec![own_geo()],
-                },
-                ..py_claim()
-            },
-            PY,
-        ),
-        check_claim(
-            &ClaimDeclaration {
-                options: keys(&["clauses", "scope", "version", "control", "fails_if"]),
-                fails_if: keyed(vec![("A", vec![always_zero()]), ("B", vec![own_geo()])]),
-                ..clauses_claim()
-            },
-            PY,
-        ),
-        check_claim(
-            &ClaimDeclaration {
-                control: ControlValue::Given { control: own_geo() },
-                ..py_claim()
-            },
-            PY,
+        (
+            RB,
+            rb_claim,
+            [
+                "Nmax.claim: `faithful` lists stand-ins (made by `Nmax.stand_in`), not the own-code stand-in `own_geo`",
+                "Nmax.claim: `fails_if` lists wrong worlds, each a stand-in or a perturbation, not the own-code stand-in `own_geo`",
+                "Nmax.claim: `fails_if` lists wrong worlds, each a stand-in or a perturbation, not the own-code stand-in `own_geo`",
+                "Nmax.claim: `control` is :none or a claim, not the own-code stand-in `own_geo`",
+            ],
         ),
     ];
-    let want: Vec<Vec<String>> = [
-        "nmax.claim: `faithful` lists stand-ins (made by `@nmax.stand_in`), not the own-code stand-in `own_geo`",
-        "nmax.claim: `fails_if` lists wrong worlds, each a stand-in or a perturbation, not the own-code stand-in `own_geo`",
-        "nmax.claim: `fails_if` lists wrong worlds, each a stand-in or a perturbation, not the own-code stand-in `own_geo`",
-        "nmax.claim: `control` is None or a claim, not the own-code stand-in `own_geo`",
-    ]
-    .iter()
-    .map(|m| vec![s(m)])
-    .collect();
-    assert_eq!(got, want);
+    for (words, claim, want) in languages {
+        let got = vec![
+            check_claim(
+                &ClaimDeclaration {
+                    faithful: refs(vec![own_geo()]),
+                    ..claim()
+                },
+                words,
+            ),
+            check_claim(
+                &ClaimDeclaration {
+                    fails_if: FailsIfValue::Flat {
+                        refs: vec![own_geo()],
+                    },
+                    ..claim()
+                },
+                words,
+            ),
+            check_claim(
+                &ClaimDeclaration {
+                    options: keys(&["clauses", "scope", "version", "control", "fails_if"]),
+                    fails_if: keyed(vec![("A", vec![always_zero()]), ("B", vec![own_geo()])]),
+                    ..clauses_claim()
+                },
+                words,
+            ),
+            check_claim(
+                &ClaimDeclaration {
+                    control: ControlValue::Given { control: own_geo() },
+                    ..claim()
+                },
+                words,
+            ),
+        ];
+        let want: Vec<Vec<String>> = want.iter().map(|m| vec![s(m)]).collect();
+        assert_eq!(got, want);
+    }
 }
 
 // Ruby: the same checks in Ruby's words (writer's calls 1 and 7 of
@@ -2128,56 +2146,6 @@ fn rubys_refusals_write_its_names_keys_and_shapes() {
         "Nmax.subject: `about` is a String, not the Symbol :geo",
         "Nmax.source: source 1: `url` is a String, not the Symbol :u",
         "Nmax.perturbation: the factory is a block, and none was given",
-    ]
-    .iter()
-    .map(|m| vec![s(m)])
-    .collect();
-    assert_eq!(got, want);
-}
-
-/// An own-code stand-in, in Ruby's words: `Nmax.own_stand_in` makes one
-/// (writer's call 11), refused as a faithful stand-in, a wrong world (flat
-/// or keyed) and a control.
-#[test]
-fn an_own_code_stand_in_is_refused_in_rubys_words() {
-    let got = vec![
-        check_claim(
-            &ClaimDeclaration {
-                faithful: refs(vec![own_geo()]),
-                ..rb_claim()
-            },
-            RB,
-        ),
-        check_claim(
-            &ClaimDeclaration {
-                fails_if: FailsIfValue::Flat {
-                    refs: vec![own_geo()],
-                },
-                ..rb_claim()
-            },
-            RB,
-        ),
-        check_claim(
-            &ClaimDeclaration {
-                options: keys(&["clauses", "scope", "version", "control", "fails_if"]),
-                fails_if: keyed(vec![("A", vec![always_zero()]), ("B", vec![own_geo()])]),
-                ..clauses_claim()
-            },
-            RB,
-        ),
-        check_claim(
-            &ClaimDeclaration {
-                control: ControlValue::Given { control: own_geo() },
-                ..rb_claim()
-            },
-            RB,
-        ),
-    ];
-    let want: Vec<Vec<String>> = [
-        "Nmax.claim: `faithful` lists stand-ins (made by `Nmax.stand_in`), not the own-code stand-in `own_geo`",
-        "Nmax.claim: `fails_if` lists wrong worlds, each a stand-in or a perturbation, not the own-code stand-in `own_geo`",
-        "Nmax.claim: `fails_if` lists wrong worlds, each a stand-in or a perturbation, not the own-code stand-in `own_geo`",
-        "Nmax.claim: `control` is :none or a claim, not the own-code stand-in `own_geo`",
     ]
     .iter()
     .map(|m| vec![s(m)])

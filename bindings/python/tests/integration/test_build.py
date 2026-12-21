@@ -1,4 +1,5 @@
-"""The gate's build of nmax (the archive's python-wrapper plan, "Gate", step 5)."""
+"""The gate's build of nmax (the archive's python-wrapper plan, "Gate", step 5), as the weekly
+slow-python rebuilds it: a `child` module, so `just py-check` deselects it."""
 
 import ast
 import os

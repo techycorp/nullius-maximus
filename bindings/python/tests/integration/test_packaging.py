@@ -5,36 +5,29 @@ test checks the same setting in every gate.
 """
 
 import importlib.metadata
-import json
-import subprocess
 import sys
 from pathlib import Path
 from typing import cast
 
 import pytest
 
-pytestmark = pytest.mark.child
+# tomllib is 3.11+ and the checkers target 3.10, so they see its uses as unreachable; the suite
+# runs on 3.13.11 (test_build.py).
+if sys.version_info >= (3, 11):
+    import tomllib  # pyright: ignore[reportUnreachable]
 
 CRATE = Path(__file__).resolve().parents[2]
 
-# tomllib is 3.11+ and the checkers target 3.10, so a child Python (the gate's 3.13.11) parses
-# the file and prints the table as JSON.
-READ_MATURIN = """
-import json, sys, tomllib
-with open(sys.argv[1], "rb") as file:
-    print(json.dumps(tomllib.load(file)["tool"]["maturin"]))
-"""
+
+def pyproject() -> dict[str, dict[str, object]]:
+    if sys.version_info >= (3, 11):
+        with (CRATE / "pyproject.toml").open("rb") as file:  # pyright: ignore[reportUnreachable]
+            return tomllib.load(file)
+    pytest.fail("reading pyproject.toml needs tomllib (Python 3.11+)")
 
 
 def maturin_settings() -> dict[str, object]:
-    result = subprocess.run(
-        [sys.executable, "-c", READ_MATURIN, str(CRATE / "pyproject.toml")],
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=True,
-    )
-    settings = cast("dict[str, object]", json.loads(result.stdout))
+    settings = cast("dict[str, object]", pyproject()["tool"]["maturin"])
     assert settings, "pyproject.toml's [tool.maturin] is empty"
     return settings
 

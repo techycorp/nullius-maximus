@@ -30,7 +30,7 @@ Technical: the `gate-always` recipe (the format check, `scripts/conflict-check`,
 
 Before anything is published, the release checks every file it built and records each one with its fingerprint, so what the registries later serve can be compared with what was built.
 
-Technical: the JSON `scripts/release/artifact-check --manifest` writes when every check passes (`{version, commit, artifacts: [{registry, name, version, key, file, sha256, integrity}]}`), read by `scripts/release/verify-served`; not the legacy [manifest](#manifest).
+Technical: the JSON `scripts/release/artifact-check --manifest` writes when every check passes (`{version, commit, artifacts: [{registry, name, version, key, file, sha256, integrity}]}`), read by `scripts/release/verify-served`.
 
 ### assertion
 
@@ -84,7 +84,7 @@ Technical: an `id`, an `about`, a `statement` and exactly one kind of evidence: 
 
 A consumer keeps its claims in their own test files with a recognisable name, so they sit beside its other tests yet can be left out where nmax doesn't run, such as on Windows.
 
-Technical: by convention Rust `tests/claim_*.rs`, TypeScript `*.claim.test.ts`, Python `test_claim_*.py`, Ruby `*_claim_spec.rb` ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md), section 6); nmax doesn't check the names.
+Technical: by convention Rust `tests/claim_*.rs`, TypeScript `*.claim.test.ts`, Python `test_claim_*.py`, Ruby `*_claim_spec.rb` ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md), section 5); nmax doesn't check the names.
 
 ### claim header
 
@@ -202,8 +202,6 @@ Technical: listed in a claim's `faithful = [...]`; the test must pass against ea
 
 Older text says fake, faithful fake, wrong-world fake and dead stub where nmax now says stand-in, faithful stand-in, wrong-world stand-in and unreachable stand-in.
 
-Technical: the old checker's `vendor-claims.toml`, which no known repository uses any more, keeps its keys `[[fake]]` and `fake_globs`; see the [manifest](#manifest).
-
 ### fast tier
 
 **Short:** the runs against stand-ins, with no network.
@@ -250,7 +248,7 @@ Technical: the highest `GLIBC_` symbol version a shipped `.so` or `.node` needs;
 
 A claim that sits in a test's comment and in no claims list, so no checker knows it exists.
 
-Technical: in the old `vendor-claims.toml` setup (no known repository uses it now), a test with a `Claim:` header that no `verified_by` names.
+Technical: in the retired `vendor-claims.toml` setup, a test with a `Claim:` header that no `verified_by` named.
 
 ### hosted subject
 
@@ -291,14 +289,6 @@ Technical: Lean 4 under `spec/lean`, built by `just spec`.
 The macOS check runs as two jobs at once, each with about half of the test suites a change needs, so it ends sooner; one more job reports them together under the required check's name.
 
 Technical: `check (macos-latest, 1 of 2)` (the `rust` and `node` [suites](#suite), or `always` alone) and `check (macos-latest, 2 of 2)` (`python` and `ruby`) in `ci.yml`'s check matrix, each running `just gate` with its share from `scripts/gate-split`; the `macos` job reports `check (macos-latest)`, green only when every check job is ([ADR 0007](decisions/0007-split-the-macos-check.md)).
-
-### manifest
-
-**Short:** the legacy `vendor-claims.toml`, which the old `nmax check` validates; no known repository uses one now.
-
-The file where, before claims lived in tests, each fake and the claims it relied on were listed by hand; nmax itself has none.
-
-Technical: `fake_globs`, `[[fake]]` and `[[fake.claim]]` entries, checked for consistency but not evidence by `nmax check` ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md), section 8).
 
 ### mutant
 
@@ -364,7 +354,7 @@ Technical: the own repository is the `origin` remote of the git repository holdi
 
 The tracked `Cargo.toml`, `pyproject.toml`, gemspec and the npm package's file list, which `scripts/readme-check` reads for the READMEs they name, so a README a package ships can't go missing.
 
-Technical: each tracked `Cargo.toml` and `pyproject.toml` (`readme = "<path>"`), `*.gemspec` (a double-quoted `"README…"` literal) and `bindings/node/ts/package-files.txt` (its README entries), wherever it is, a test fixture's included (e.g. `bindings/ruby/spec/fixtures/panic_probe/Cargo.toml`), and whether or not it names a README; the root's and the crates' `package-files.txt` lists are not packaging files, and neither is the legacy [manifest](#manifest).
+Technical: each tracked `Cargo.toml` and `pyproject.toml` (`readme = "<path>"`), `*.gemspec` (a double-quoted `"README…"` literal) and `bindings/node/ts/package-files.txt` (its README entries), wherever it is, a test fixture's included (e.g. `bindings/ruby/spec/fixtures/panic_probe/Cargo.toml`), and whether or not it names a README; the root's and the crates' `package-files.txt` lists are not packaging files.
 
 ### path remap
 
@@ -476,7 +466,7 @@ Technical: a tracked path `.github/workflows/release.yml`'s `on.pull_request.pat
 
 The function or method in the product that would break if a claim's fact were false; a claim with none is not worth keeping ([when-to-use-nmax.md](when-to-use-nmax.md), rule 14).
 
-Technical: not a field nmax reads today; named in a claim test's `Relied on by:` header line or a comment ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md), section 4), and a required field in [product.md](product.md)'s backlog item 1.
+Technical: not a field nmax reads today; named in a claim test's `Relied on by:` header line or a comment ([migrating-from-vendor-claims.md](migrating-from-vendor-claims.md), section 3), and a required field in [product.md](product.md)'s backlog item 1.
 
 ### run
 
@@ -622,7 +612,7 @@ Technical: the `unreachable` of `interface!` or `subject(…)`; a claim with `co
 
 **Short:** the former name of a [subject](#subject).
 
-Older text and the old checker say vendor where nmax now says subject; a vendor test is now a [real-tier test](#real-tier-test), and the vendor tier the [real tier](#real-tier).
+Older text and the retired checker said vendor where nmax now says subject; a vendor test is now a [real-tier test](#real-tier-test), and the vendor tier the [real tier](#real-tier).
 
 ### verdict
 

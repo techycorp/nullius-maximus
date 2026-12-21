@@ -261,7 +261,7 @@ Each language's guide covers the gate steps, the real tier and the details of th
 - [docs/when-to-use-nmax.md](docs/when-to-use-nmax.md): when a claim is worth writing, and what to do instead.
 - [docs/glossary.md](docs/glossary.md): the terms nmax uses.
 - [docs/migrating-from-vendor-claims.md](docs/migrating-from-vendor-claims.md): moving a repository off the old
-  `vendor-claims.toml` manifest. Every known repository has moved (2026-12-14); none uses `vendor-claims.toml`. The old CLI, `nmax check`, still ships but has no known user.
+  `vendor-claims.toml` manifest. The old CLI, `nmax check`, is removed.
 - [CHANGELOG.md](CHANGELOG.md): what changed.
 
 ## Building

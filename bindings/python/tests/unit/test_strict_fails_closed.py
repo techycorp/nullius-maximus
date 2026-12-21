@@ -12,25 +12,24 @@ from nmax._errors import StrictModeError
 
 
 @pytest.fixture
-def session() -> Iterator[None]:
-    saved = _strict.STATE
-    _strict.STATE = _strict.State()
-    yield
-    _strict.STATE = saved
-
-
-@pytest.mark.usefixtures("session")
-def test_a_check_that_raises_must_refuse_every_later_import() -> None:
-    package = types.ModuleType("responses")
+def raising_check() -> Iterator[None]:
+    """The session's check and its once-a-session state, set aside while a check that raises
+    stands in, then put back."""
+    state = _strict.STATE
+    saved = (state.check, state.checked, state.refusal)
 
     def boom(_package: types.ModuleType) -> str | None:
         raise RuntimeError("the inventory broke")
 
-    _strict.open_session(boom)
-    try:
-        with pytest.raises(RuntimeError):
-            _strict._checked(package)  # pyright: ignore[reportPrivateUsage]
-        with pytest.raises(StrictModeError):
-            _strict._checked(package)  # pyright: ignore[reportPrivateUsage]
-    finally:
-        _strict.close_session()
+    state.check, state.checked, state.refusal = boom, False, None
+    yield
+    state.check, state.checked, state.refusal = saved
+
+
+@pytest.mark.usefixtures("raising_check")
+def test_a_check_that_raises_must_refuse_every_later_import() -> None:
+    package = types.ModuleType("responses")
+    with pytest.raises(RuntimeError):
+        _strict._checked(package)  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(StrictModeError):
+        _strict._checked(package)  # pyright: ignore[reportPrivateUsage]

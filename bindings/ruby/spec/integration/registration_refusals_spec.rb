@@ -88,8 +88,9 @@ RSpec.describe "the refusals under nmax/rspec" do
       as_array = "RSpec::Core::Configuration.prepend(Module.new { def loaded_spec_files = super.to_a })\n"
       project("spec/spec_helper.rb" => helper[as_array], "spec/a_spec.rb" => "") do |dir|
         run = ChildRSpec.rspec(dir, "--dry-run")
-        expect(run.out).to include("Nmax.assumption `in_helper`: nmax can't give it a rerun line: rspec-core 3.13.7 " \
-                                   "has no public RSpec::Core::Configuration#loaded_spec_files, an RSpec::Core::Set")
+        expect(run.out).to include("Nmax.assumption `in_helper`: nmax can't give it a rerun line: rspec-core " \
+                                   "#{RSpec::Core::Version::STRING} has no public " \
+                                   "RSpec::Core::Configuration#loaded_spec_files, an RSpec::Core::Set")
       end
     end
 
@@ -109,7 +110,8 @@ RSpec.describe "the refusals under nmax/rspec" do
         File.write(File.join(dir, "hide"), "")
         run = ChildRSpec.rspec(dir, "--only-failures")
         expect(run.out).to include("nmax: --only-failures: nmax can't read the last run's statuses: rspec-core " \
-                                   "3.13.7 has no public RSpec::Core::Configuration#last_run_statuses, a Hash")
+                                   "#{RSpec::Core::Version::STRING} has no public " \
+                                   "RSpec::Core::Configuration#last_run_statuses, a Hash")
       end
     end
 
@@ -126,7 +128,7 @@ RSpec.describe "the refusals under nmax/rspec" do
         File.write(File.join(dir, "hide"), "")
         run = ChildRSpec.rspec(dir, "--only-failures")
         expect(run.out).to include("nmax: --only-failures: nmax can't tell which paths this run was given: " \
-                                   "rspec-core 3.13.7's RSpec::Core::Configuration has no " \
+                                   "rspec-core #{RSpec::Core::Version::STRING}'s RSpec::Core::Configuration has no " \
                                    "@files_or_directories_to_run Array")
       end
     end

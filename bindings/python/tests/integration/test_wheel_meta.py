@@ -36,7 +36,7 @@ def wheel(tmp_path_factory: pytest.TempPathFactory) -> Path:
         cwd=CRATE,
         capture_output=True,
         text=True,
-        timeout=1800,
+        timeout=600,
         check=False,
     )
     assert build.returncode == 0, build.stderr
@@ -152,7 +152,7 @@ def test_build_wheel_must_refuse_a_rustflags_source_rustflags_would_drop(
         cwd=CRATE,
         capture_output=True,
         text=True,
-        timeout=1800,
+        timeout=60,
         check=False,
     )
     assert refused.stderr == message

@@ -110,7 +110,7 @@ def run (root cwd : System.FilePath) (cmdline : String) : IO (UInt32 × String) 
     if code.isNone then
       if (← IO.monoMsNow) - start > timeoutMs then
         let _ ← IO.Process.output {
-          cmd := "sh", args := #["-c", s!"kill -KILL -- -$(cat '{pgid}')"] }
+          cmd := "sh", args := #["-c", s!"kill -s KILL -- -$(cat '{pgid}')"] }
         let _ ← child.wait
         IO.FS.removeFile pgid
         die s!"timed out after {timeoutMs / 1000} s: {cmdline}"

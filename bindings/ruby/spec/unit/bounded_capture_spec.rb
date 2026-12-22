@@ -113,7 +113,7 @@ RSpec.describe BoundedCapture do
     end
 
     it "runs the child in chdir, with only the environment given under unsetenv_others" do
-      expect(ENV.fetch("HOME", nil)).not_to be_nil
+      expect(ENV.key?("HOME")).to be(true)
       out, = BoundedCapture.capture2e({ "NMAX_BOUNDED" => "given" }, "/bin/sh", "-c",
                                       "pwd -P; echo \"$NMAX_BOUNDED ${HOME-no HOME}\"",
                                       chdir: @dir, unsetenv_others: true)

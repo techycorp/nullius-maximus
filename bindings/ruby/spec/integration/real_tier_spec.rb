@@ -105,7 +105,7 @@ RSpec.describe "Nmax.run_claim's real tier" do
       expect(log).to eq(["close real"])
     end
 
-    it "refuses a perturbation that returns the real value itself, so its mutation can't carry into the next run" do
+    it "refuses a perturbation that returns the real value itself, its mutation still reaching the next perturbation" do
       log = []
       session = Struct.new(:token, :log) do
         def close = log << "close #{token}"
@@ -124,10 +124,12 @@ RSpec.describe "Nmax.run_claim's real tier" do
       end
       r = real(c)
       expect(r.green?).to be(false)
-      expect(reasons(r.message).first).to eq(
-        "  perturbation expired in the claim's process: needs an assertion failure, didn't run (factory failed: " \
-        "perturbation expired returned the real value itself; a perturbation must return a new value)"
-      )
+      # The refusal comes after the factory has mutated the real value, so
+      # noop_copy copies the expired token and fails, as a wrong world should:
+      # `expired` is the only reason.
+      expect(reasons(r.message)).to eq(["  perturbation expired in the claim's process: needs an assertion failure, " \
+                                        "didn't run (factory failed: perturbation expired returned the real value " \
+                                        "itself; a perturbation must return a new value)"])
       # The refused value is the real value: closed once, as the real value, never as the perturbation's.
       expect(log).to eq(["close expired"])
     end

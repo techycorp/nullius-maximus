@@ -345,24 +345,23 @@ def accepts_zero_results(g: Geo, t: nmax.Run) -> None:
         assert status in ("OK", "ZERO_RESULTS")
 
 
-RANGED_RED = "\n".join(
-    [
-        "a known address returns OK, with a range and a dependency",
-        "  scope: the toy geocoder in this process: no network, no quota",
-        "  version: >= 1.2, <2",
-        f"  depends on assumption {M}::answers_are_stateless: the toy geocoder answers each "
-        + "address the same way every time",
-        "the claim's evidence doesn't hold:",
-        f"  wrong-world stand-in {M}::always_zero_geo: needs an assertion failure, got a pass",
-        "",
-    ]
-)
+def red_example(markdown: str) -> str:
+    """The ```text block under "What a run prints"'s "On red:" item, out of its list indent,
+    product.md's `geo` module read as this one, each line ending in a newline."""
+    parts = markdown.split("- On red: the statement", 1)
+    assert len(parts) == 2, 'product.md has no "On red" item'
+    found = re.search(r"\n  ```text\n(.*?)\n  ```\n", parts[1], re.DOTALL)
+    assert found is not None, 'product.md\'s "On red" item has no ```text block'
+    lines = (
+        line.removeprefix("  ").replace("geo::", f"{M}::") for line in found.group(1).splitlines()
+    )
+    return "".join(f"{line}\n" for line in lines)
 
 
 def test_rangeds_red_twin_must_report_section_5s_text() -> None:
     red = nmax.run_claim(_declare.claim(GEO, accepts_zero_results, RANGED, M), "fast")
     assert not red.green
     assert red.message is not None
-    assert red.message.startswith(RANGED_RED), red.message
+    assert red.message.startswith(red_example(PRODUCT.read_text())), red.message
     assert "verified by" not in red.message
     assert "proven by" not in red.message

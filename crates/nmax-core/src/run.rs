@@ -46,13 +46,6 @@ pub enum Tier {
     Real,
 }
 
-impl Tier {
-    /// The real tier's name before Decision 35.
-    #[deprecated(note = "renamed `Tier::Real` (Decision 35)")]
-    #[allow(non_upper_case_globals)]
-    pub const Vendor: Tier = Tier::Real;
-}
-
 /// One run of a claim's test.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunId {
@@ -447,12 +440,6 @@ pub fn verdict_fast(table: &RunTable, claim: &Claim) -> Result<(), Vec<Reason>> 
         checks.push(Check::Own(RunId::Unreachable(claim.about.clone()), None));
     }
     green_unless(failing(table, claim, checks))
-}
-
-/// `verdict_real_tier`'s name before Decision 35.
-#[deprecated(note = "renamed `verdict_real_tier` (Decision 35)")]
-pub fn verdict_vendor(table: &RunTable, claim: &Claim) -> Result<(), Vec<Reason>> {
-    verdict_real_tier(table, claim)
 }
 
 /// The real-tier verdict: Lean's `verdictRealTier`. Every clause passes

@@ -811,14 +811,6 @@ pub fn claim(attr: TokenStream, item: TokenStream) -> TokenStream {
 
             #(#mod_consts)*
 
-            #[allow(unexpected_cfgs)]
-            const _: () = {
-                #[cfg(all(feature = "vendor", not(feature = "real"), not(feature = "nmax-allow-vendor")))]
-                ::core::compile_error!(
-                    "nmax: the `vendor` feature is now `real` (Decision 35): rename it in [features] and in --features; if this crate's `vendor` feature is its own, declare and enable `nmax-allow-vendor`"
-                );
-            };
-
             #[::core::prelude::v1::test]
             fn nmax_fast() {
                 #fast
@@ -1056,14 +1048,6 @@ pub fn source(input: TokenStream) -> TokenStream {
         pub(crate) mod #name {
             #[allow(unused_imports)]
             pub(crate) use super::#decl as SOURCE;
-
-            #[allow(unexpected_cfgs)]
-            const _: () = {
-                #[cfg(all(feature = "vendor", not(feature = "real"), not(feature = "nmax-allow-vendor")))]
-                ::core::compile_error!(
-                    "nmax: the `vendor` feature is now `real` (Decision 35): rename it in [features] and in --features; if this crate's `vendor` feature is its own, declare and enable `nmax-allow-vendor`"
-                );
-            };
 
             #[::core::prelude::v1::test]
             fn nmax_fast() {

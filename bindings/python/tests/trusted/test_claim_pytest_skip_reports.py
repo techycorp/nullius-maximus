@@ -15,21 +15,20 @@
 #           xfail of a claim's item would pass with exit 0; in B's it still fails, with the
 #           wrong text ("its claim never ran").
 # Fails if: (A) an xfail is reported with outcome "passed" and `wasxfail`, as an xpass is: red
-#           against the stand-in `XFAIL_PASSED`, a conftest wrapper between the probe and the
-#           skipping plugin that rewrites the report so, on the outcome assertion; (B) an xfail
-#           is a plain skip with no `wasxfail`: red against the stand-in `XFAIL_PLAIN_SKIP`, on
-#           the `wasxfail` assertion; (C) the wrapper sits inside the skipping plugin's, so it
-#           sees the body's failure: red with the probe declared `trylast=True` (the real
-#           subject, the setup flipped), on the raw-failure assertion; (D) a setup skip is
-#           reported "passed": red against the stand-in `SETUP_SKIP_PASSED`, on the setup
-#           assertions. Not modelled: a skip or xfail reported "failed" (nmax fails the item
-#           then anyway).
+#           against a stand-in, a conftest wrapper between the probe and the skipping plugin
+#           that rewrites the report so, on the outcome assertion; (B) an xfail is a plain skip
+#           with no `wasxfail`: red against such a wrapper deleting `wasxfail`, on the
+#           `wasxfail` assertion; (C) the wrapper sits inside the skipping plugin's, so it sees
+#           the body's failure: red with the probe declared `trylast=True` (the real subject,
+#           the setup flipped), on the raw-failure assertion; (D) a setup skip is reported
+#           "passed": red against such a wrapper rewriting a skipped setup report so, on the
+#           setup assertions. Not modelled: a skip or xfail reported "failed" (nmax fails the
+#           item then anyway).
 # Control:  the probe sees what ran: a plain test's call report "passed" and a failing test's
 #           "failed", neither with `wasxfail`, and no call report for the two skipped tests.
 #           Seen red (2026-12-10), each on its own assertion, green on the real subject in the
-#           same session: (A) `XFAIL_PASSED`, the outcome assertion ("passed"); (B)
-#           `XFAIL_PLAIN_SKIP`, the `wasxfail` assertion; (C) `trylast=True`, the raw-failure
-#           assertion; (D) `SETUP_SKIP_PASSED`, the hook-skip assertion, and the same stand-in
+#           same session: (A) the outcome assertion ("passed"); (B) the `wasxfail` assertion;
+#           (C) the raw-failure assertion; (D) the hook-skip assertion, and with (D)'s stand-in
 #           limited to the mark-skipped test, the mark-skip assertion.
 
 import json
@@ -46,16 +45,16 @@ import json
 
 import pytest
 
-SEEN = {{}}
+SEEN = {}
 
 
-@pytest.hookimpl(wrapper=True, {order}=True)
+@pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_runtest_makereport(item, call):
     report = yield
-    SEEN[f"{{item.name}} {{report.when}}"] = {{
+    SEEN[f"{item.name} {report.when}"] = {
         "outcome": report.outcome,
         "wasxfail": hasattr(report, "wasxfail"),
-    }}
+    }
     return report
 
 
@@ -100,42 +99,14 @@ def pytest_runtest_setup(item):
 """
 
 
-def between(rewrite: str) -> str:
-    """A stand-in for a wrong world: a conftest wrapper, inside the probe's and outside the
-    skipping plugin's, that runs `rewrite` on each report."""
-    return f"""
-
-@pytest.hookimpl(wrapper=True)
-def pytest_runtest_makereport(item, call):
-    report = yield
-{rewrite}    return report
-"""
-
-
-XFAIL_PASSED = between("""\
-    if hasattr(report, "wasxfail") and report.skipped:
-        report.outcome = "passed"
-""")
-
-XFAIL_PLAIN_SKIP = between("""\
-    if hasattr(report, "wasxfail") and report.skipped:
-        del report.wasxfail
-""")
-
-SETUP_SKIP_PASSED = between("""\
-    if report.when == "setup" and report.skipped:
-        report.outcome = "passed"
-""")
-
-
-def seen(root: Path, *, order: str = "tryfirst", world: str = "") -> dict[str, dict[str, object]]:
+def seen(root: Path) -> dict[str, dict[str, object]]:
     """What the probe saw of each test's reports, keyed `<test> <phase>`."""
     write(
         root,
         {
             "pytest.ini": "",
-            "probe.py": PROBE.format(order=order),
-            "conftest.py": HOOKS + world,
+            "probe.py": PROBE,
+            "conftest.py": HOOKS,
             "test_a.py": TESTS,
         },
     )

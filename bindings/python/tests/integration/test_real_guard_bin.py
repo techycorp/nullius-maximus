@@ -6,42 +6,24 @@ listing alone is fooled by an item a hook skips: listed, skipped, and the run ex
 the installed script on fixture projects, with pytest's plugin autoload on (a consumer's
 default) and pytest-randomly off, so the files' order is the run's."""
 
-import os
 import subprocess
 import sys
 from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
+from children import run_child, write  # pyright: ignore[reportImplicitRelativeImport]
 
 pytestmark = pytest.mark.child
 
 BIN = Path(sys.executable).parent / "nmax-real-guard"
 
 
-def write(root: Path, files: Mapping[str, str]) -> None:
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _ = path.write_text(text)
-
-
 def guard(root: Path, files: Mapping[str, str], *args: str) -> subprocess.CompletedProcess[str]:
-    """The installed `nmax-real-guard` in a project of `files`, without the gate's pytest
-    environment or `NMAX_REAL`."""
+    """The installed `nmax-real-guard` in a project of `files`."""
     write(root, {"pyproject.toml": "[tool.pytest.ini_options]\n", **files})
     assert BIN.exists(), BIN
-    clean = {
-        k: v for k, v in os.environ.items() if not k.startswith("PYTEST_") and k != "NMAX_REAL"
-    }
-    return subprocess.run(
-        [str(BIN), *args, "-p", "no:randomly"],
-        cwd=root,
-        env=clean,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+    return run_child([str(BIN), *args, "-p", "no:randomly"], root)
 
 
 def last_line(text: str) -> str:

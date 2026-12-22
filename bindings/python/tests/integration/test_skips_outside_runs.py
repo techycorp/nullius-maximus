@@ -8,40 +8,21 @@ can skip one. Through child pytests on fixture projects, the plugin loaded with 
 autoload off."""
 
 import json
-import os
 import subprocess
-import sys
-from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
+import children  # pyright: ignore[reportImplicitRelativeImport]
 import pytest
+from children import write  # pyright: ignore[reportImplicitRelativeImport]
 
 pytestmark = pytest.mark.child
 
 
-def write(root: Path, files: Mapping[str, str]) -> None:
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _ = path.write_text(text)
-
-
 def pytest_child(root: Path, *, real: bool) -> subprocess.CompletedProcess[str]:
-    """pytest in `root` with nmax's plugin, without the gate's pytest environment, under
-    `NMAX_REAL=1` when `real`."""
-    clean = {
-        k: v for k, v in os.environ.items() if not k.startswith("PYTEST_") and k != "NMAX_REAL"
-    }
+    """pytest in `root` with nmax's plugin, under `NMAX_REAL=1` when `real`."""
     tier = {"NMAX_REAL": "1"} if real else {}
-    return subprocess.run(
-        [sys.executable, "-m", "pytest", "-p", "nmax", "-p", "no:cacheprovider"],
-        cwd=root,
-        env=clean | {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"} | tier,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+    return children.pytest_child(root, "-p", "nmax", PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", **tier)
 
 
 # A claim red in both tiers (a wrong world passes in each), an assumption, and an ordinary test

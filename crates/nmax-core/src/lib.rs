@@ -19,8 +19,6 @@ pub mod version;
 pub use declare::Vocabulary;
 pub use model::{About, Claim, ClaimId, ClauseId, Evidence, Model, WorldDecl, WorldId};
 pub use record::{ClauseState, Clauses, project};
-#[allow(deprecated)]
-pub use run::verdict_vendor;
 pub use run::{
     Outcome, Reason, RunId, RunTable, Tier, plan, verdict, verdict_fast, verdict_real_tier, whole,
 };

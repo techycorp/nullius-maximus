@@ -8,7 +8,7 @@
 # with another sha256 is refused and deleted; a cached binary with another
 # sha256 is refused and left for you to remove. Installing a version removes
 # the older version directories there (mise-<digit>…, not symlinks). `just mise-lock` and the mise claims' real tier run it. The version
-# and sums equal ci.yml's and release.yml's (tests/mise_pinned.rs): change
+# and sums equal the setup-mise action's and release.yml's (tests/mise_pinned.rs): change
 # them together.
 set -euo pipefail
 

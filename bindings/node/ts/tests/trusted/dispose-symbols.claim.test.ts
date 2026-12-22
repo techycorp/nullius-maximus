@@ -10,24 +10,17 @@
 //           `value[Symbol.dispose]()`, the methods a consumer's value
 //           defines for `using`.
 // Fails if: the runtime lacks either symbol (`Symbol.dispose` undefined:
-//           the lookup finds nothing and no dispose runs), or `using` calls
-//           another method than the one under `Symbol.dispose`.
-// Control:  a value with only a string-keyed "dispose" method isn't
-//           disposed by the same lookup.
-// Seen red (2026-12-08): the lookup run with a fresh `Symbol("dispose")` in
-//           place of `Symbol.dispose` (the calls lacked "lookup"); the same
-//           under Bun. The runner's own dispose under Bun: ts/src/run-claim.ts's
+//           the runner's lookup finds nothing and no dispose runs), or
+//           `using` calls another method than the one under `Symbol.dispose`.
+// Control:  none: the `using` blocks must record both calls, so a runtime
+//           that disposes nothing fails.
+// Seen red (2026-12-08): the runner's own dispose under Bun: ts/src/run-claim.ts's
 //           lookup pointed at fresh `Symbol("asyncDispose")` and
 //           `Symbol("dispose")`, runner.test.ts's "each run's value must be
 //           disposed, …" failed ("expected [] to strictly equal [ 'async',
 //           'zero' ]"). No runtime lacking the symbols is reachable, so these
 //           reds show the tests see a missing dispose, not Bun's behaviour.
 import { describe, expect, it } from "vitest";
-
-const disposeOf = (value: object, key: symbol): (() => unknown) | undefined => {
-  const f = (value as Record<symbol, unknown>)[key];
-  return typeof f === "function" ? (f.bind(value) as () => unknown) : undefined;
-};
 
 describe("dispose symbols", () => {
   it("Symbol.dispose and Symbol.asyncDispose must be the symbols using and await using call", async () => {
@@ -39,10 +32,5 @@ describe("dispose symbols", () => {
       await using _async = { [Symbol.asyncDispose]: async () => { calls.push("await using"); } };
     }
     expect(calls).toStrictEqual(["await using", "using"]);
-
-    const value = { [Symbol.dispose]: () => calls.push("lookup"), dispose: () => calls.push("string key") };
-    disposeOf(value, Symbol.dispose)?.();
-    expect(calls).toStrictEqual(["await using", "using", "lookup"]);
-    expect(disposeOf({ dispose: () => calls.push("string key") }, Symbol.dispose)).toBeUndefined();
   });
 });

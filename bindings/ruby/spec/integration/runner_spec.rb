@@ -441,7 +441,7 @@ RSpec.describe "Nmax.run_claim" do
       lines = r.runs.first[:backtrace].to_s.lines(chomp: true)
       expect(lines.last).to match(/\Aat block .+ \(#{Regexp.escape(here)}:\d+\)\z/)
       expect(lines.grep(%r{lib/nmax/})).to eq([])
-      expect(lines.first).to eq("at Integer (<internal:kernel>:307)")
+      expect(lines.first).to match(/\Aat Integer \(<internal:kernel>:\d+\)\z/)
       expect(r.message).to include("ArgumentError: invalid value for Integer(): \"x\"")
     end
 

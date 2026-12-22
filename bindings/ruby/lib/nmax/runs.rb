@@ -15,10 +15,15 @@ module Nmax
 
     module_function
 
+    # The wrong worlds `claim` names: its statement's `fails_if`, or every
+    # clause's.
+    def wrong_worlds(claim)
+      claim.statement ? claim.fails_if : claim.clauses.flat_map(&:fails_if)
+    end
+
     # The stand-in named `world` among those `claim` names.
     def stand_in(claim, world)
-      wrong = claim.statement ? claim.fails_if : claim.clauses.flat_map(&:fails_if)
-      found = (claim.faithful + wrong).find { |w| w.is_a?(StandIn) && w.name.to_s == world }
+      found = (claim.faithful + wrong_worlds(claim)).find { |w| w.is_a?(StandIn) && w.name.to_s == world }
       raise Nmax::Error, "nmax: internal: no stand-in #{world} for a planned run of #{claim.name}" unless found
 
       found

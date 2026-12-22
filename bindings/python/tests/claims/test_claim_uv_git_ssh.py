@@ -384,7 +384,7 @@ def installs_over_ssh(route: Route, t: nmax.Run) -> None:
 def test_the_unreachable_route_must_be_refused_by_ssh_without_dns_or_a_prompt() -> None:
     """The fast tier's install must end at ssh's own refusal: a closed loopback port (no DNS, so
     no resolver that answers for `.invalid` and no `Host *` ProxyCommand can carry it on), in
-    batch mode (no prompt). Runs in every gate."""
+    batch mode (no prompt). Runs in the weekly slow-python (a `child` module)."""
     made = unreachable_route()
     try:
         route = next(made)

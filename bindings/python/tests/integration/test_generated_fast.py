@@ -6,35 +6,23 @@ plugin with `-p nmax`, autoload off, and keep pytest's cache provider on (a cons
 default)."""
 
 import json
-import os
 import subprocess
 import sys
-from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
 import pytest
+from children import run_child, write  # pyright: ignore[reportImplicitRelativeImport]
 
 pytestmark = pytest.mark.child
 
 
-def write(root: Path, files: Mapping[str, str]) -> None:
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _ = path.write_text(text)
-
-
 def pytest_child(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """pytest in `root` with nmax's plugin, without the gate's pytest environment."""
-    clean = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
-    return subprocess.run(
+    """pytest in `root` with nmax's plugin, its cache provider on."""
+    return run_child(
         [sys.executable, "-m", "pytest", "-p", "nmax", *args],
-        cwd=root,
-        env=clean | {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
-        capture_output=True,
-        text=True,
-        timeout=60,
+        root,
+        PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
     )
 
 

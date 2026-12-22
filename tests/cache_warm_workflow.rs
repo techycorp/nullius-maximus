@@ -6,20 +6,15 @@
 //! cache (`target/` and `bindings/ruby/target/`, filled by `just
 //! cache-warm`, which builds what the gate compiles into them and runs none
 //! of it).
-//! It runs on a push to master that changes either cache's key or the
-//! workflow, weekly, and by hand; runs no gate and blocks nothing (no PR
-//! trigger).
+//! It runs on every push to master, weekly, and by hand; runs no gate and
+//! blocks nothing (no PR trigger).
 //! A run that fails or is cancelled up to its other Rubies saves no mise
 //! tools cache (the mise binary's own cache, pinned by sha256, may still be
 //! saved); one that fails or is cancelled anywhere saves no cargo cache.
 //!
-//! Source claims, from jdx/mise-action at the commit both workflows pin,
+//! Source claims, from jdx/mise-action at the commit the setup-mise action
+//! (`.github/actions/setup-mise`, both workflows' mise setup) pins,
 //! 924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 (v5.3.0):
-//! - src/config-hash.ts: "The cache key hashes these in the working
-//!   directory and its parents, as mise finds them"; "these" are the
-//!   patterns in `MISE_KEY_FILES` below, copied from its
-//!   `MISE_CONFIG_FILE_PATTERNS`. The working directory is the checkout's
-//!   root, so only root-level files count.
 //! - action.yml, `cache_max_age_days`: "Adds a period number to the default
 //!   cache key. Set 0 to disable." With 0, the key changes only with its
 //!   inputs, never with the date.
@@ -48,8 +43,7 @@
 //!   "self.restoreKey = key") a hash of `rust-toolchain`,
 //!   `rust-toolchain.toml` and `.cargo/config.toml` in the working
 //!   directory and under each workspace, the workspace members'
-//!   `Cargo.toml` and each workspace's `Cargo.lock`: the files in
-//!   `RUST_KEY_FILES` below.
+//!   `Cargo.toml` and each workspace's `Cargo.lock`.
 //! - src/restore.ts: on a full match it doesn't call `config.saveState()`;
 //!   src/save.ts: "if (isCacheUpToDate()) { core.info(`Cache up-to-date.`);
 //!   return; }", and `isCacheUpToDate()` is "core.getState(STATE_CONFIG)
@@ -61,10 +55,7 @@
 //! Assumptions, not run: GitHub runs an `if: cancelled()` step and the post
 //! steps after a cancel, from memory of GitHub's docs on status check
 //! functions (not re-read, 2026-12-12); a `timeout-minutes` stop counting
-//! as cancelled isn't checked. A path filter `**/<name>` matches `<name>`
-//! at the root as well, from memory of GitHub's filter pattern cheat sheet
-//! (not re-read, 2026-12-18); the root's files are listed on their own
-//! too, so the warm doesn't rest on it.
+//! as cancelled isn't checked.
 
 mod workflow;
 
@@ -72,88 +63,12 @@ use std::path::Path;
 
 use workflow::{block, children, field, include, lines, steps};
 
-const MISE_KEY_FILES: [&str; 35] = [
-    ".config/mise/conf.d/*.toml",
-    ".config/mise/conf.d/*/mise*.toml",
-    ".config/mise/config.toml",
-    ".config/mise/config.lock",
-    ".config/mise/config.*.toml",
-    ".config/mise/config.*.lock",
-    ".config/mise/mise.toml",
-    ".config/mise/mise.*.toml",
-    ".config/mise/mise.lock",
-    ".config/mise/mise.*.lock",
-    ".config/mise.toml",
-    ".config/mise.lock",
-    ".config/mise.*.toml",
-    ".config/mise.*.lock",
-    ".mise/conf.d/*.toml",
-    ".mise/conf.d/*/mise*.toml",
-    ".mise/config.toml",
-    ".mise/config.lock",
-    ".mise/config.*.toml",
-    ".mise/config.*.lock",
-    "mise/conf.d/*.toml",
-    "mise/conf.d/*/mise*.toml",
-    "mise/config.toml",
-    "mise/config.lock",
-    "mise/config.*.toml",
-    "mise/config.*.lock",
-    ".mise.toml",
-    ".mise.lock",
-    ".mise.*.toml",
-    ".mise.*.lock",
-    "mise.toml",
-    "mise.lock",
-    "mise.*.toml",
-    "mise.*.lock",
-    ".tool-versions",
-];
-
-/// What rust-cache hashes into its key (the source claims above), at the
-/// root and anywhere below it.
-const RUST_KEY_FILES: [&str; 10] = [
-    "Cargo.toml",
-    "**/Cargo.toml",
-    "Cargo.lock",
-    "**/Cargo.lock",
-    "rust-toolchain",
-    "**/rust-toolchain",
-    "rust-toolchain.toml",
-    "**/rust-toolchain.toml",
-    ".cargo/config.toml",
-    "**/.cargo/config.toml",
-];
-
 /// The names rust-cache hashes the variables of (src/config.ts,
 /// `envPrefixes`).
 const RUST_ENV_PREFIXES: [&str; 6] = ["CARGO", "CC", "CFLAGS", "CXX", "CMAKE", "RUST"];
 
-/// uv's Python for the python binding (`just py-venv`), which pyo3 builds
-/// against.
-const PYTHON_VERSION: &str = "bindings/python/.python-version";
-
-const SELF: &str = ".github/workflows/cache-warm.yml";
-
 fn warm() -> String {
     workflow::read("cache-warm.yml")
-}
-
-/// The quoted items of the `paths:` list under `on.push`.
-fn trigger_paths(text: &str) -> Vec<String> {
-    let ls = lines(text);
-    let on = block(&ls, "on", 0);
-    let push = block(&on, "push", 2);
-    block(&push, "paths", 4)[1..]
-        .iter()
-        .map(|l| {
-            l.trim()
-                .strip_prefix("- ")
-                .unwrap_or_else(|| panic!("not a list item: {l}"))
-                .trim_matches('\'')
-                .to_owned()
-        })
-        .collect()
 }
 
 /// The check job's rust-cache step.
@@ -178,46 +93,37 @@ fn hashed_files(value: &str) -> Vec<String> {
     out
 }
 
+/// On every push to master, with no paths filter: a push that changes no
+/// key file finds both caches as exact hits and saves nothing. Weekly, so an
+/// exact hit counts as an access and an evicted cache is saved again; and by
+/// hand (workflow_dispatch) to re-warm after an image change or a
+/// cache_key_prefix bump.
 #[test]
-fn it_runs_on_a_push_to_master_that_changes_a_cache_key_weekly_or_by_hand() {
+fn it_runs_on_every_push_to_master_weekly_or_by_hand() {
     let text = warm();
     let ls = lines(&text);
-    // A push; weekly, on master, so an exact hit counts as an access and an
-    // evicted cache is saved again; or by hand (workflow_dispatch) to
-    // re-warm after an image change or a cache_key_prefix bump.
     assert_eq!(
         children(&ls, "on", 0),
         ["push", "schedule", "workflow_dispatch"]
     );
     let on = block(&ls, "on", 0);
-    assert_eq!(
-        block(&on, "schedule", 2),
-        ["  schedule:", "    - cron: '17 4 * * 1'"]
-    );
-    let push = block(&on, "push", 2);
-    assert!(push.contains(&"    branches: [master]"), "{push:?}");
-    let mut paths = trigger_paths(&text);
-    paths.sort();
-    let mut want: Vec<String> = MISE_KEY_FILES.map(str::to_owned).to_vec();
-    want.extend(RUST_KEY_FILES.map(str::to_owned));
-    // The one file the cargo key's own hash adds (the next test).
-    want.push(PYTHON_VERSION.to_owned());
-    want.push(SELF.to_owned());
-    want.sort();
-    assert_eq!(paths, want);
-    // The repo's own mise config, its lock and the Rust key files it has are
-    // among them.
-    for file in [
-        "mise.toml",
-        "mise.lock",
-        "Cargo.toml",
-        "Cargo.lock",
-        "rust-toolchain.toml",
-        "bindings/ruby/Cargo.lock",
-    ] {
+    assert_eq!(block(&on, "push", 2), ["  push:", "    branches: [master]"]);
+    let schedule = block(&on, "schedule", 2);
+    assert_eq!(schedule.len(), 2, "{schedule:?}");
+    let cron: Vec<&str> = schedule[1]
+        .trim()
+        .strip_prefix("- cron: ")
+        .unwrap_or_else(|| panic!("not a cron: {schedule:?}"))
+        .trim_matches('\'')
+        .split(' ')
+        .collect();
+    assert_eq!(cron.len(), 5, "{cron:?}");
+    // One minute of one hour, any day of the month, every month, on one day of the week.
+    assert_eq!(&cron[2..4], ["*", "*"], "{cron:?}");
+    for field in [cron[0], cron[1], cron[4]] {
         assert!(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join(file).is_file(),
-            "no {file}"
+            !field.is_empty() && field.chars().all(|c| c.is_ascii_digit()),
+            "{cron:?}"
         );
     }
 }
@@ -288,14 +194,6 @@ fn its_steps_up_to_the_cargo_cache_are_the_check_jobs() {
     let want = steps_to_cargo_cache(&check);
     assert!(want.len() >= 7, "{want:?}");
     assert_eq!(steps_to_cargo_cache(&job), want);
-    let mise = steps(&check)
-        .into_iter()
-        .find(|s| field(s, "uses").is_some_and(|u| u.starts_with("jdx/mise-action@")))
-        .expect("a mise-action step");
-    assert!(
-        mise.contains(&"          cache_max_age_days: 0"),
-        "{mise:?}"
-    );
     // The warm's own conditions: the macOS rustup on macOS, and the guard.
     for s in steps(&job) {
         let cond = field(&s, "if");
@@ -307,13 +205,14 @@ fn its_steps_up_to_the_cargo_cache_are_the_check_jobs() {
             _ => assert_eq!(cond, None, "{s:?}"),
         }
     }
-    // The same runners, each with the same pinned binary checksum, and one
-    // warm per runner: the macOS halves share a runner, and so one cache.
+    // The same runners, one warm per runner: the macOS halves share a
+    // runner, and so one cache. The runner list is the whole matrix.
     let warm_strategy = block(&job, "strategy", 4);
     assert!(
         warm_strategy.contains(&"      fail-fast: false"),
         "{warm_strategy:?}"
     );
+    assert_eq!(children(&warm_strategy, "matrix", 6), ["os"]);
     let warm_runners: Vec<&str> = warm_strategy
         .iter()
         .find_map(|l| l.strip_prefix("        os: ["))
@@ -321,30 +220,19 @@ fn its_steps_up_to_the_cargo_cache_are_the_check_jobs() {
         .expect("an os list")
         .split(", ")
         .collect();
-    let mut check_runners: Vec<(&str, &str)> = Vec::new();
+    let mut check_runners: Vec<&str> = Vec::new();
     for item in include(&check) {
-        assert!(item.len() >= 2, "{item:?}");
-        let pair = (item[0], item[1]);
-        assert_eq!((pair.0.0, pair.1.0), ("os", "mise_sha256"), "{item:?}");
-        if !check_runners.contains(&(pair.0.1, pair.1.1)) {
-            check_runners.push((pair.0.1, pair.1.1));
+        assert_eq!(item[0].0, "os", "{item:?}");
+        if !check_runners.contains(&item[0].1) {
+            check_runners.push(item[0].1);
         }
     }
-    let warm_sums: Vec<(&str, &str)> = include(&job)
-        .iter()
-        .map(|item| {
-            let keys: Vec<&str> = item.iter().map(|(k, _)| *k).collect();
-            assert_eq!(keys, ["os", "mise_sha256"], "{item:?}");
-            (item[0].1, item[1].1)
-        })
-        .collect();
-    assert_eq!(warm_sums, check_runners);
-    let runners: Vec<&str> = check_runners.iter().map(|(r, _)| *r).collect();
-    assert_eq!(warm_runners, runners);
+    assert_eq!(warm_runners, check_runners);
 }
 
-/// The check job's mise steps and the other Rubies, line for line: the
-/// mise key is the files' hash only (no date).
+/// The check job's mise steps and the other Rubies, line for line: one
+/// setup-mise action, whose key is the files' hash only (no date;
+/// tests/setup_mise_action.rs).
 #[test]
 fn its_mise_steps_are_the_check_jobs_and_keyed_by_files_only() {
     let ci = workflow::read("ci.yml");
@@ -358,7 +246,7 @@ fn its_mise_steps_are_the_check_jobs_and_keyed_by_files_only() {
             .into_iter()
             .filter(|s| {
                 field(s, "name") == Some("Other Rubies")
-                    || field(s, "uses").is_some_and(|u| u.starts_with("jdx/mise-action@"))
+                    || field(s, "uses") == Some(workflow::SETUP_MISE)
             })
             .map(|s| bare(&s))
             .collect()
@@ -390,15 +278,12 @@ fn the_cargo_cache_has_one_key_for_every_scope_and_the_warm() {
         bare(&cargo).iter().all(|l| !l.contains("matrix.")),
         "{cargo:?}"
     );
-    // Each hashed file exists, and a push to master that changes it
-    // re-warms the cache under the new key.
-    let paths = trigger_paths(&warm());
+    // Each hashed file exists.
     for file in hashed_files(field(&cargo, "shared-key").unwrap()) {
         assert!(
             Path::new(env!("CARGO_MANIFEST_DIR")).join(&file).is_file(),
             "no {file}"
         );
-        assert!(paths.contains(&file), "{file} doesn't trigger the warm");
     }
     // Saved by a pull request's run only, when the job succeeds, and never
     // by an exact hit: the defaults (the source claims above) but `save-if`.
@@ -445,7 +330,7 @@ fn it_builds_what_the_gate_compiles_and_runs_no_gate() {
             "rustup (macOS)",
             "Rust",
             "extractions/setup-just",
-            "jdx/mise-action",
+            "./.github/actions/setup-mise",
             "Other Rubies",
             "Drop a failed run's mise data",
             "Swatinem/rust-cache",

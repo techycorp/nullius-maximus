@@ -7,25 +7,22 @@
 #   the dependencies' builds), filled by `just cache-warm`, which builds
 #   what the gate compiles into those two dirs (the Ruby test bundle's
 #   bindings/ruby/tmp/ isn't cached) and runs none of it.
-# Runs on a push to master that changes a file either key hashes (the root
-# mise config, mise.lock among them; the Cargo manifests and locks, the
-# toolchain files; bindings/python/.python-version) or this file
-# (tests/cache_warm_workflow.rs), weekly (schedule), and by hand
+# Runs on every push to master, weekly (schedule), and by hand
 # (workflow_dispatch). Not a test run: it runs no gate, no test, and no PR
 # waits on it. Its steps up to the cargo cache are ci.yml's check job's,
-# line for line but the Scope step and its condition, so the keys match. A source change alters no key, and an
-# exact hit never saves, so none triggers it.
+# line for line but the Scope step and its condition, so the keys match. A
+# push that changes no file either key hashes (a source change) finds both
+# caches as exact hits, and an exact hit never saves.
 #
 # The mise key holds the prefix, the platform (with ImageOS, the image's OS
 # family: an assumption, from mise-action's src/index.ts comment at
 # 924e7c5, "(e.g. "macos15", "ubuntu24")"), the mise version and the config
 # files' hash; not the other Rubies, and no date. So:
 # - a red warm run saves no tools cache (see the "Drop" step; the mise
-#   binary's own cache may still be saved), and no cargo cache: the fix's
-#   push re-warms if it touches this file or a hashed file, else the weekly
-#   run does, or run it by hand sooner;
-# - a change to the other Rubies needs a cache_key_prefix bump in both
-#   workflows (the push then re-warms);
+#   binary's own cache may still be saved), and no cargo cache: the next
+#   push to master re-warms;
+# - a change to the other Rubies needs a cache_key_prefix bump in the
+#   setup-mise action (the push then re-warms);
 # - a new ImageOS, or a cache evicted after 7 days unused, is re-warmed by
 #   the weekly run (its exact hits also count as accesses); until then PRs
 #   save their own, as before this job, unless it is run by hand;
@@ -41,56 +38,10 @@
 name: Cache warm
 
 on:
+  # Every push, no paths filter: one that changes no key file restores both
+  # caches as exact hits and saves nothing.
   push:
     branches: [master]
-    paths:
-      - '.config/mise/conf.d/*.toml'
-      - '.config/mise/conf.d/*/mise*.toml'
-      - '.config/mise/config.toml'
-      - '.config/mise/config.lock'
-      - '.config/mise/config.*.toml'
-      - '.config/mise/config.*.lock'
-      - '.config/mise/mise.toml'
-      - '.config/mise/mise.*.toml'
-      - '.config/mise/mise.lock'
-      - '.config/mise/mise.*.lock'
-      - '.config/mise.toml'
-      - '.config/mise.lock'
-      - '.config/mise.*.toml'
-      - '.config/mise.*.lock'
-      - '.mise/conf.d/*.toml'
-      - '.mise/conf.d/*/mise*.toml'
-      - '.mise/config.toml'
-      - '.mise/config.lock'
-      - '.mise/config.*.toml'
-      - '.mise/config.*.lock'
-      - 'mise/conf.d/*.toml'
-      - 'mise/conf.d/*/mise*.toml'
-      - 'mise/config.toml'
-      - 'mise/config.lock'
-      - 'mise/config.*.toml'
-      - 'mise/config.*.lock'
-      - '.mise.toml'
-      - '.mise.lock'
-      - '.mise.*.toml'
-      - '.mise.*.lock'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'mise.*.toml'
-      - 'mise.*.lock'
-      - '.tool-versions'
-      - 'Cargo.toml'
-      - '**/Cargo.toml'
-      - 'Cargo.lock'
-      - '**/Cargo.lock'
-      - 'rust-toolchain'
-      - '**/rust-toolchain'
-      - 'rust-toolchain.toml'
-      - '**/rust-toolchain.toml'
-      - '.cargo/config.toml'
-      - '**/.cargo/config.toml'
-      - 'bindings/python/.python-version'
-      - '.github/workflows/cache-warm.yml'
   # Weekly on master: an exact hit saves nothing but counts as an access,
   # and after an eviction the run saves the caches again.
   schedule:
@@ -112,16 +63,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
         # As ci.yml's check job, one warm per runner: its two macOS halves
         # restore one cache.
-        include:
-          - os: ubuntu-24.04
-            mise_sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
-          - os: ubuntu-24.04-arm
-            mise_sha256: 7bd3b2d5ffff077a7662ba186c09600e5b40c1eee9df0c264ed67642ce0a8698
-          - os: macos-latest
-            mise_sha256: ad39dddb61236cc546ecbd0294aa3fc72a5ae7f1f8c7e6dc6fd4211f99eb3b79
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     # Every step up to the cargo cache is ci.yml's check job's, without its
@@ -149,15 +93,8 @@ jobs:
         with:
           just-version: "1.59.0"
 
-      # The post step saves the mise cache.
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
-        with:
-          version: 2026.11.14
-          sha256: ${{ matrix.mise_sha256 }}
-          install_args: --locked
-          cache_save_post: true
-          cache_key_prefix: mise-v2
-          cache_max_age_days: 0
+      # mise-action's post step saves the mise cache.
+      - uses: ./.github/actions/setup-mise
 
       - name: Other Rubies
         run: |

@@ -269,7 +269,7 @@ Each language's guide covers the gate steps, the real tier and the details of th
 `just check-all` runs the whole gate, and `just check` the part a change needs. They need [mise](https://mise.jdx.dev/), which installs the pinned Node, Bun, uv
 and Ruby from `mise.toml`, and rustup, which reads `rust-toolchain.toml`. The main recipes are in
 [docs/building.md](docs/building.md); `just --list` shows them all. Conventions for working in this repository
-are in [AGENTS.md](AGENTS.md).
+are in [AGENTS.md](AGENTS.md), and which file holds what in [docs/layout.md](docs/layout.md).
 
 ## License
 

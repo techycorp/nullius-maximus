@@ -98,7 +98,24 @@ pub fn include<'a>(job: &[&'a str]) -> Vec<Vec<(&'a str, &'a str)>> {
     out
 }
 
-/// Each `uses:` value is pinned by a full commit SHA.
+/// The local composite action every workflow but release.yml sets up mise
+/// with.
+pub const SETUP_MISE: &str = "./.github/actions/setup-mise";
+
+/// The `action.yml` text of the local action `uses` (`./<dir>`).
+pub fn read_action(uses: &str) -> String {
+    let dir = uses
+        .strip_prefix("./")
+        .unwrap_or_else(|| panic!("not a local action: {uses}"));
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(dir)
+        .join("action.yml");
+    assert!(path.is_file(), "no {}", path.display());
+    std::fs::read_to_string(path).unwrap()
+}
+
+/// Each `uses:` value is pinned by a full commit SHA, or is a local action
+/// (`./<dir>`, at the checkout's own commit) whose own `uses:` are, in turn.
 pub fn assert_pinned(text: &str) {
     let uses: Vec<&str> = lines(text)
         .into_iter()
@@ -110,10 +127,25 @@ pub fn assert_pinned(text: &str) {
         .collect();
     assert!(!uses.is_empty(), "no uses");
     for u in uses {
+        if u.starts_with("./") {
+            assert_pinned(&read_action(u));
+            continue;
+        }
         let sha = u.split('@').nth(1).unwrap_or("").split(' ').next().unwrap();
         assert!(
             sha.len() == 40 && sha.chars().all(|c| c.is_ascii_hexdigit()),
             "{u}"
         );
     }
+}
+
+/// The three sums of a per-runner mise-action `sha256` value, as
+/// `(macos-arm64, linux-arm64, linux-x64)`; None unless the value is exactly
+/// `${{ runner.os == 'macOS' && '<sum>' || runner.arch == 'ARM64' && '<sum>' || '<sum>' }}`.
+pub fn mise_sums(value: &str) -> Option<(&str, &str, &str)> {
+    let rest = value.strip_prefix("${{ runner.os == 'macOS' && '")?;
+    let (macos, rest) = rest.split_once("' || runner.arch == 'ARM64' && '")?;
+    let (arm, rest) = rest.split_once("' || '")?;
+    let x64 = rest.strip_suffix("' }}")?;
+    Some((macos, arm, x64))
 }

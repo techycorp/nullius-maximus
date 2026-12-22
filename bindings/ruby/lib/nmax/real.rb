@@ -124,18 +124,18 @@ module Nmax
 
     # The perturbation named `world` among those `claim` names.
     def perturbation(claim, world)
-      wrong = claim.statement ? claim.fails_if : claim.clauses.flat_map(&:fails_if)
-      found = wrong.find { |w| w.is_a?(Perturbation) && w.name.to_s == world }
+      found = Runs.wrong_worlds(claim).find { |w| w.is_a?(Perturbation) && w.name.to_s == world }
       raise Nmax::Error, "nmax: internal: no perturbation #{world} for a planned run of #{claim.name}" unless found
 
       found
     end
 
     # Refuses a perturbation's value that is the real value itself
-    # (Decision 37: a perturbation makes a new value), so a mutation can't
-    # carry into later runs; one nothing can mutate may be passed on (a
-    # perturbation that changes the environment and gives back the URL it
-    # was given). A copy passes; a mutated real value returned as a copy, or
+    # (Decision 37: a perturbation makes a new value). The refusal comes after
+    # the factory ran, so a mutation it made has already reached the real
+    # value and carries into later runs. One nothing can mutate may be
+    # passed on (a perturbation that changes the environment and gives back
+    # the URL it was given). A copy passes; a mutated real value returned as a copy, or
     # a copy sharing what the real value's close ends, isn't detected.
     def own_value(perturbation, real)
       lambda do |value|

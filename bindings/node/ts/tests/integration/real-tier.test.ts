@@ -160,7 +160,7 @@ describe("perturbations", () => {
     expect(ends).toStrictEqual(["status_500", "real"]);
   });
 
-  it("a perturbation that returns the real value itself must be refused, not carry its mutation into the next run", async () => {
+  it("a perturbation that returns the real value itself must be refused, its mutation still reaching the next perturbation", async () => {
     type Session = { token: string };
     const s = subject<Session>({ about: "toy:session", real: () => ({ token: "valid" }), unreachable: () => ({ token: "" }) });
     const c = claim(
@@ -185,9 +185,12 @@ describe("perturbations", () => {
     );
     const r = await runClaim(c, "real");
     expect(r.green).toBe(false);
-    expect(reasons(r.message)[0]).toBe(
+    // The refusal comes after the factory has mutated the real value, so
+    // noop_copy copies the expired token and fails, as a wrong world should:
+    // `expired` is the only reason.
+    expect(reasons(r.message)).toStrictEqual([
       "  perturbation expired in the claim's process: needs an assertion failure, didn't run (factory failed: perturbation expired returned the real value itself; a perturbation must return a new value)",
-    );
+    ]);
   });
 
   it("a perturbation breaking both clauses must be red, naming the other clause", async () => {

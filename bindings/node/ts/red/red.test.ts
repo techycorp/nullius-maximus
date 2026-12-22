@@ -16,6 +16,11 @@
 // expect: control_fails > nmax_real | a claim whose control fails on the real system
 // expect: control_fails > nmax_real | control bad_control: needs a pass, got an assertion failure
 // expect: control_fails > nmax_real | the real system: needs a pass, didn't run (skipped: the control failed)
+// expect: bad_control > nmax_fast | a control that fails on the real system
+// expect: bad_control > nmax_fast | faithful stand-in faithful: needs a pass, got an assertion failure (AssertionError: expected 'ZERO_RESULTS' to be 'OK' // Object.is equality) at ts/red/red.test.ts:
+// expect: bad_control > nmax_fast | wrong-world stand-in always_ok: needs an assertion failure, got a pass
+// expect: bad_control > nmax_real | a control that fails on the real system
+// expect: bad_control > nmax_real | the real system: needs a pass, got an assertion failure (AssertionError: expected 'ZERO_RESULTS' to be 'OK' // Object.is equality) at ts/red/red.test.ts:
 // expect: real_errs > nmax_real | a claim whose real system can't be reached
 // expect: real_errs > nmax_real | the real system: needs a pass, didn't run (real() failed: Error: no credentials)
 // expect: version_outside > nmax_real | a claim whose subject's version moved on

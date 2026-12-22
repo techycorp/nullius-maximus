@@ -4,35 +4,22 @@ through `pytest --collect-only` and nmax's `--nmax-list`, counts each `::nmax_as
 once through the core, and judges the count against the count file. Through the installed script on
 fixture projects, with pytest's plugin autoload on (a consumer's default)."""
 
-import os
 import subprocess
 import sys
-from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
+from children import run_child, write  # pyright: ignore[reportImplicitRelativeImport]
 
 pytestmark = pytest.mark.child
 
 BIN = Path(sys.executable).parent / "nmax-ratchet"
 
 
-def write(root: Path, files: Mapping[str, str]) -> None:
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _ = path.write_text(text)
-
-
 def ratchet(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """The installed `nmax-ratchet` in `cwd`, without the gate's pytest environment."""
+    """The installed `nmax-ratchet` in `cwd`."""
     assert BIN.exists(), BIN
-    clean = {
-        k: v for k, v in os.environ.items() if not k.startswith("PYTEST_") and k != "NMAX_REAL"
-    }
-    return subprocess.run(
-        [str(BIN), *args], cwd=cwd, env=clean, capture_output=True, text=True, timeout=60
-    )
+    return run_child([str(BIN), *args], cwd)
 
 
 def last_line(text: str) -> str:

@@ -46,13 +46,6 @@ pub enum Tier {
     Real,
 }
 
-impl Tier {
-    /// The real tier's name before Decision 35.
-    #[deprecated(note = "renamed `Tier::Real` (Decision 35)")]
-    #[allow(non_upper_case_globals)]
-    pub const Vendor: Tier = Tier::Real;
-}
-
 /// One run of a claim's test.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunId {
@@ -233,18 +226,17 @@ impl Reason {
             Self::Run { got, .. } | Self::Isolation { got, .. } => *got,
         }
     }
-}
 
-/// `got`, in words.
-fn got_text(f: &mut fmt::Formatter<'_>, got: &Option<Outcome>) -> fmt::Result {
-    match got {
-        Some(o) => write!(f, "got {o}"),
-        None => f.write_str("didn't run"),
+    /// The reason in words, an error `got` shown as `got_shown` when given
+    /// (the report's words for a clause not reached).
+    pub fn text(&self, got_shown: Option<&str>) -> String {
+        let mut s = String::new();
+        // Writing to a String never fails.
+        let _ = self.write(&mut s, got_shown);
+        s
     }
-}
 
-impl fmt::Display for Reason {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn write(&self, f: &mut impl fmt::Write, got_shown: Option<&str>) -> fmt::Result {
         match self {
             Self::Run { run, clause, got } => {
                 write!(f, "{run}")?;
@@ -252,7 +244,7 @@ impl fmt::Display for Reason {
                     write!(f, ", clause {k}")?;
                 }
                 write!(f, ": needs {}, ", run.need())?;
-                got_text(f, got)
+                got_text(f, got, got_shown)
             }
             Self::Isolation {
                 run,
@@ -264,9 +256,28 @@ impl fmt::Display for Reason {
                     f,
                     "{run} (for clause {filed}), clause {clause}: needs a pass, "
                 )?;
-                got_text(f, got)
+                got_text(f, got, got_shown)
             }
         }
+    }
+}
+
+/// `got`, in words; an error as `got_shown` when given.
+fn got_text(
+    f: &mut impl fmt::Write,
+    got: &Option<Outcome>,
+    got_shown: Option<&str>,
+) -> fmt::Result {
+    match (got, got_shown) {
+        (Some(Outcome::Error), Some(shown)) => write!(f, "got {shown}"),
+        (Some(o), _) => write!(f, "got {o}"),
+        (None, _) => f.write_str("didn't run"),
+    }
+}
+
+impl fmt::Display for Reason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write(f, None)
     }
 }
 
@@ -447,12 +458,6 @@ pub fn verdict_fast(table: &RunTable, claim: &Claim) -> Result<(), Vec<Reason>> 
         checks.push(Check::Own(RunId::Unreachable(claim.about.clone()), None));
     }
     green_unless(failing(table, claim, checks))
-}
-
-/// `verdict_real_tier`'s name before Decision 35.
-#[deprecated(note = "renamed `verdict_real_tier` (Decision 35)")]
-pub fn verdict_vendor(table: &RunTable, claim: &Claim) -> Result<(), Vec<Reason>> {
-    verdict_real_tier(table, claim)
 }
 
 /// The real-tier verdict: Lean's `verdictRealTier`. Every clause passes

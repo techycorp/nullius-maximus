@@ -7,48 +7,30 @@ nmax`, autoload off, and keep pytest's cache provider on (a consumer's default),
 red is exercised too."""
 
 import json
-import os
 import subprocess
 import sys
-from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
 import pytest
+from children import run_child, write  # pyright: ignore[reportImplicitRelativeImport]
 
 pytestmark = pytest.mark.child
-
-
-def write(root: Path, files: Mapping[str, str]) -> None:
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _ = path.write_text(text)
-
-
-DROPPED = frozenset({"NMAX_REAL", "CI", "BUILD_NUMBER", "PY_COLORS", "FORCE_COLOR"})
 
 
 def pytest_child(
     root: Path, *args: str, nmax_real: str | None = None, ci: bool = False
 ) -> subprocess.CompletedProcess[str]:
-    """pytest in `root` with nmax's plugin, without the gate's pytest environment,
-    `NMAX_REAL`, a CI runner's `CI` and `BUILD_NUMBER` (pytest's CI mode prints
-    the short summary's messages whole) or `PY_COLORS` and `FORCE_COLOR` (which
-    colour pytest's rules), then with `NMAX_REAL` as given, and with `CI=true`
-    (pytest's CI mode) when `ci`."""
-    clean = {
-        k: v for k, v in os.environ.items() if not k.startswith("PYTEST_") and k not in DROPPED
-    }
+    """pytest in `root` with nmax's plugin, its cache provider on, with `NMAX_REAL` as given,
+    and with `CI=true` (pytest's CI mode) when `ci`."""
     real = {} if nmax_real is None else {"NMAX_REAL": nmax_real}
     mode = {"CI": "true"} if ci else {}
-    return subprocess.run(
+    return run_child(
         [sys.executable, "-m", "pytest", "-p", "nmax", *args],
-        cwd=root,
-        env=clean | {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"} | real | mode,
-        capture_output=True,
-        text=True,
-        timeout=60,
+        root,
+        PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
+        **real,
+        **mode,
     )
 
 

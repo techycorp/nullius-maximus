@@ -4,12 +4,11 @@ its assumption stays skipped, and every other skip fails, an nmax item's include
 raises in its setup or its call, on a claim's item or an assumption's. Only the skip the plugin
 raised for that item, by identity, passes (`nmax.plugin.assumption_reported`)."""
 
-import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+from children import pytest_child, write  # pyright: ignore[reportImplicitRelativeImport]
 
 pytestmark = pytest.mark.child
 
@@ -68,18 +67,8 @@ def pytest_runtest_{phase}(item):
 
 
 def session(root: Path, files: dict[str, str]) -> subprocess.CompletedProcess[str]:
-    for name, text in {"tests/conftest.py": GATE_CONFTEST.read_text(), **files}.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _ = path.write_text(text)
-    return subprocess.run(
-        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-rA", *GATE_PLUGINS, "tests"],
-        cwd=root,
-        env={k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")},
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+    write(root, {"tests/conftest.py": GATE_CONFTEST.read_text(), **files})
+    return pytest_child(root, "-rA", *GATE_PLUGINS, "tests")
 
 
 def test_an_assumption_s_own_report_must_stay_skipped_under_the_gate_s_guard(

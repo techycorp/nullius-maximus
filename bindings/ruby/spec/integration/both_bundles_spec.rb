@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
 require "json"
-require "open3"
 require "rbconfig"
+
+require_relative "../support/bounded_capture"
 
 # The shipped bundle and the test bundle (one crate) never load in one
 # process, each loader refusing as wired: `require "nmax"` after the test
@@ -14,7 +15,8 @@ RSpec.describe "the shipped bundle and the test bundle in one process" do
   support = File.join(rb, "spec", "support", "test_bundle")
 
   define_method(:child) do |script|
-    out, err, status = Open3.capture3(RbConfig.ruby, "-I", File.join(rb, "lib"), "-rjson", "-e", script, chdir: rb)
+    out, err, status = BoundedCapture.capture3(RbConfig.ruby, "-I", File.join(rb, "lib"), "-rjson", "-e", script,
+                                               chdir: rb)
     expect(status.success?).to be(true), err
     JSON.parse(out)
   end

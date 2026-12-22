@@ -1,10 +1,11 @@
 # frozen_string_literal: true
 
 require "fileutils"
-require "open3"
 require "rbconfig"
 require "rubygems/package"
 require "tmpdir"
+
+require_relative "bounded_capture"
 
 # Installs and inspects gems in throwaway GEM_HOMEs, each in a spawned `gem`
 # outside this run's Bundler. Used by gem_files_spec.rb.
@@ -36,9 +37,9 @@ module GemChecks
     env = unbundled_env.merge("GEM_HOME" => home, "GEM_PATH" => home)
     Dir.mktmpdir("nmax-local-gems-") do |local|
       FileUtils.cp(deps, local)
-      out, status = Open3.capture2e(env, File.join(RbConfig::CONFIG["bindir"], "gem"), "install", "--local",
-                                    "--no-document", "--install-dir", home, *flags, gem, chdir: local,
-                                                                                         unsetenv_others: true)
+      out, status = BoundedCapture.capture2e(env, File.join(RbConfig::CONFIG["bindir"], "gem"), "install", "--local",
+                                             "--no-document", "--install-dir", home, *flags, gem,
+                                             chdir: local, unsetenv_others: true, limit: BoundedCapture::BUILD_LIMIT)
       raise "gem install --local #{File.basename(gem)} failed:\n#{out}" unless status.success?
     end
     home
@@ -55,8 +56,8 @@ module GemChecks
     env = unbundled_env.merge("GEM_HOME" => home, "GEM_PATH" => home, "HOME" => File.join(dir, "home"),
                               "BUNDLE_USER_HOME" => File.join(dir, "bundle-user"),
                               "BUNDLE_APP_CONFIG" => File.join(dir, "bundle-config"))
-    out, status = Open3.capture2e(env, File.join(RbConfig::CONFIG["bindir"], "bundle"), "install", "--local",
-                                  chdir: app, unsetenv_others: true)
+    out, status = BoundedCapture.capture2e(env, File.join(RbConfig::CONFIG["bindir"], "bundle"), "install", "--local",
+                                           chdir: app, unsetenv_others: true, limit: BoundedCapture::BUILD_LIMIT)
     lock = File.join(app, "Gemfile.lock")
     [out, status, File.exist?(lock) ? File.read(lock) : nil]
   end

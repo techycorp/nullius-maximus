@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require "open3"
 require "tmpdir"
 
 require_relative "../../scripts/gem_build"
 require_relative "../../scripts/path_check"
+require_relative "../support/bounded_capture"
 
 # The build checks on each bundle (the archive's ruby-wrapper plan,
 # "Packaging"): it links only /usr/lib/ and /System/ libraries (no libruby),
@@ -29,7 +29,7 @@ RSpec.describe "the bundle checks" do
                     "int #{name.tr('.', '_')}_marker(void) { return 1; }\n")
     out = File.join(@dir, "#{name}.dylib")
     install_name = flags.include?("-install_name") ? [] : ["-install_name", "/opt/nmax-fixture/#{name}.dylib"]
-    log, status = Open3.capture2e("cc", "-dynamiclib", "-o", out, src, *install_name, *flags)
+    log, status = BoundedCapture.capture2e("cc", "-dynamiclib", "-o", out, src, *install_name, *flags)
     raise "cc #{name} failed:\n#{log}" unless status.success?
 
     out
@@ -58,7 +58,7 @@ RSpec.describe "the bundle checks" do
 
   # The LC_UUID the linker gave the Mach-O at `path`; make install's rewrite of the copy keeps it.
   def uuid(path)
-    out, status = Open3.capture2e("otool", "-l", path)
+    out, status = BoundedCapture.capture2e("otool", "-l", path)
     raise "otool -l #{path} failed:\n#{out}" unless status.success?
 
     out[/cmd LC_UUID\n.*?\n\s*uuid (\S+)/m, 1]
@@ -75,7 +75,7 @@ RSpec.describe "the bundle checks" do
     src = File.join(@dir, "leaky.c")
     File.write(src, "const char *leaky_marker = \"/home/runner/work/nmax/src/lib.rs\";\n")
     leaky = File.join(@dir, "leaky.dylib")
-    log, status = Open3.capture2e("cc", "-dynamiclib", "-mmacosx-version-min=11.0", "-o", leaky, src)
+    log, status = BoundedCapture.capture2e("cc", "-dynamiclib", "-mmacosx-version-min=11.0", "-o", leaky, src)
     raise "cc leaky failed:\n#{log}" unless status.success?
 
     problems = GemBuild.bundle_problems(leaky, "11.0")

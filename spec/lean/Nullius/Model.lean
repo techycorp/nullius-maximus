@@ -12,14 +12,14 @@ well-formedness rules, in two forms written independently:
 Theorem 1 (`mem_allErrs`): an error is reported exactly when it holds.
 Theorem 2 (`live_*`): every rule can be broken alone. The derived theorems
 check that the rules say what the decisions say in prose, and `base_wf`
-that every shape the decisions allow is well formed. `just spec` also runs
-the mutants in `spec/lean/mutants.txt`: each breaks a named theorem.
+that every shape the decisions allow is well formed. `just mutants` runs the
+mutants in `spec/lean/mutants.txt`: each breaks a named theorem.
 
 IDs are type parameters: claim IDs `C`, world IDs `F`, `about` values `A`,
 clause IDs `K` (Decision 37: a claim is one or more clauses, some needing
 others; its wrong worlds are stand-ins listed in `failsIf` and perturbations
-listed in `perturbs`, each under one clause; the wrapper gives each claim
-today one implicit clause, `statement`, and no `needs` or perturbations).
+listed in `perturbs`, each under one clause; a claim the wrappers declare
+with a plain `statement` has one implicit clause and no `needs`).
 Duplicate entries in `faithful`, `failsIf` and `perturbs` are allowed and
 ignored. An
 

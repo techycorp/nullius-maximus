@@ -19,7 +19,7 @@ the statement of the theorem it names is false, in one of two ways.
   apart from the theorems about them.
 
 `lake exe mutants <dir>` copies `spec/lean` into the empty scratch
-directory `<dir>` (`scripts/spec-check` makes it and removes it). The copy
+directory `<dir>` (`scripts/spec-mutants` makes it and removes it). The copy
 is built first and restored after each mutant. Each command gets
 `timeoutMs` and runs in its own process group, killed whole on timeout.
 -/
@@ -95,7 +95,7 @@ def parse (text : String) : IO (Array Mutant) := do
 
 /-- Run a shell command line in `cwd` with a timeout; exit code and output.
 The command runs in its own process group, whose ID is kept in
-`root/pgid` while it runs, so a timeout here, or `scripts/spec-check` on
+`root/pgid` while it runs, so a timeout here, or `scripts/spec-mutants` on
 Ctrl-C, kills the whole group (lake and the lean processes under it). -/
 def run (root cwd : System.FilePath) (cmdline : String) : IO (UInt32 × String) := do
   let out := root / "output"
@@ -110,7 +110,7 @@ def run (root cwd : System.FilePath) (cmdline : String) : IO (UInt32 × String) 
     if code.isNone then
       if (← IO.monoMsNow) - start > timeoutMs then
         let _ ← IO.Process.output {
-          cmd := "sh", args := #["-c", s!"kill -KILL -- -$(cat '{pgid}')"] }
+          cmd := "sh", args := #["-c", s!"kill -s KILL -- -$(cat '{pgid}')"] }
         let _ ← child.wait
         IO.FS.removeFile pgid
         die s!"timed out after {timeoutMs / 1000} s: {cmdline}"
@@ -192,7 +192,7 @@ def refutation (stmt proof : String) (i : Nat) : String :=
 def main (args : List String) : IO UInt32 := do
   let root : System.FilePath ← match args with
     | [r] => pure r
-    | _ => die "usage: mutants <empty scratch directory> (scripts/spec-check makes one and removes it)"
+    | _ => die "usage: mutants <empty scratch directory> (scripts/spec-mutants makes one and removes it)"
   let ms ← parse (← IO.FS.readFile "mutants.txt")
   if ms.isEmpty then die "no mutants"
   let work := root / "lean"

@@ -22,8 +22,8 @@ just rb-check     # the Ruby side (the ruby suite): the extension, rspec, the re
 ```
 
 The gate is the fast tier only: unit and integration tests, lint, types, formatting and static checks. The
-[slow tier](glossary.md#slow-tier) runs weekly on GitHub (`.github/workflows/slow-tiers.yml`, with the real tier) and
-on request:
+[slow tier](glossary.md#slow-tier) runs weekly on GitHub (`.github/workflows/slow-tiers.yml`, with the real tier and
+the Lean model) and on request:
 
 ```
 just slow         # all four below, with one timing summary
@@ -33,7 +33,8 @@ just slow-python  # every Python test, child processes included, under the cover
 just slow-ruby    # ruby -wc under 3.1.7, the :pure specs under 3.1.7 and 4.0.9, the fallback gem, and on macOS the arm64-darwin gem
 ```
 
-Local only, on request (not weekly):
+The Lean model, weekly on GitHub in the same workflow and on request (both need Lean at `spec/lean/lean-toolchain`'s
+version):
 
 ```
 just spec         # build and gate the Lean model

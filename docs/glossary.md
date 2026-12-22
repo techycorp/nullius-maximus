@@ -512,7 +512,7 @@ Technical: `nmax: <claim>: clause K: the assertion at <file:line> failed in no w
 
 The checks of nmax's own code that take minutes, such as building on other Rubies or running the TypeScript tests under Bun, run once a week and on request instead of on every change, so the everyday check stays quick. Not a claim's tier, unlike the [fast tier](#fast-tier) and the [real tier](#real-tier).
 
-Technical: `just slow-rust` (the macros' compile-fail cases, the Linux targets), `slow-node` (vitest under Bun), `slow-python` (every Python test, under the coverage gate) and `slow-ruby` (the other Rubies, the fallback gem, the arm64-darwin gem on macOS); `just slow` runs all four, and `.github/workflows/slow-tiers.yml` runs them and the real tier weekly ([ADR 0008](decisions/0008-fast-local-gate-slow-tiers-weekly.md), fast local gate).
+Technical: `just slow-rust` (the macros' compile-fail cases, the Linux targets), `slow-node` (vitest under Bun), `slow-python` (every Python test, under the coverage gate) and `slow-ruby` (the other Rubies, the fallback gem, the arm64-darwin gem on macOS); `just slow` runs all four, and `.github/workflows/slow-tiers.yml` runs them, the real tier and the [Lean](#lean) model's checks weekly ([ADR 0008](decisions/0008-fast-local-gate-slow-tiers-weekly.md), fast local gate).
 
 ### source claim
 

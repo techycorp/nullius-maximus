@@ -4,10 +4,12 @@
 //! request or the merge queue, so it blocks nothing. Each suite's slow
 //! recipe runs on x86_64 Linux, slow-ruby once more on macOS for the
 //! arm64-darwin gem (the one macOS job), and the real tier on Linux without
-//! the Python claim that needs SSH to GitHub. Its setup is ci.yml's check
-//! job's, line for line but the scope conditions and the cargo cache's
+//! the Python claim that needs SSH to GitHub. Those jobs' setup is ci.yml's
+//! check job's, line for line but the scope conditions and the cargo cache's
 //! `save-if`, so it restores the gate's caches and never saves a cargo
-//! cache of its own. Read as text, line by line.
+//! cache of its own. The Lean model's two recipes run on Linux with nothing
+//! but just and Lean's own release tarball, checked by sha256, at
+//! `spec/lean/lean-toolchain`'s version. Read as text, line by line.
 
 mod common;
 mod workflow;
@@ -112,31 +114,41 @@ fn it_reads_the_repo_and_nothing_more() {
     workflow::assert_pinned(&text);
 }
 
-/// Each job's runners, from its matrix: `(os, suite)`, the suite empty for
-/// the real job.
+/// Each job's runners, from its matrix: `(os, <the second key's value>)`,
+/// the second empty for the real job, which has none.
 fn runners(job: &[&str], keys: &[&str]) -> Vec<(String, String)> {
     include(job)
         .iter()
         .map(|item| {
             let got: Vec<&str> = item.iter().map(|(k, _)| *k).collect();
             assert_eq!(got, keys, "{item:?}");
-            let suite = item
-                .iter()
-                .find(|(k, _)| *k == "suite")
-                .map_or("", |(_, v)| v);
-            (item[0].1.to_owned(), suite.to_owned())
+            let second = item.get(1).map_or("", |(_, v)| v);
+            (item[0].1.to_owned(), second.to_owned())
         })
         .collect()
 }
 
+/// What `just --dry-run <args>` prints: the recipe's commands.
+fn dry(args: &[&str]) -> String {
+    let o = common::output_within(
+        Command::new("just")
+            .arg("--justfile")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("justfile"))
+            .arg("--dry-run")
+            .args(args),
+    );
+    assert!(o.status.success(), "{args:?}: {o:?}");
+    String::from_utf8_lossy(&o.stderr).into_owned()
+}
+
 /// Each suite's slow recipe on x86_64 Linux, one job each; slow-ruby once
 /// on macOS, the only macOS job, for the arm64-darwin gem; the real tier on
-/// Linux.
+/// Linux; the Lean model's two recipes on Linux, one job each.
 #[test]
 fn each_job_runs_its_recipe() {
     let text = text();
     let ls = lines(&text);
-    assert_eq!(children(&ls, "jobs", 0), ["slow", "real"]);
+    assert_eq!(children(&ls, "jobs", 0), ["slow", "real", "lean"]);
     let slow = block(&ls, "slow", 2);
     let pairs = |v: &[(&str, &str)]| -> Vec<(String, String)> {
         v.iter()
@@ -155,10 +167,6 @@ fn each_job_runs_its_recipe() {
     );
     assert!(
         slow.contains(&"    name: slow (${{ matrix.suite }}, ${{ matrix.os }})"),
-        "{slow:?}"
-    );
-    assert!(
-        block(&slow, "strategy", 4).contains(&"      fail-fast: false"),
         "{slow:?}"
     );
     assert_eq!(
@@ -184,8 +192,35 @@ fn each_job_runs_its_recipe() {
             ],
         ]
     );
-    for job in [&slow, &real] {
+    let lean = block(&ls, "lean", 2);
+    assert_eq!(
+        runners(&lean, &["os", "recipe"]),
+        pairs(&[("ubuntu-24.04", "spec"), ("ubuntu-24.04", "mutants")])
+    );
+    assert!(
+        lean.contains(&"    name: lean (${{ matrix.recipe }})"),
+        "{lean:?}"
+    );
+    assert_eq!(
+        steps(&lean).last().unwrap(),
+        &[
+            "      - name: Lean model",
+            "        run: just ${{ matrix.recipe }}"
+        ]
+    );
+    for (recipe, script) in [
+        ("spec", "scripts/spec-check"),
+        ("mutants", "scripts/spec-mutants"),
+    ] {
+        assert_eq!(dry(&[recipe]).trim(), script);
+    }
+    for job in [&slow, &real, &lean] {
         assert!(job.contains(&"    runs-on: ${{ matrix.os }}"), "{job:?}");
+        assert!(job.contains(&"    timeout-minutes: 60"), "{job:?}");
+        assert!(
+            block(job, "strategy", 4).contains(&"      fail-fast: false"),
+            "{job:?}"
+        );
         assert_eq!(children(job, "strategy", 4).len(), 2, "{job:?}");
         assert_eq!(
             children(&block(job, "strategy", 4), "matrix", 6),
@@ -201,8 +236,8 @@ fn it_has_one_macos_job() {
     let text = text();
     let ls = lines(&text);
     let mut macos = 0;
-    for job in ["slow", "real"] {
-        let job = block(&ls, job, 2);
+    for job in children(&ls, "jobs", 0) {
+        let job = block(&ls, &job, 2);
         macos += include(&job)
             .iter()
             .filter(|item| item.iter().any(|(k, v)| *k == "os" && v.contains("macos")))
@@ -214,6 +249,73 @@ fn it_has_one_macos_job() {
         assert_eq!(runs_on, "${{ matrix.os }}");
     }
     assert_eq!(macos, 1);
+}
+
+/// The Lean job is the checkout, just, Lean and the recipe: no Rust, mise,
+/// Rubies or cache. Lean is its own release tarball, its sha256 checked
+/// before it is unpacked, at the version `spec/lean/lean-toolchain` pins, so
+/// bumping either alone fails here (a bump that leaves the old sum fails the
+/// job's own check).
+#[test]
+fn the_lean_job_installs_the_pinned_lean_and_nothing_else() {
+    let text = text();
+    let ls = lines(&text);
+    let jobs = children(&ls, "jobs", 0);
+    assert!(jobs.iter().any(|j| j == "lean"), "no lean job: {jobs:?}");
+    let lean = block(&ls, "lean", 2);
+    let slow = block(&ls, "slow", 2);
+    let (all, slow) = (steps(&lean), steps(&slow));
+    assert_eq!(all.len(), 4, "{all:?}");
+    for (step, action) in [
+        (&all[0], "actions/checkout@"),
+        (&all[1], "extractions/setup-just@"),
+    ] {
+        assert!(
+            field(step, "uses").is_some_and(|u| u.starts_with(action)),
+            "{step:?}"
+        );
+        assert!(slow.contains(step), "not the slow job's: {step:?}");
+    }
+    let install = &all[2];
+    let version = field(install, "LEAN_VERSION").expect("a Lean version");
+    let toolchain = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("spec/lean/lean-toolchain"),
+    )
+    .unwrap();
+    assert_eq!(
+        format!("leanprover/lean4:v{version}"),
+        toolchain.trim_end(),
+        "the workflow's Lean isn't spec/lean/lean-toolchain's"
+    );
+    let sum = field(install, "LEAN_SHA256").expect("a Lean sha256");
+    assert!(
+        sum.len() == 64 && sum.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')),
+        "{sum}"
+    );
+    let env = format!("          LEAN_VERSION: {version}");
+    let sha = format!("          LEAN_SHA256: {sum}");
+    assert_eq!(
+        install,
+        &[
+            "      - name: Lean",
+            "        env:",
+            env.as_str(),
+            sha.as_str(),
+            "        run: |",
+            r#"          tarball="$RUNNER_TEMP/lean.tar.zst""#,
+            r#"          curl --proto '=https' --tlsv1.2 -fsSL -o "$tarball" \"#,
+            r#"            "https://github.com/leanprover/lean4/releases/download/v$LEAN_VERSION/lean-$LEAN_VERSION-linux.tar.zst""#,
+            r#"          echo "$LEAN_SHA256  $tarball" | sha256sum -c -"#,
+            r#"          mkdir "$RUNNER_TEMP/lean""#,
+            r#"          tar --zstd -xf "$tarball" -C "$RUNNER_TEMP/lean" --strip-components=1"#,
+            r#"          rm "$tarball""#,
+            r#"          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH""#,
+            r#"          "$RUNNER_TEMP/lean/bin/lean" --version"#,
+        ]
+    );
+    for step in &all {
+        assert_eq!(field(step, "if"), None, "{step:?}");
+    }
 }
 
 /// Every step up to the cargo cache is ci.yml's check job's, but the scope
@@ -262,17 +364,6 @@ fn the_real_job_runs_every_python_claim_but_the_ssh_one() {
         .collect();
     files.sort();
     assert_eq!(files, ["test_claim_uv_git_ssh.py", "test_github.py"]);
-    let dry = |args: &[&str]| -> String {
-        let o = common::output_within(
-            Command::new("just")
-                .arg("--justfile")
-                .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("justfile"))
-                .arg("--dry-run")
-                .args(args),
-        );
-        assert!(o.status.success(), "{args:?}: {o:?}");
-        String::from_utf8_lossy(&o.stderr).into_owned()
-    };
     let real = dry(&["real", "tests/claims/test_github.py"]);
     assert!(
         real.lines()

@@ -24,7 +24,9 @@ reads both files strictly (M4b).
 Everything here is gated and kernel-checked; the executable only writes
 the strings. The strings themselves are computed by compiled code, which
 trusts the Lean compiler and Init's compiled substitutions (`extern`,
-`implemented_by`, `csimp`), banned only inside Nullius. Strings are built
+`implemented_by`, `csimp`). Inside Nullius the gate bans the first two, not
+`csimp`, which needs a theorem that the two functions are equal, gated and
+kernel-checked like any other. Strings are built
 from fixed ASCII names and numbers, so `jStr` doesn't escape. Every
 exported answer comes from `validate` (theorem 1) or
 the checker verdict (theorem 3) on a finite run, `tabulate`, proved to

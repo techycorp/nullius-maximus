@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-require "open3"
 require "tmpdir"
+require_relative "../support/bounded_capture"
 require_relative "../support/child_rspec"
 
 # A source claim's generated `nmax_fast` (RB9; TS T7's source-fast.test.ts),
@@ -28,7 +28,7 @@ RSpec.describe "a source claim's nmax_fast" do
   define_method(:refused) { |repo| "#{header}\n#{format(own, repo)}" }
 
   def git(dir, *args)
-    out, status = Open3.capture2e(git_env, "git", *args, chdir: dir)
+    out, status = BoundedCapture.capture2e(git_env, "git", *args, chdir: dir)
     raise "git #{args.join(' ')}: #{out}" unless status.success?
   end
 

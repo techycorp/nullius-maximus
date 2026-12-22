@@ -2,12 +2,12 @@
 
 require "fileutils"
 require "json"
-require "open3"
 require "rbconfig"
 require "rubygems/package"
 require "tmpdir"
 
 require_relative "../../lib/nmax/version"
+require_relative "../support/bounded_capture"
 require_relative "../support/elf_fixture"
 require_relative "../support/gem_checks"
 
@@ -60,9 +60,9 @@ RSpec.describe "scripts/repack-gem.rb" do
   end
 
   def repack(gem, platform: "x86_64-linux", commit: self.commit)
-    Open3.capture2e(GemChecks.unbundled_env, RbConfig.ruby, File.join(rb, "scripts", "repack-gem.rb"),
-                    "--gem", gem, "--platform", platform, "--commit", commit, "--glibc-floor", "2.17",
-                    "--out", File.join(@dir, "out"))
+    BoundedCapture.capture2e(GemChecks.unbundled_env, RbConfig.ruby, File.join(rb, "scripts", "repack-gem.rb"),
+                             "--gem", gem, "--platform", platform, "--commit", commit, "--glibc-floor", "2.17",
+                             "--out", File.join(@dir, "out"), limit: BoundedCapture::BUILD_LIMIT)
   end
 
   def out_files

@@ -13,11 +13,14 @@
 #   install route (bindings/python/tests/claims/test_claim_uv_git_ssh.py),
 #   which needs SSH to GitHub with the user's key and gh logged in; it stays
 #   local. No other real-tier claim needs an account.
+# - lean: the Lean model in spec/lean on Linux, `just spec` (its build, gate,
+#   negative modules and fixtures) and `just mutants` (each deliberate bug
+#   must falsify its theorem), one job each. It needs just and Lean only.
 #
-# Every step up to the cargo cache is ci.yml's check job's, line for line but
-# the scope conditions, so both caches restore under the keys cache-warm.yml
-# saves on master. The cargo cache never saves here: the slow builds aren't
-# the gate's, and the gate's key is cache-warm.yml's alone.
+# In slow and real, every step up to the cargo cache is ci.yml's check job's,
+# line for line but the scope conditions, so both caches restore under the
+# keys cache-warm.yml saves on master. The cargo cache never saves here: the
+# slow builds aren't the gate's, and the gate's key is cache-warm.yml's alone.
 name: Slow tiers
 
 on:
@@ -161,3 +164,45 @@ jobs:
 
       - name: Real tier
         run: just real tests/claims/test_github.py
+
+  lean:
+    name: lean (${{ matrix.recipe }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            recipe: spec
+          - os: ubuntu-24.04
+            recipe: mutants
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: "1.59.0"
+
+      # Lean's own release tarball, without elan. The version is
+      # spec/lean/lean-toolchain's; bump both and the sum (the asset's digest
+      # in GitHub's release API) together.
+      - name: Lean
+        env:
+          LEAN_VERSION: 4.36.0
+          LEAN_SHA256: 2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb
+        run: |
+          tarball="$RUNNER_TEMP/lean.tar.zst"
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$tarball" \
+            "https://github.com/leanprover/lean4/releases/download/v$LEAN_VERSION/lean-$LEAN_VERSION-linux.tar.zst"
+          echo "$LEAN_SHA256  $tarball" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$tarball" -C "$RUNNER_TEMP/lean" --strip-components=1
+          rm "$tarball"
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/lean/bin/lean" --version
+
+      - name: Lean model
+        run: just ${{ matrix.recipe }}

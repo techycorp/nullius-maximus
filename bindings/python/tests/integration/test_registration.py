@@ -470,29 +470,32 @@ def test_fails():
     assert False
 """
 
-# Each rerun's exit: a failure (1), or `--sw`'s stop at the first failure (2, interrupted).
+# Each rerun's exit: a failure (1), or `--sw`'s stop at the first failure (2, interrupted); and
+# whether it skips importing test_a.py, which only `--lf` does.
 RERUNS = [
-    pytest.param(["--lf"], 1, id="lf"),
-    pytest.param(["--ff"], 1, id="ff"),
-    pytest.param(["--sw"], 2, id="sw"),
-    pytest.param(["--deselect", "tests/test_x.py::test_fails"], 1, id="deselect"),
+    pytest.param(["--lf"], 1, True, id="lf"),
+    pytest.param(["--ff"], 1, False, id="ff"),
+    pytest.param(["--sw"], 2, False, id="sw"),
+    pytest.param(["--deselect", "tests/test_x.py::test_fails"], 1, False, id="deselect"),
 ]
 
 
-@pytest.mark.parametrize(("rerun", "exit_code"), RERUNS)
+@pytest.mark.parametrize(("rerun", "exit_code", "skips_a_file"), RERUNS)
 def test_a_rerun_after_a_failure_must_not_refuse_the_declarations_it_skips(
-    tmp_path: Path, rerun: list[str], exit_code: int
+    tmp_path: Path, rerun: list[str], exit_code: int, skips_a_file: bool
 ) -> None:
     write(tmp_path, BASE | {"tests/test_a.py": TEST_A, "tests/test_x.py": FAILING})
     first = pytest_child(tmp_path, "-q", "tests/test_x.py", cache=True)
     assert first.returncode == 1, first.stdout + first.stderr
-    child = pytest_child(tmp_path, "-q", *rerun, "tests", cache=True)
+    # Not `-q`: pytest prints `--lf`'s "run-last-failure:" line only at verbosity 0 or more.
+    child = pytest_child(tmp_path, *rerun, "tests", cache=True)
     path = tmp_path / "tests/test_a.py"
     line = line_of(TEST_A, "a_stateless = nmax.assumption(")
     unbound = not_bound("nmax.assumption", "a_stateless", path, line)
     assert unbound not in child.stderr
     assert child.returncode == exit_code, child.stdout + child.stderr
     assert "failed" in child.stdout
+    assert ("(skipped 1 file)" in child.stdout) == skips_a_file, child.stdout
 
 
 # Rule 2's own-name half, in the declaring module itself.

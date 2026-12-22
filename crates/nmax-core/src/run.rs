@@ -226,18 +226,17 @@ impl Reason {
             Self::Run { got, .. } | Self::Isolation { got, .. } => *got,
         }
     }
-}
 
-/// `got`, in words.
-fn got_text(f: &mut fmt::Formatter<'_>, got: &Option<Outcome>) -> fmt::Result {
-    match got {
-        Some(o) => write!(f, "got {o}"),
-        None => f.write_str("didn't run"),
+    /// The reason in words, an error `got` shown as `got_shown` when given
+    /// (the report's words for a clause not reached).
+    pub fn text(&self, got_shown: Option<&str>) -> String {
+        let mut s = String::new();
+        // Writing to a String never fails.
+        let _ = self.write(&mut s, got_shown);
+        s
     }
-}
 
-impl fmt::Display for Reason {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn write(&self, f: &mut impl fmt::Write, got_shown: Option<&str>) -> fmt::Result {
         match self {
             Self::Run { run, clause, got } => {
                 write!(f, "{run}")?;
@@ -245,7 +244,7 @@ impl fmt::Display for Reason {
                     write!(f, ", clause {k}")?;
                 }
                 write!(f, ": needs {}, ", run.need())?;
-                got_text(f, got)
+                got_text(f, got, got_shown)
             }
             Self::Isolation {
                 run,
@@ -257,9 +256,28 @@ impl fmt::Display for Reason {
                     f,
                     "{run} (for clause {filed}), clause {clause}: needs a pass, "
                 )?;
-                got_text(f, got)
+                got_text(f, got, got_shown)
             }
         }
+    }
+}
+
+/// `got`, in words; an error as `got_shown` when given.
+fn got_text(
+    f: &mut impl fmt::Write,
+    got: &Option<Outcome>,
+    got_shown: Option<&str>,
+) -> fmt::Result {
+    match (got, got_shown) {
+        (Some(Outcome::Error), Some(shown)) => write!(f, "got {shown}"),
+        (Some(o), _) => write!(f, "got {o}"),
+        (None, _) => f.write_str("didn't run"),
+    }
+}
+
+impl fmt::Display for Reason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write(f, None)
     }
 }
 

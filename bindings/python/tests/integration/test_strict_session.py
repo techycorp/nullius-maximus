@@ -11,44 +11,33 @@ one caught while collecting fails the session. The children load the plugin with
 autoload off, as tests/integration/test_generated_fast.py's."""
 
 import json
-import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 from xml.etree import ElementTree
 
 import pytest
 import responses
+from children import run_child, write  # pyright: ignore[reportImplicitRelativeImport]
 
 pytestmark = pytest.mark.child
 
 INSTALLED = Path(responses.__file__).parent
 
 
-def write(root: Path, files: Mapping[str, str]) -> None:
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _ = path.write_text(text)
-
-
 def pytest_child(
     root: Path, *args: str, path: Path | None = None, before: str | None = None
 ) -> subprocess.CompletedProcess[str]:
-    """pytest in `root` with nmax's plugin, without the gate's pytest environment; `path` first on
-    `sys.path`, and the plugin `before` loaded before nmax's, when given."""
-    clean = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
+    """pytest in `root` with nmax's plugin, its cache provider on; `path` first on `sys.path`, and
+    the plugin `before` loaded before nmax's, when given."""
     extra = {} if path is None else {"PYTHONPATH": str(path)}
-    return subprocess.run(
+    return run_child(
         [sys.executable, "-m", "pytest", *(["-p", before] if before else []), "-p", "nmax", *args],
-        cwd=root,
-        env=clean | extra | {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
-        capture_output=True,
-        text=True,
-        timeout=60,
+        root,
+        **extra,
+        PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
     )
 
 

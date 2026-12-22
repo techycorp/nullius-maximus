@@ -5,13 +5,12 @@ and stand-ins may be declared anywhere; declarations that can't register are ref
 its message. The children load the plugin with `-p nmax`, autoload off, except where autoload
 is the case."""
 
-import os
 import subprocess
 import sys
-from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
+from children import run_child, write  # pyright: ignore[reportImplicitRelativeImport]
 
 pytestmark = pytest.mark.child
 
@@ -107,13 +106,6 @@ ACCEPTED = BASE | {"tests/test_a.py": TEST_A, "tests/test_b.py": TEST_B}
 ASSUMPTION = 'nmax.assumption("{name}", about="toy:geocoder", statement="s", context="a fixture")'
 
 
-def write(root: Path, files: Mapping[str, str]) -> None:
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _ = path.write_text(text)
-
-
 def pytest_child(
     root: Path,
     *args: str,
@@ -122,13 +114,12 @@ def pytest_child(
     cache: bool = False,
     **env: str,
 ) -> subprocess.CompletedProcess[str]:
-    """pytest in `root`, without the gate's pytest environment; `plugin` is how nmax's plugin
-    loads (`-p nmax` with autoload off, or `""` with autoload on); `cache` keeps pytest's cache
-    provider (`--lf` and its kin), off otherwise."""
-    clean = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
+    """pytest in `root`; `plugin` is how nmax's plugin loads (`-p nmax` with autoload off, or
+    `""` with autoload on); `cache` keeps pytest's cache provider (`--lf` and its kin), off
+    otherwise."""
     autoload = {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"} if plugin else {}
     no_cache = [] if cache else ["-p", "no:cacheprovider"]
-    return subprocess.run(
+    return run_child(
         [
             sys.executable,
             "-m",
@@ -138,11 +129,9 @@ def pytest_child(
             *plugin.split(),
             *args,
         ],
-        cwd=root,
-        env=clean | autoload | env,
-        capture_output=True,
-        text=True,
-        timeout=60,
+        root,
+        **autoload,
+        **env,
     )
 
 
@@ -588,15 +577,7 @@ def test_a_declaration_outside_pytest_must_be_accepted_at_a_module_s_top_level(
     tmp_path: Path,
 ) -> None:
     write(tmp_path, {"outside.py": OUTSIDE, "run.py": RUNS_OUTSIDE})
-    clean = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
-    child = subprocess.run(
-        [sys.executable, "run.py"],
-        cwd=tmp_path,
-        env=clean,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+    child = run_child([sys.executable, "run.py"], tmp_path)
     assert child.returncode == 0, child.stdout + child.stderr
     assert child.stdout.splitlines() == [
         "outside::kept",

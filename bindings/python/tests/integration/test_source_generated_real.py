@@ -14,12 +14,12 @@ The fixture directories are in no git repository."""
 import os
 import re
 import subprocess
-import sys
 import tempfile
-from collections.abc import Mapping
 from pathlib import Path
 
+import children  # pyright: ignore[reportImplicitRelativeImport]
 import pytest
+from children import write  # pyright: ignore[reportImplicitRelativeImport]
 
 pytestmark = pytest.mark.child
 
@@ -34,20 +34,9 @@ GIT = {
 HEADER = "the docs say so\n  scope: a fixture\n  version: any"
 
 
-def write(root: Path, files: Mapping[str, str]) -> None:
-    for name, text in files.items():
-        _ = (root / name).write_text(text)
-
-
 def pytest_child(root: Path) -> subprocess.CompletedProcess[str]:
-    clean = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
-    return subprocess.run(
-        [sys.executable, "-m", "pytest", "-p", "nmax", "-p", "no:cacheprovider", "-rA"],
-        cwd=root,
-        env=clean | GIT | {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "NMAX_REAL": "1"},
-        capture_output=True,
-        text=True,
-        timeout=60,
+    return children.pytest_child(
+        root, "-p", "nmax", "-rA", **GIT, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", NMAX_REAL="1"
     )
 
 

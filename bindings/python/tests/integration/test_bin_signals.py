@@ -11,10 +11,10 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
+from children import clean_env, write  # pyright: ignore[reportImplicitRelativeImport]
 
 pytestmark = pytest.mark.child
 
@@ -25,13 +25,6 @@ BINS = Path(sys.executable).parent
 STARTUP_LIMIT_S = 30
 # How long a signalled bin may take to stop: a hang, not a time the test relies on.
 STOP_LIMIT_S = 60
-
-
-def write(root: Path, files: Mapping[str, str]) -> None:
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _ = path.write_text(text)
 
 
 BLOCKS_AT_IMPORT = """\
@@ -138,16 +131,13 @@ def test_a_bin_must_stop_its_pytest_remove_its_temp_dir_and_exit_128_plus_n(
     write(root, {"pyproject.toml": "[tool.pytest.ini_options]\n", "nmax-assumptions": "0\n"})
     write(root, files)
     temp.mkdir()
-    clean = {
-        k: v for k, v in os.environ.items() if not k.startswith("PYTEST_") and k != "NMAX_REAL"
-    }
     # A file, not a pipe: a pytest the bin leaves running would hold a pipe open past the bin.
     err_path = tmp_path / "stderr"
     with err_path.open("w") as err_file:
         started = subprocess.Popen(
             [str(BINS / bin_), "-p", "no:randomly", "-p", "no:cacheprovider", *args],
             cwd=root,
-            env=clean | {"TMPDIR": str(temp)},
+            env=clean_env(TMPDIR=str(temp)),
             stdout=subprocess.DEVNULL,
             stderr=err_file,
             text=True,

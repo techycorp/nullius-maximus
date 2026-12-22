@@ -2,12 +2,12 @@
 `nmax.fixture(s)` in a child pytest, and `import nmax` in a child Python. The in-process cases
 are in test_stand_in_values.py."""
 
-import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from children import pytest_child  # pyright: ignore[reportImplicitRelativeImport]
 
 pytestmark = pytest.mark.child
 
@@ -39,15 +39,13 @@ def test_uses_the_stand_in(geo: str) -> None:
 def test_fixture_must_give_the_value_to_a_test_and_tear_it_down_after(tmp_path: Path) -> None:
     _ = (tmp_path / "test_fixture.py").write_text(FIXTURE_PROJECT)
     torn_down = tmp_path / "torn_down"
-    child = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "nmax"],
-        cwd=tmp_path,
-        # Without the gate's `PYTEST_*` variables, as the other children.
-        env={k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
-        | {"TORN_DOWN": str(torn_down), "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
-        capture_output=True,
-        text=True,
-        timeout=60,
+    child = pytest_child(
+        tmp_path,
+        "-q",
+        "-p",
+        "nmax",
+        TORN_DOWN=str(torn_down),
+        PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
     )
     assert child.returncode == 0, child.stdout + child.stderr
     assert "1 passed" in child.stdout

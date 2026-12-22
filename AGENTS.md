@@ -41,8 +41,11 @@ Run from this repository's root. Each recipe's comment in the `justfile` says wh
 - The [slow tier](docs/glossary.md#slow-tier), never in `check`, runs on request and weekly on GitHub
   (`.github/workflows/slow-tiers.yml`): `just slow-rust`, `slow-node`, `slow-python`, `slow-ruby`, or `just slow` for
   all four. Weekly on GitHub too (its real job, minus the SSH install-route claim) and on request: `just real`,
-  `just py-real`. Local only, on request: `just py-smoke`, `just gem-smoke-local`, `just spec`, `just mutants`,
-  `just placeholders-dry-run`. What each runs: [docs/building.md](docs/building.md) and the `justfile`.
+  `just py-real`; and its lean job's `just spec`, `just mutants` (the Lean model). Local only, on request:
+  `just py-smoke`, `just gem-smoke-local`, `just placeholders-dry-run`. What each runs:
+  [docs/building.md](docs/building.md) and the `justfile`.
+- Bumping Lean: change `spec/lean/lean-toolchain` and, in `slow-tiers.yml`'s lean job, the version and the sum
+  together (`tests/slow_tiers_workflow.rs` holds the versions equal; the job itself checks the sum).
 - `just linux-targets` (in `just slow-rust`) needs both targets' standard libraries for the pinned toolchain:
   `rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu`. The gate doesn't run it, so it doesn't need
   them. The targets stay out of `rust-toolchain.toml`: the pin reaches consumers' builds from a checkout, so a
@@ -136,9 +139,9 @@ Run from this repository's root. Each recipe's comment in the `justfile` says wh
   locally on demand and weekly on GitHub). A change to the gate itself runs `just check-all` once locally; a change to
   a slow recipe runs it (`just slow-<suite>`), or dispatches `slow-tiers.yml` on its branch
   (`gh workflow run slow-tiers.yml --ref <branch>`).
-- `.github/workflows/slow-tiers.yml` (its header and `tests/slow_tiers_workflow.rs`) runs the slow tier and the real
-  tier weekly and by hand, never on a push, a pull request or the merge queue: it blocks nothing, and a red run shows
-  only in the Actions tab. `release.yml`'s trigger drops it, so changing it runs no release dry run
+- `.github/workflows/slow-tiers.yml` (its header and `tests/slow_tiers_workflow.rs`) runs the slow tier, the real
+  tier and the Lean model's checks and mutants weekly and by hand, never on a push, a pull request or the merge queue:
+  it blocks nothing, and a red run shows only in the Actions tab. `release.yml`'s trigger drops it, so changing it runs no release dry run
   (`tests/release_trigger.rs`).
 
 ## Working conventions

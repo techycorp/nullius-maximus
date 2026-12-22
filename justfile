@@ -502,7 +502,9 @@ negative:
 linux-targets:
     scripts/linux-targets
 
-# Builds and gates the Lean logic model, and checks the negative modules.
+# Builds and gates the Lean logic model, and checks the negative modules and
+# the fixtures. Run on request, and weekly on GitHub with `mutants`
+# (.github/workflows/slow-tiers.yml).
 [doc("check the Lean model")]
 spec:
     scripts/spec-check

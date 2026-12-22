@@ -14,7 +14,8 @@ statements and counterexample worlds the mutants' refutations use.
 Decision 37: a test is per clause. The per-clause rows (`standIn`, `real`,
 `proc`) hold one clause's outcome of one run; the unreachable stand-in's and the
 control's rows are whole runs (`whole`, writer's call 2 of the clause
-milestone plan). With one clause per claim, every row is today's.
+milestone plan). A one-clause run's whole outcome is its clause's
+(`whole_singleton`).
 
 Isolation (writer's call 3): in a wrong world filed under clause `k`,
 clause `k` fails its assertion and every other clause passes, except a
@@ -419,8 +420,9 @@ def pertClaim : Claim Nat Nat Nat Nat := ⟨0, 0, [0], [], .verifiedTest none [0
 
 def perturbModel : Model Nat Nat Nat Nat := ⟨[pertClaim], [⟨0, 0⟩, ⟨1, 0⟩], [⟨2, 0⟩], [0]⟩
 
-/-- A run where claim 0 of `oneClaim` is green in both tiers (control 1). -/
-
+/-- A run where claim 0 of `oneClaim` is green in both tiers, and would be with
+a control too: every control run passes. In process, clause 0 fails its
+assertion in every wrong world and every other clause passes. -/
 def greenRun : Run Nat Nat Nat Nat :=
   ⟨fun _ j g => if g = 1 ∧ j = 0 then some .assertFail else some .pass, fun _ _ => some .error,
     fun _ _ => some .pass, fun _ _ => some .pass,
@@ -431,7 +433,8 @@ def greenRun : Run Nat Nat Nat Nat :=
 def bothRolesModel : Model Nat Nat Nat Nat :=
   ⟨[⟨0, 0, [0], [], .verifiedTest none [0] [(0, 0)] []⟩], [⟨0, 0⟩], [], [0]⟩
 
-/-- Every real-tier run passes; `realOneErrors` differs only in control 1's own run. -/
+/-- Every real run and every control's run passes, and every in-process run
+fails its assertion; `realOneErrors` differs only in claim 1's own real run. -/
 def allPass : Run Nat Nat Nat Nat := ⟨fun _ _ _ => some .pass, fun _ _ => none, fun _ _ => some .pass, fun _ _ => some .pass, fun _ _ _ => some .assertFail⟩
 def realOneErrors : Run Nat Nat Nat Nat :=
   { allPass with real := fun i _ => if i = 1 then some .error else some .pass }

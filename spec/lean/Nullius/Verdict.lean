@@ -7,8 +7,7 @@ import Nullius.Rules
 
 Per clause (Decision 37): the verdict reads each clause's rows, and the
 unreachable and control rows are whole runs (`whole_pass_iff`, `whole_singleton`).
-The bridges below hold for each clause a wrong-world stand-in is listed under;
-with one clause per claim they are today's.
+The bridges below hold for each clause a wrong-world stand-in is listed under.
 
 * Theorem 3: the checker is the spec, per tier (`verdictFast_iff`,
   `verdictRealTier_iff`), plus the decisions it encodes as lemmas: an `error`

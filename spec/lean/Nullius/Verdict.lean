@@ -145,21 +145,7 @@ theorem record_live :
 
 section Clauses
 
-variable {C F A K : Type} [DecidableEq C]
-
-/-- `clausesOf` reads some claim of the model with that ID, or gives none. -/
-theorem clausesOf_spec (m : Model C F A K) (i : C) :
-    m.clausesOf i = [] ∨ ∃ d ∈ m.claims, d.id = i ∧ m.clausesOf i = d.clauses := by
-  unfold Model.clausesOf
-  cases h : m.claims.find? (·.id == i) with
-  | none => simp
-  | some d =>
-    have hd := List.mem_of_find?_eq_some h
-    have hid := List.find?_some h
-    simp at hid
-    exact Or.inr ⟨d, hd, hid, rfl⟩
-
-variable [DecidableEq F] [DecidableEq A] [DecidableEq K]
+variable {C F A K : Type} [DecidableEq C] [DecidableEq F] [DecidableEq A] [DecidableEq K]
 
 /-- In a well-formed model, `clausesOf` gives each claim its own clauses. -/
 theorem clausesOf_eq {m : Model C F A K} (hwf : WF m) {c : Claim C F A K}
@@ -267,14 +253,6 @@ theorem careless_perturbation_red (r : Run C F A K) {c : Claim C F A K} {k : K} 
   intro hV
   obtain ⟨j, hj, hjk, hn⟩ := hOther
   exact hBreaks j hj ((isolation_unpacks_perturbation hV hp).2 j hj hjk hn)
-
-omit [DecidableEq C] [DecidableEq F] [DecidableEq A] [DecidableEq K] in
-/-- `careless_world_red`'s premise always holds at a root clause of a claim
-with a second clause: nothing needs a root clause. -/
-theorem root_has_other {c : Claim C F A K} {k : K} (hroot : ∀ j ∈ c.clauses, (j, k) ∉ c.needs)
-    {j : K} (hj : j ∈ c.clauses) (hjk : j ≠ k) :
-    ∃ j ∈ c.clauses, j ≠ k ∧ (j, k) ∉ c.needs :=
-  ⟨j, hj, hjk, hroot j hj⟩
 
 omit [DecidableEq C] [DecidableEq F] [DecidableEq A] [DecidableEq K] in
 /-- Q26 frame: the real-tier verdict reads only

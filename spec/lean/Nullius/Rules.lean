@@ -28,20 +28,6 @@ section Derived
 
 variable {C F A K : Type} [DecidableEq C] [DecidableEq F] [DecidableEq A] [DecidableEq K]
 
-omit [DecidableEq C] [DecidableEq F] [DecidableEq A] [DecidableEq K] in
-theorem isTest_of_control {c : Claim C F A K} {k : C} (h : c.control? = some k) :
-    c.isTest = true := by
-  unfold Claim.control? at h
-  unfold Claim.isTest
-  split at h <;> simp_all
-
-omit [DecidableEq C] [DecidableEq F] [DecidableEq A] [DecidableEq K] in
-theorem isTest_of_faithful {c : Claim C F A K} {g : F} (h : g ∈ c.faithful) :
-    c.isTest = true := by
-  unfold Claim.faithful at h
-  unfold Claim.isTest
-  split at h <;> simp_all
-
 theorem stand_in_of_faithful {m : Model C F A K} (hwf : WF m) {c : Claim C F A K}
     (hc : c ∈ m.claims) {g : F} (hg : g ∈ c.faithful) : ∃ f ∈ m.standIns, f.id = g :=
   Classical.byContradiction fun hn => hwf (.missingFaithful c.id g) ⟨c, hc, rfl, hg, hn⟩

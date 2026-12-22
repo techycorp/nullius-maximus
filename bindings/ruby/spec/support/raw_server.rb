@@ -84,9 +84,15 @@ class RawServer
     return reader.value if reader.join(limit)
 
     reader.kill
-    Process.kill("KILL", @waiter.pid) if @waiter.alive?
+    kill_server
     @waiter.join
     raise BoundedCapture::Overrun, "raw server gave no #{what} within #{limit} s and was killed"
+  end
+
+  def kill_server
+    Process.kill("KILL", @waiter.pid) if @waiter.alive?
+  rescue Errno::ESRCH
+    nil
   end
 
   # The server process itself.

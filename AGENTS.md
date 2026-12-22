@@ -137,12 +137,12 @@ Run from this repository's root. Each recipe's comment in the `justfile` says wh
   it as the squash commit's title (the queue's merges of PRs #42 to #45 used it).
 - Don't also run a full local gate before merging, unless CI can't cover the work (the real tier, `just real`, runs
   locally on demand and weekly on GitHub). A change to the gate itself runs `just check-all` once locally; a change to
-  a slow recipe runs it (`just slow-<suite>`), or dispatches `slow-tiers.yml` on its branch
-  (`gh workflow run slow-tiers.yml --ref <branch>`).
+  the weekly workflow is proved by one dispatch on master right after its merge (`gh workflow run slow-tiers.yml`);
+  agents run no slow recipe locally.
 - `.github/workflows/slow-tiers.yml` (its header and `tests/slow_tiers_workflow.rs`) runs the slow tier, the real
   tier and the Lean model's checks and mutants weekly and by hand, never on a push, a pull request or the merge queue:
-  it blocks nothing, and a red run shows only in the Actions tab. `release.yml`'s trigger drops it, so changing it runs no release dry run
-  (`tests/release_trigger.rs`).
+  it blocks nothing, and a red run shows only in the Actions tab. `release.yml`'s trigger drops it, so changing it
+  runs no release dry run (`tests/release_trigger.rs`).
 
 ## Working conventions
 

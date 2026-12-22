@@ -2,6 +2,7 @@
 
 require "open3"
 require "socket"
+require "timeout"
 require "uri"
 
 require_relative "../support/raw_server"
@@ -30,7 +31,8 @@ RSpec.describe RawServer do
       socket.write("GET #{uri.path} HTTP/1.1\r\n\r\n")
       server.wait_for("held /up")
       server.release!
-      expect(socket.read).to end_with("\r\n\r\nthe words")
+      reply = Timeout.timeout(BoundedCapture::LIMIT) { socket.read }
+      expect(reply).to end_with("\r\n\r\nthe words")
     end
     expect(server.stop).to eq("/up" => 1)
   ensure

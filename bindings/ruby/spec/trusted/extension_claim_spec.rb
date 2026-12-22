@@ -2,11 +2,11 @@
 
 require "fileutils"
 require "json"
-require "open3"
 require "rbconfig"
 require "tmpdir"
 
 require_relative "../../lib/nmax/platform"
+require_relative "../support/bounded_capture"
 
 # Claim:    Ruby 3.3.5, `require "nmax"` on a copy of bindings/ruby/lib holding the gate's build of
 #           bindings/ruby/ext/nmax (this platform's bundle, from Nmax::Platform: lib/nmax/nmax.bundle on macOS,
@@ -60,8 +60,8 @@ RSpec.describe "the extension loads with exactly its exports" do
   end
 
   define_method(:loaded) do
-    out, err, status = Open3.capture3(Bundler.unbundled_env, RbConfig.ruby, "-I", @copy, "-e", child,
-                                      unsetenv_others: true)
+    out, err, status = BoundedCapture.capture3(Bundler.unbundled_env, RbConfig.ruby, "-I", @copy, "-e", child,
+                                               unsetenv_others: true)
     expect([status.success?, err]).to eq([true, ""])
     JSON.parse(out)
   end

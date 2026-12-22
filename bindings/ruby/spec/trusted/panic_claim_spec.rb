@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
 require "json"
-require "open3"
 require "rbconfig"
 
+require_relative "../support/bounded_capture"
 require_relative "../support/panic_probe"
 
 # Claim:    an export made as bindings/ruby/ext/nmax's are (magnus 0.8.2's `function!` and `define_module_function`),
@@ -72,7 +72,7 @@ RSpec.describe "a panic in an export" do
   before(:context) { @bundle = PanicProbe.build! }
 
   define_method(:child) do |code|
-    Open3.capture3({ "RUST_BACKTRACE" => "0" }, RbConfig.ruby, "-e", code, @bundle)
+    BoundedCapture.capture3({ "RUST_BACKTRACE" => "0" }, RbConfig.ruby, "-e", code, @bundle)
   end
 
   it "raises fatal with the panic's message, caught outside an ensure (RAISES)" do

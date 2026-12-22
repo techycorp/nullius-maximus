@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
 require "fileutils"
-require "open3"
 require "rbconfig"
+
+require_relative "bounded_capture"
 
 # The panic probe (spec/fixtures/panic_probe): built with rb_sys's mkmf in
 # bindings/ruby/tmp/panic-probe, where cargo keeps its own target dir between runs, so
@@ -22,7 +23,7 @@ module PanicProbe
     FileUtils.mkdir_p(DIR)
     FileUtils.rm_f(File.join(DIR, "nmax_panic_probe.#{RbConfig::CONFIG['DLEXT']}"))
     [[RbConfig.ruby, EXTCONF], ["make"]].each do |cmd|
-      out, status = Open3.capture2e(*cmd, chdir: DIR)
+      out, status = BoundedCapture.capture2e(*cmd, chdir: DIR, limit: BoundedCapture::BUILD_LIMIT)
       raise "panic probe: #{cmd.join(' ')} failed:\n#{out}" unless status.success?
     end
     bundle = File.join(DIR, "nmax_panic_probe.#{RbConfig::CONFIG['DLEXT']}")

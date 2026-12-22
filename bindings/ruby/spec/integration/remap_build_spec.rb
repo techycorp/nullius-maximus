@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
-require "open3"
 require "rbconfig"
 require "tmpdir"
+
+require_relative "../support/bounded_capture"
 
 # The Ruby extension's remapped build (P2's plan, 2.6): extconf.rb puts
 # scripts/remap-rustflags' flags in the Makefile's RB_SYS_EXTRA_RUSTFLAGS,
@@ -22,8 +23,9 @@ RSpec.describe "the remapped Ruby build" do
   end
 
   def extconf(extra = {})
-    Open3.capture2e({ "CARGO_ENCODED_RUSTFLAGS" => nil }.merge(extra), RbConfig.ruby,
-                    File.join(File.expand_path("../..", __dir__), "ext", "nmax", "extconf.rb"), chdir: @dir)
+    BoundedCapture.capture2e({ "CARGO_ENCODED_RUSTFLAGS" => nil }.merge(extra), RbConfig.ruby,
+                             File.join(File.expand_path("../..", __dir__), "ext", "nmax", "extconf.rb"),
+                             chdir: @dir, limit: BoundedCapture::BUILD_LIMIT)
   end
 
   it "writes the remap flags, the repo root's to /nmax among them, into RB_SYS_EXTRA_RUSTFLAGS" do
@@ -57,8 +59,9 @@ RSpec.describe "the remapped Ruby build" do
   end
 
   it "has scripts/compile.rb refuse RB_SYS_EXTRA_RUSTFLAGS before rake runs, so a configured build can't skip it" do
-    log, status = Open3.capture2e({ "RB_SYS_EXTRA_RUSTFLAGS" => "-g" }, RbConfig.ruby,
-                                  File.join(rb, "scripts", "compile.rb"), chdir: rb)
+    log, status = BoundedCapture.capture2e({ "RB_SYS_EXTRA_RUSTFLAGS" => "-g" }, RbConfig.ruby,
+                                           File.join(rb, "scripts", "compile.rb"),
+                                           chdir: rb, limit: BoundedCapture::BUILD_LIMIT)
     expect(status.success?).to be(false)
     expect(log).to include("compile: RB_SYS_EXTRA_RUSTFLAGS is set, and it would replace the path remap")
     expect(log).not_to include("cargo")
@@ -67,7 +70,8 @@ RSpec.describe "the remapped Ruby build" do
   it "has rake build into bindings/ruby/target/remapped when RB_SYS_CARGO_TARGET_DIR is unset" do
     code = 'require "rake"; load "Rakefile"; Rake::Task["rb_sys:env:default"].invoke; ' \
            'print ENV.fetch("RB_SYS_CARGO_TARGET_DIR")'
-    out, status = Open3.capture2e({ "RB_SYS_CARGO_TARGET_DIR" => nil }, RbConfig.ruby, "-e", code, chdir: rb)
+    out, status = BoundedCapture.capture2e({ "RB_SYS_CARGO_TARGET_DIR" => nil }, RbConfig.ruby, "-e", code,
+                                           chdir: rb, limit: BoundedCapture::BUILD_LIMIT)
     expect(status.success?).to be(true), out
     expect(out).to eq(File.join(rb, "target", "remapped"))
   end

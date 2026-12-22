@@ -2,12 +2,12 @@
 
 require "fileutils"
 require "json"
-require "open3"
 require "rbconfig"
 require "rubygems/package"
 require "tmpdir"
 
 require_relative "../../scripts/gem_build"
+require_relative "../support/bounded_capture"
 require_relative "../support/gem_checks"
 
 # The gems built from nmax.gemspec (the archive's ruby-wrapper plan,
@@ -138,8 +138,9 @@ RSpec.describe "the gem" do
   describe "scripts/build-gem.rb --fallback" do
     it "builds the fallback gem into --out, checked: platform ruby, no bundle, build.json's platform null" do
       out = File.join(@dir, "out")
-      log, status = Open3.capture2e(GemChecks.unbundled_env, RbConfig.ruby, File.join(rb, "scripts", "build-gem.rb"),
-                                    "--fallback", "--out", out)
+      log, status = BoundedCapture.capture2e(GemChecks.unbundled_env, RbConfig.ruby,
+                                             File.join(rb, "scripts", "build-gem.rb"), "--fallback", "--out", out,
+                                             limit: BoundedCapture::BUILD_LIMIT)
       expect(status.success?).to be(true), log
       gem = File.join(out, "techycorp-nmax-#{Nmax::VERSION}.gem")
       expect(Dir.children(out)).to eq([File.basename(gem)])
@@ -230,8 +231,8 @@ RSpec.describe "the gem" do
 
     it "raises the fallback's message from the installed fallback gem, naming bundle lock --add-platform here" do
       home = GemChecks.local_install(build_fallback, File.join(@dir, "gemhome"))
-      out, status = Open3.capture2e(GemChecks.unbundled_env.merge("GEM_HOME" => home, "GEM_PATH" => home),
-                                    RbConfig.ruby, "-e", 'require "nmax"', chdir: @dir, unsetenv_others: true)
+      out, status = BoundedCapture.capture2e(GemChecks.unbundled_env.merge("GEM_HOME" => home, "GEM_PATH" => home),
+                                             RbConfig.ruby, "-e", 'require "nmax"', chdir: @dir, unsetenv_others: true)
       expect(status.success?).to be(false), out
       expect(out).to include("techycorp-nmax #{Nmax::VERSION} ships native extensions for")
       expect(out).to include("`bundle lock --add-platform #{Nmax::Platform.here(RUBY_PLATFORM)}`")

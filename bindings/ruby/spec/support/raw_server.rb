@@ -6,6 +6,8 @@ require "rbconfig"
 require "securerandom"
 require "socket"
 
+require_relative "bounded_capture"
+
 # A local HTTP server in a spawned process (lessons 22 and 24: never a thread
 # of a process whose GVL a call under test may hold, never forked), for the
 # source claims' local-network tests. It serves `routes` (paths under its own
@@ -13,7 +15,8 @@ require "socket"
 # the life of its process) and 404 otherwise, each with Connection: close.
 # It prints "hit <path>" when a request arrives, before answering. A route
 # with `hold: true` then prints "held <path>" and answers only once `release!`
-# writes a byte to its stdin. Closing its stdin (`stop`) ends it.
+# writes a byte to its stdin. Closing its stdin (`stop`) ends it. A server that
+# hangs is killed past a limit, and BoundedCapture::Overrun raised.
 class RawServer
   SCRIPT = __FILE__
   Reply = Struct.new(:status, :type, :body, :location, :hold, keyword_init: true)
@@ -24,12 +27,12 @@ class RawServer
     new(stdin, stdout, waiter)
   end
 
-  def initialize(stdin, stdout, waiter)
+  def initialize(stdin, stdout, waiter, limit: BoundedCapture::LIMIT)
     @stdin = stdin
     @stdout = stdout
     @waiter = waiter
     @lines = []
-    first = @stdout.gets
+    first = within(limit, "address") { @stdout.gets }
     raise "raw server: no address (#{first.inspect})" unless first&.start_with?("listening ")
 
     @base = first.chomp.delete_prefix("listening ")
@@ -41,12 +44,9 @@ class RawServer
   end
 
   # Reads the server's lines until `line` arrives; raises if it ends first.
-  def wait_for(line)
-    while (got = @stdout.gets)
-      @lines << got.chomp
-      return if got.chomp == line
-    end
-    raise "raw server ended before #{line.inspect}: #{@lines.inspect}"
+  def wait_for(line, limit: BoundedCapture::LIMIT)
+    found = within(limit, line.inspect) { arrives?(line) }
+    raise "raw server ended before #{line.inspect}: #{@lines.inspect}" unless found
   end
 
   # Answers the request held now.
@@ -56,14 +56,37 @@ class RawServer
   end
 
   # Ends the server (once); gives how many requests each path got.
-  def stop
+  def stop(limit: BoundedCapture::LIMIT)
     @stop ||= begin
       @stdin.close
-      @lines.concat(@stdout.read.lines.map(&:chomp))
+      rest = within(limit, "end") { @stdout.read.tap { @waiter.join } }
+      @lines.concat(rest.lines.map(&:chomp))
       @stdout.close
-      @waiter.value
       @lines.grep(/\Ahit /).map { |l| l.delete_prefix("hit ") }.tally
     end
+  end
+
+  private
+
+  # Whether `line` arrived, its lines kept up to there, or else to the server's end.
+  def arrives?(line)
+    while (got = @stdout.gets)
+      @lines << got.chomp
+      return true if got.chomp == line
+    end
+    false
+  end
+
+  # The block's value, read from the server. Past `limit` s (a hang catch) the
+  # server is killed and BoundedCapture::Overrun raised, naming `what` never came.
+  def within(limit, what, &)
+    reader = Thread.new(&)
+    return reader.value if reader.join(limit)
+
+    reader.kill
+    Process.kill("KILL", @waiter.pid) if @waiter.alive?
+    @waiter.join
+    raise BoundedCapture::Overrun, "raw server gave no #{what} within #{limit} s and was killed"
   end
 
   # The server process itself.

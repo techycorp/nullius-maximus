@@ -355,7 +355,8 @@ Each quote is from the subject's own docs or code, at a pinned commit and line:
   - [`src/index.ts` L1619](https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/src/index.ts#L1619)
     ([`dist/index.js` L142241](https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/dist/index.js#L142241)):
     `return hasMiseLockFile(getCwd())`, the auto-detection that adds `--locked` once `mise.lock` exists;
-    `release.yml`, `ci.yml` and `cache-warm.yml` give `--locked` themselves so it can't turn off unseen.
+    `release.yml` and the setup-mise action (`ci.yml`, `cache-warm.yml`, `slow-tiers.yml`) give `--locked` themselves
+    so it can't turn off unseen.
   - [`src/index.ts` L381, L383, L410-L411](https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/src/index.ts#L381-L411)
     ([`dist/index.js` L141288, L141290, L141312-L141313](https://github.com/jdx/mise-action/blob/924e7c586e33d7d4bae9c14e26c5d22e2beb6e78/dist/index.js#L141288-L141313)):
     "Export a default only when the caller has not already set it.", `if (!process.env[k]) {`, then

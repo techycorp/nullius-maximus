@@ -59,8 +59,8 @@ Run from this repository's root. Each recipe's comment in the `justfile` says wh
   - Another mise may rewrite `mise.lock` when it installs (2026.12.4 adds a `url_api` line to bun's macos-arm64
     entry): don't commit that, restore the file.
   - Keep `mise.toml` to plain `[tools]` versions: `[settings]`, `[tool_config]` and the like make mise ask for trust.
-  - Bumping mise: change the version and sums in `ci.yml`, `cache-warm.yml`, `slow-tiers.yml`, `release.yml` and
-    `scripts/mise-pinned` together (`tests/mise_pinned.rs`, `tests/slow_tiers_workflow.rs`), then rerun
+  - Bumping mise: change the version and sums in `.github/actions/setup-mise/action.yml`, `release.yml` and
+    `scripts/mise-pinned` together (`tests/mise_pinned.rs`, `tests/setup_mise_action.rs`), then rerun
     `just mise-lock`.
 - Node (`just ts-check`, the node suite): after changing `bindings/node`'s exports or `bindings/node/ts/src`, run
   `just ts-build` and commit what it regenerates. A red-corpus test's places are its file's lines, so moving a body in

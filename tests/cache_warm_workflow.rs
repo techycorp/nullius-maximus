@@ -12,7 +12,8 @@
 //! tools cache (the mise binary's own cache, pinned by sha256, may still be
 //! saved); one that fails or is cancelled anywhere saves no cargo cache.
 //!
-//! Source claims, from jdx/mise-action at the commit both workflows pin,
+//! Source claims, from jdx/mise-action at the commit the setup-mise action
+//! (`.github/actions/setup-mise`, both workflows' mise setup) pins,
 //! 924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 (v5.3.0):
 //! - action.yml, `cache_max_age_days`: "Adds a period number to the default
 //!   cache key. Set 0 to disable." With 0, the key changes only with its
@@ -193,14 +194,6 @@ fn its_steps_up_to_the_cargo_cache_are_the_check_jobs() {
     let want = steps_to_cargo_cache(&check);
     assert!(want.len() >= 7, "{want:?}");
     assert_eq!(steps_to_cargo_cache(&job), want);
-    let mise = steps(&check)
-        .into_iter()
-        .find(|s| field(s, "uses").is_some_and(|u| u.starts_with("jdx/mise-action@")))
-        .expect("a mise-action step");
-    assert!(
-        mise.contains(&"          cache_max_age_days: 0"),
-        "{mise:?}"
-    );
     // The warm's own conditions: the macOS rustup on macOS, and the guard.
     for s in steps(&job) {
         let cond = field(&s, "if");
@@ -212,13 +205,14 @@ fn its_steps_up_to_the_cargo_cache_are_the_check_jobs() {
             _ => assert_eq!(cond, None, "{s:?}"),
         }
     }
-    // The same runners, each with the same pinned binary checksum, and one
-    // warm per runner: the macOS halves share a runner, and so one cache.
+    // The same runners, one warm per runner: the macOS halves share a
+    // runner, and so one cache. The runner list is the whole matrix.
     let warm_strategy = block(&job, "strategy", 4);
     assert!(
         warm_strategy.contains(&"      fail-fast: false"),
         "{warm_strategy:?}"
     );
+    assert_eq!(children(&warm_strategy, "matrix", 6), ["os"]);
     let warm_runners: Vec<&str> = warm_strategy
         .iter()
         .find_map(|l| l.strip_prefix("        os: ["))
@@ -226,30 +220,19 @@ fn its_steps_up_to_the_cargo_cache_are_the_check_jobs() {
         .expect("an os list")
         .split(", ")
         .collect();
-    let mut check_runners: Vec<(&str, &str)> = Vec::new();
+    let mut check_runners: Vec<&str> = Vec::new();
     for item in include(&check) {
-        assert!(item.len() >= 2, "{item:?}");
-        let pair = (item[0], item[1]);
-        assert_eq!((pair.0.0, pair.1.0), ("os", "mise_sha256"), "{item:?}");
-        if !check_runners.contains(&(pair.0.1, pair.1.1)) {
-            check_runners.push((pair.0.1, pair.1.1));
+        assert_eq!(item[0].0, "os", "{item:?}");
+        if !check_runners.contains(&item[0].1) {
+            check_runners.push(item[0].1);
         }
     }
-    let warm_sums: Vec<(&str, &str)> = include(&job)
-        .iter()
-        .map(|item| {
-            let keys: Vec<&str> = item.iter().map(|(k, _)| *k).collect();
-            assert_eq!(keys, ["os", "mise_sha256"], "{item:?}");
-            (item[0].1, item[1].1)
-        })
-        .collect();
-    assert_eq!(warm_sums, check_runners);
-    let runners: Vec<&str> = check_runners.iter().map(|(r, _)| *r).collect();
-    assert_eq!(warm_runners, runners);
+    assert_eq!(warm_runners, check_runners);
 }
 
-/// The check job's mise steps and the other Rubies, line for line: the
-/// mise key is the files' hash only (no date).
+/// The check job's mise steps and the other Rubies, line for line: one
+/// setup-mise action, whose key is the files' hash only (no date;
+/// tests/setup_mise_action.rs).
 #[test]
 fn its_mise_steps_are_the_check_jobs_and_keyed_by_files_only() {
     let ci = workflow::read("ci.yml");
@@ -263,7 +246,7 @@ fn its_mise_steps_are_the_check_jobs_and_keyed_by_files_only() {
             .into_iter()
             .filter(|s| {
                 field(s, "name") == Some("Other Rubies")
-                    || field(s, "uses").is_some_and(|u| u.starts_with("jdx/mise-action@"))
+                    || field(s, "uses") == Some(workflow::SETUP_MISE)
             })
             .map(|s| bare(&s))
             .collect()
@@ -347,7 +330,7 @@ fn it_builds_what_the_gate_compiles_and_runs_no_gate() {
             "rustup (macOS)",
             "Rust",
             "extractions/setup-just",
-            "jdx/mise-action",
+            "./.github/actions/setup-mise",
             "Other Rubies",
             "Drop a failed run's mise data",
             "Swatinem/rust-cache",

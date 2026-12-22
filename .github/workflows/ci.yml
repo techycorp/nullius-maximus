@@ -78,23 +78,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # mise 2026.11.14's binary for each runner (linux-x64, linux-arm64,
-        # macos-arm64), as its release's SHASUMS256.txt publishes it.
         include:
           - os: ubuntu-24.04
-            mise_sha256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
             label: ubuntu-24.04
             share: suites
           - os: ubuntu-24.04-arm
-            mise_sha256: 7bd3b2d5ffff077a7662ba186c09600e5b40c1eee9df0c264ed67642ce0a8698
             label: ubuntu-24.04-arm
             share: suites
           - os: macos-latest
-            mise_sha256: ad39dddb61236cc546ecbd0294aa3fc72a5ae7f1f8c7e6dc6fd4211f99eb3b79
             label: macos-latest, 1 of 2
             share: half1
           - os: macos-latest
-            mise_sha256: ad39dddb61236cc546ecbd0294aa3fc72a5ae7f1f8c7e6dc6fd4211f99eb3b79
             label: macos-latest, 2 of 2
             share: half2
     runs-on: ${{ matrix.os }}
@@ -141,32 +135,18 @@ jobs:
         with:
           just-version: "1.59.0"
 
-      # mise.toml's tools, as mise.lock locks them; the post step saves the
-      # other Rubies too.
-      # v5.3.0 (2026-11-21): the newest release two weeks old (ci-runners.md).
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      # mise.toml's tools, as mise.lock locks them, with a pinned mise and
+      # mise-action's cache: the setup cache-warm.yml and slow-tiers.yml
+      # share (.github/actions/setup-mise); the post step saves the other
+      # Rubies too.
+      - uses: ./.github/actions/setup-mise
         if: needs.scope.outputs[matrix.share] != ''
-        with:
-          # mise 2026.11.14 (2026-11-24), the newest release two weeks old; the
-          # binary it installs must match the matrix's SHA-256.
-          version: 2026.11.14
-          sha256: ${{ matrix.mise_sha256 }}
-          # mise.lock's versions and checksums; a tool with no entry for this
-          # runner's platform fails the install. mise-action would add it
-          # once the lock exists; given here so that can't turn off unseen.
-          install_args: --locked
-          cache_save_post: true
-          # v2: drops the macOS Ruby 3.1.7 built without socket (see Other Rubies).
-          cache_key_prefix: mise-v2
-          # No date in the key: cache-warm.yml re-warms it on master when its
-          # files change, and only then.
-          cache_max_age_days: 0
 
       # The Rubies `slow-ruby`'s other_rubies.rb runs (slow-tiers.yml, which
       # restores this mise cache). Installed for every scope, so the mise
       # cache a run saves always holds them; on a hit this costs seconds. They aren't
-      # in the mise key: changing them needs a cache_key_prefix bump here
-      # and in cache-warm.yml.
+      # in the mise key: changing them needs a cache_key_prefix bump in the
+      # setup-mise action.
       # The macOS image's clang 21 adds -Wdefault-const-init-field-unsafe, which
       # Ruby 3.1.7's headers trip; its socket extension's configure checks run
       # with -Werror, fail, and leave socket unbuilt (ext/socket/mkmf.log). So

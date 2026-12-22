@@ -1,0 +1,34 @@
+# The mise setup ci.yml's check job, cache-warm.yml's warm job and
+# slow-tiers.yml's jobs share (tests/setup_mise_action.rs), so they restore
+# one mise cache and a mise bump changes it here once. release.yml keeps its
+# own mise-action steps: scripts/release/workflow-check inspects them.
+# mise-action's post step, which saves the cache, still runs from inside this
+# composite action, whatever the job's result (the source claims in
+# tests/setup_mise_action.rs).
+name: Set up mise
+description: mise.toml's tools, as mise.lock locks them, with a pinned mise checked by sha256 and mise-action's cache.
+runs:
+  using: composite
+  steps:
+    # mise.toml's tools, as mise.lock locks them; the post step saves the
+    # other Rubies too, which the jobs install after this action.
+    # v5.3.0 (2026-11-21): the newest release two weeks old (ci-runners.md).
+    - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      with:
+        # mise 2026.11.14 (2026-11-24), the newest release two weeks old; the
+        # binary it installs must match its runner's SHA-256, as the
+        # release's SHASUMS256.txt publishes it: macos-arm64 (macos-latest),
+        # linux-arm64 (ubuntu-24.04-arm), linux-x64 (ubuntu-24.04).
+        version: 2026.11.14
+        sha256: ${{ runner.os == 'macOS' && 'ad39dddb61236cc546ecbd0294aa3fc72a5ae7f1f8c7e6dc6fd4211f99eb3b79' || runner.arch == 'ARM64' && '7bd3b2d5ffff077a7662ba186c09600e5b40c1eee9df0c264ed67642ce0a8698' || '6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6' }}
+        # mise.lock's versions and checksums; a tool with no entry for this
+        # runner's platform fails the install. mise-action would add it
+        # once the lock exists; given here so that can't turn off unseen.
+        install_args: --locked
+        cache_save_post: true
+        # v2: drops the macOS Ruby 3.1.7 built without socket (see ci.yml's
+        # Other Rubies). The other Rubies aren't in the key: changing them
+        # needs a bump here.
+        cache_key_prefix: mise-v2
+        # No date in the key: cache-warm.yml re-warms it on master.
+        cache_max_age_days: 0

@@ -13,9 +13,10 @@ require "net/http"
 #           requests (KEEPS_GLOBAL).
 # Scope:    real use: Net::HTTP through webmock's adapter; `WebMock.reset!` as webmock/rspec calls it after each
 #           example.
-# Relied on by: Nmax::Strict's snapshot, which reads and puts back the global stubs itself, since the reset
-#           between examples doesn't remove them; and its check for stubs held when the run starts, which counts
-#           global stubs.
+# Relied on by: `Nmax::WebMockState.around_run` (lib/nmax/webmock_state.rb), whose snapshot (`.state`,
+#           `.restore`) reads and puts back the global stubs itself, since the reset between examples doesn't
+#           remove them; and `Nmax::Strict.held!` (lib/nmax/strict.rb), the check for stubs held when the run
+#           starts, which counts global stubs.
 # Fails if: `reset!` clears the global stubs as it does the request stubs (world :clears_globals): the request
 #           after it is refused (WebMock::NetConnectNotAllowedError), not answered.
 # Control:  the global stub answers before the reset, and a request stub installed beside it no longer answers

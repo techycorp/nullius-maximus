@@ -1,7 +1,8 @@
 # Building nmax
 
-The main `just` recipes, run from the repository's root; `just --list` shows them all. How each gate step behaves, and the rules for working here, are
-in [AGENTS.md](../AGENTS.md), "Commands".
+The main `just` recipes, run from the repository's root; `just --list` shows them all. What each recipe runs is in its
+comment in the `justfile`; the rules for working here are in [AGENTS.md](../AGENTS.md), "Commands", and which file
+holds what in [layout.md](layout.md).
 
 The gate needs mise: `mise.toml` pins bun 1.4.4, Node 26.13.0, uv 0.12.24, Ruby 3.3.5, cargo-about 0.9.3 and
 actionlint 1.7.12. The TS, Python and Ruby steps run their tools through `mise exec --`, `scripts/actionlint` runs

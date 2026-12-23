@@ -3,9 +3,9 @@
 require "mkmf"
 require "open3"
 require "rb_sys/mkmf"
-require_relative "../../scripts/remap_env"
+require_relative "remap_env"
 
-# The variables that would drop or beat the remap below (scripts/remap_env.rb).
+# The variables that would drop or beat the remap below (remap_env.rb).
 remap_problems = RemapEnv.problems(ENV.to_h)
 abort "extconf: #{remap_problems.join('; ')}" unless remap_problems.empty?
 
@@ -29,7 +29,7 @@ create_rust_makefile(test_build ? "nmax_test/nmax_test" : "nmax/nmax") do |r|
     "MACOSX_DEPLOYMENT_TARGET" => "11.0"
   }
   # rb_sys's Makefile exports these into RUSTFLAGS for cargo, before any inherited RUSTFLAGS
-  # (scripts/remap_env.rb quotes it). That they reach a build in rb-sys-dock the same way is an
+  # (remap_env.rb quotes it). That they reach a build in rb-sys-dock the same way is an
   # assumption until part 7's dry run.
   r.extra_rustflags = remap.lines(chomp: true).reject(&:empty?)
   # Builds only from the committed bindings/ruby/Cargo.lock.

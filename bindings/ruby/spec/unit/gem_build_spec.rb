@@ -2,8 +2,8 @@
 
 require "rbconfig"
 
-require_relative "../../scripts/gem_build"
-require_relative "../../lib/nmax/version"
+require "scripts/gem_build"
+require "nmax/version"
 
 # The gem build's names and checks by platform (the archive's linux-gate plan,
 # F3): the bundle's name from Nmax::Platform, the build record naming the

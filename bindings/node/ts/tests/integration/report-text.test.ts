@@ -3,7 +3,7 @@
 // runs), worded by the core.
 import { describe, expect, it } from "vitest";
 
-import { type Binding, binding } from "../../src/native.js";
+import { type Binding, binding } from "#src/native.js";
 
 const header = (overrides: Partial<Binding.Header> = {}): Binding.Header => ({
   stated: { kind: "statement", statement: "geocoding a known address returns OK" },

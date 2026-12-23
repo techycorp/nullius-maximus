@@ -2,7 +2,7 @@
 
 require "tmpdir"
 
-require_relative "../../scripts/consumer_smoke/setup"
+require "scripts/consumer_smoke/setup"
 
 # ConsumerSmoke.run (bindings/ruby/scripts/consumer_smoke/setup.rb), every child of the
 # consumer smoke: a child that outlives the limit, or an interrupt of the

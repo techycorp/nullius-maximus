@@ -6,7 +6,7 @@ use crate::events::{AssertFailure, Event};
 use crate::model::{About, ClaimId, ClauseId, WorldId};
 use crate::run::Outcome;
 
-use super::super::data::{ClauseRow, ControlRef, ControlRow, RealRow, RunResult, Stated};
+use crate::bind::data::{ClauseRow, ControlRef, ControlRow, RealRow, RunResult, Stated};
 
 const TS: &Vocabulary = &Vocabulary::TS;
 const PY: &Vocabulary = &Vocabulary::PYTHON;

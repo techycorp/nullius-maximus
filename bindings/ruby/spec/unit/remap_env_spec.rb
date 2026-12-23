@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-require_relative "../../scripts/remap_env"
+require "ext/nmax/remap_env"
 
-# RemapEnv (scripts/remap_env.rb): the variables that would drop or beat the
+# RemapEnv (ext/nmax/remap_env.rb): the variables that would drop or beat the
 # path remap in rb_sys's build, refused by extconf.rb and scripts/compile.rb.
 RSpec.describe RemapEnv, :pure do
   it "finds nothing in an environment without them, an inherited RUSTFLAGS without a remap included" do

@@ -7,8 +7,8 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
-import type * as Binding from "../../native/binding.js";
-import { hereNow, targetFor } from "../../src/platform.js";
+import type * as Binding from "#native/binding.js";
+import { hereNow, targetFor } from "#src/platform.js";
 
 export type TestAddon = typeof Binding & {
   /** `sourceReal` against a local server: `http` allowed, no proxy, its own fetcher, GitHub raw files from `rawBase`. */

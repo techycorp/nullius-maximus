@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/nmax", "crates/nmax-core", "crates/nmax-fetch", "crates/nmax-html", "crates/nmax-macros", "crates/nmax-negative", "crates/nmax-source", "bindings/node", "bindings/python"]
+members = ["crates/nmax", "crates/nmax-core", "crates/nmax-fetch", "crates/nmax-html", "crates/nmax-macros", "crates/nmax-negative", "crates/nmax-source", "crates/nmax-test-support", "bindings/node", "bindings/python"]
 exclude = ["bindings/ruby"]
 
 [workspace.package]
@@ -8,6 +8,17 @@ version = "0.6.1"
 license = "MIT"
 authors = ["TechyCorp"]
 repository = "https://github.com/techycorp/nullius-maximus"
+
+# The one place each path crate is declared; members say `<name>.workspace = true`.
+[workspace.dependencies]
+nmax = { version = "=0.6.1", path = "crates/nmax" }
+nmax-core = { version = "=0.6.1", path = "crates/nmax-core" }
+nmax-fetch = { version = "=0.6.1", path = "crates/nmax-fetch" }
+nmax-html = { version = "=0.6.1", path = "crates/nmax-html" }
+nmax-macros = { version = "=0.6.1", path = "crates/nmax-macros" }
+nmax-source = { version = "=0.6.1", path = "crates/nmax-source" }
+# For tests only, never published: no version, so cargo drops it from what it publishes.
+nmax-test-support = { path = "crates/nmax-test-support" }
 
 [package]
 name = "nullius-maximus"
@@ -26,7 +37,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap = { version = "4.6.7", features = ["derive"] }
-nmax-core = { version = "=0.6.1", path = "crates/nmax-core" }
+nmax-core.workspace = true
 
 [dev-dependencies]
 assert_cmd = "2.2.2"

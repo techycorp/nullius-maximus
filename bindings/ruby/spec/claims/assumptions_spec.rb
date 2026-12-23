@@ -7,7 +7,7 @@
 # `.rspec`'s `--exclude-pattern` keeps it out of the main run, whose
 # in-process specs declare claims while their examples run, which nmax/rspec
 # refuses.
-require_relative "../../lib/nmax/rspec"
+require "nmax/rspec"
 
 # Relied on by the attempt counter's message, not by its safety: a retry
 # plugin that reruns a generated example fails it either way

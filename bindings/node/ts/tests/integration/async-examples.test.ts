@@ -6,8 +6,8 @@
 // with the vitest entry, so each claim registers `<name> > nmax_fast` here.
 import { describe, expect, it } from "vitest";
 
-import { claim, standIn, subject } from "../../src/index.js";
-import { runClaim } from "../../src/runner.js";
+import { claim, standIn, subject } from "#src/index.js";
+import { runClaim } from "#src/runner.js";
 
 type Response = { readonly status: number; readonly text: () => Promise<string> };
 

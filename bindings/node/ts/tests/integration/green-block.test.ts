@@ -6,8 +6,8 @@
 // around the generated test's body, given this test's own context.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { type Claim, claim, standIn, perturbation, runClaim, subject } from "../../src/runner.js";
-import { NmaxRed, tierTest } from "../../src/tier-test.js";
+import { type Claim, claim, standIn, perturbation, runClaim, subject } from "#src/runner.js";
+import { NmaxRed, tierTest } from "#src/tier-test.js";
 
 type Svc = { readonly status: number };
 

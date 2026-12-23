@@ -33,7 +33,7 @@
 //           not found".
 import { describe, expect, it } from "vitest";
 
-import { loadAddon } from "../../src/native.js";
+import { loadAddon } from "#src/native.js";
 import { ADDON_PATH } from "../support/test-addon.js";
 
 describe("the addon", () => {

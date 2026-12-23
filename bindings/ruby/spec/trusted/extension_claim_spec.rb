@@ -5,7 +5,7 @@ require "json"
 require "rbconfig"
 require "tmpdir"
 
-require_relative "../../lib/nmax/platform"
+require "nmax/platform"
 require_relative "../support/bounded_capture"
 
 # Claim:    Ruby 3.3.5, `require "nmax"` on a copy of bindings/ruby/lib holding the gate's build of

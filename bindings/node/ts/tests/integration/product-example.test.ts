@@ -7,8 +7,8 @@
 // "What this declares and runs" says of it.
 import { describe, expect, it } from "vitest";
 
-import { type ClausesRun, assumption, claim, standIn, perturbation, subject } from "../../src/index.js";
-import { claim as unregistered, runClaim } from "../../src/runner.js";
+import { type ClausesRun, assumption, claim, standIn, perturbation, subject } from "#src/index.js";
+import { claim as unregistered, runClaim } from "#src/runner.js";
 
 type Kind = "faithful" | "faithfulCached" | "alwaysOk" | "alwaysZero" | "denied" | "down";
 

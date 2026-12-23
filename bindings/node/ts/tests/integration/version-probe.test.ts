@@ -9,7 +9,7 @@
 // built: V4").
 import { describe, expect, it } from "vitest";
 
-import { type Claim, type Subject, type Version, claim, exact, standIn, perturbation, runClaim, subject } from "../../src/runner.js";
+import { type Claim, type Subject, type Version, claim, exact, standIn, perturbation, runClaim, subject } from "#src/runner.js";
 
 type Svc = { readonly id: number; readonly status: number } & Disposable;
 

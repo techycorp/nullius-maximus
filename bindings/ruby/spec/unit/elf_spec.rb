@@ -2,7 +2,7 @@
 
 require "tmpdir"
 
-require_relative "../../scripts/elf"
+require "scripts/elf"
 require_relative "../support/elf_fixture"
 
 # The Linux bundle's checks (P2's plan, 2.5), on fixture ELF files: it links

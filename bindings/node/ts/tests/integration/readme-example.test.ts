@@ -2,16 +2,16 @@
 // package's README.md (bindings/node/README.md), as a consumer writes it:
 // each one's ```ts block is this file's text between the two `readme example`
 // marker lines, exactly, with "@techycorp/nmax" where this file imports
-// "../../src/index.js" (the first tests check it). Its claim registers
+// "#src/index.js" (the first tests check it). Its claim registers
 // `known_address > nmax_fast` here; the last test runs it in both tiers.
 import { readFileSync } from "node:fs";
 import { describe, it } from "vitest";
 
-import { runClaim } from "../../src/runner.js";
+import { runClaim } from "#src/runner.js";
 
 // readme example: start
 import { expect } from "vitest";
-import { claim, standIn, subject } from "../../src/index.js";
+import { claim, standIn, subject } from "#src/index.js";
 
 type Geo = { readonly geocode: (address: string) => string };
 
@@ -54,7 +54,7 @@ describe("the READMEs' TypeScript example", () => {
   it.each(READMES)("$name's block must be this file's text, importing @techycorp/nmax", ({ url }) => {
     const blocks = tsBlocks(readFileSync(url, "utf8"));
     expect(blocks).toHaveLength(1);
-    const asHere = (blocks[0] ?? "").replace('from "@techycorp/nmax";', 'from "../../src/index.js";');
+    const asHere = (blocks[0] ?? "").replace('from "@techycorp/nmax";', 'from "#src/index.js";');
     expect(asHere).toBe(markedRegion(readFileSync(new URL(import.meta.url), "utf8")));
   });
 

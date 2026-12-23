@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../lib/nmax/platform"
+require "nmax/platform"
 
 # The platforms nmax builds a native extension for, and each one's bundle
 # (the archive's linux-gate plan, F3): the loader and the gem build

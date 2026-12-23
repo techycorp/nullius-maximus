@@ -10,7 +10,7 @@ module NativeSupport
   # nmax with its runner (`require "nmax/runner"`), so the specs' claims
   # have something to run them, as nmax requires of every claim.
   def load!
-    require_relative "../../lib/nmax/runner"
+    require "nmax/runner"
   end
 
   # What `block` raised (any Exception), or nil when it returned.

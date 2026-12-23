@@ -146,6 +146,10 @@ Run from this repository's root. Each recipe's comment in the `justfile` says wh
 
 ## Working conventions
 
+- Imports climb one level at most (`../x`, `super::x`); anything further is imported by name: `#src/…` in the
+  TypeScript tests (never in `ts/src`, which ships), `require "nmax/…"` or `"scripts/…"` in the specs, `crate::`, a
+  `[workspace.dependencies]` entry or `nmax_test_support` in Rust ([ADR 0009](docs/decisions/0009-imports-by-name-one-level-at-most.md),
+  imports by name). The gate's `scripts/imports-check` and ruff's TID252 refuse the rest.
 - Hangs: every test that spawns a process has a hard timeout that fails the test. A hang must turn into a red test,
   never a wait. `scripts/run-timed` (tested by `tests/run_timed.rs`) runs a command that can hang under a hard limit.
 - Executables in tests, under the [write/spawn lock](docs/glossary.md#writespawn-lock): write them only with

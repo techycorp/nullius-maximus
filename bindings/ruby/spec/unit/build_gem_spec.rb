@@ -2,7 +2,7 @@
 
 require "tmpdir"
 
-require_relative "../../scripts/build-gem"
+require "scripts/build-gem"
 
 # The gem build compiles each ABI into lib/nmax/nmax.bundle and build.json, the local build's own files;
 # afterwards the tree holds what it held before.

@@ -7,7 +7,7 @@
 # (the URL rules, and git asked whether tokio is this repo) runs in the gate's
 # `rspec spec/claims`; `nmax_real` fetches from GitHub in `just real`, under
 # nmax-real-guard.
-require_relative "../../lib/nmax/rspec"
+require "nmax/rspec"
 
 module GithubClaims
   SHA = "d64421a1fcd56d17b6a6347935246fbd22052b74"

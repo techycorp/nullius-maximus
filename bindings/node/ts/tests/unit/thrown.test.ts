@@ -6,7 +6,7 @@ import { runInNewContext } from "node:vm";
 
 import { describe, expect, it } from "vitest";
 
-import { causeOf, isAssertionError, placeOf, siteHere } from "../../src/thrown.js";
+import { causeOf, isAssertionError, placeOf, siteHere } from "#src/thrown.js";
 
 const thrownBy = (f: () => unknown): unknown => {
   try {

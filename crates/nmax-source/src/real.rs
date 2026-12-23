@@ -130,17 +130,13 @@ pub fn real_cancellable(
 }
 
 #[cfg(test)]
-#[path = "../../nmax-fetch/tests/server/mod.rs"]
-mod server;
-
-#[cfg(test)]
 mod tests {
     use std::time::Duration;
 
     use nmax_core::quote::{GitHubFile, Schemes, Url, source_url};
     use nmax_fetch::Config;
+    use nmax_test_support::server::{Server, ok, status};
 
-    use super::server::{Server, ok, status};
     use super::*;
 
     fn local() -> Fetcher {

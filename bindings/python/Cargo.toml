@@ -17,10 +17,10 @@ crate-type = ["cdylib"]
 local-network = []
 
 [dependencies]
-nmax-core = { version = "=0.6.1", path = "../../crates/nmax-core" }
-nmax-fetch = { version = "=0.6.1", path = "../../crates/nmax-fetch" }
-nmax-source = { version = "=0.6.1", path = "../../crates/nmax-source", features = ["fetch"] }
+nmax-core.workspace = true
+nmax-fetch.workspace = true
+nmax-source = { workspace = true, features = ["fetch"] }
 pyo3 = { version = "=0.28.2", features = ["abi3-py310", "extension-module"] }
 
 [build-dependencies]
-nmax-source = { version = "=0.6.1", path = "../../crates/nmax-source" }
+nmax-source.workspace = true

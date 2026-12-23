@@ -22,7 +22,7 @@
 //           prefix ("expected 'binding: nmax: run table: …' to be …").
 import { describe, expect, it } from "vitest";
 
-import { type Binding, binding } from "../../src/native.js";
+import { type Binding, binding } from "#src/native.js";
 
 const ROW: Binding.RealRow = { claim: "c0", clause: "k0", outcome: "pass" };
 const table = (real: Binding.RealRow[]): Binding.RunTable => ({ standIn: [], unreachable: [], real, ctl: [], proc: [] });

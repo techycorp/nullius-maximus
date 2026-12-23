@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-require_relative "../../lib/nmax/thrown"
-require_relative "../../lib/nmax/config"
+require "nmax/thrown"
+require "nmax/config"
 require_relative "../support/child_rspec"
 
 # The texts made in Ruby about a raised exception, and how the runner sorts

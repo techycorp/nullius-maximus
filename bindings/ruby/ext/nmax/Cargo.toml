@@ -12,9 +12,9 @@ crate-type = ["cdylib"]
 
 [dependencies]
 magnus = "0.8.2"
-nmax-core = { version = "=0.6.1", path = "../../../../crates/nmax-core" }
-nmax-fetch = { version = "=0.6.1", path = "../../../../crates/nmax-fetch" }
-nmax-source = { version = "=0.6.1", path = "../../../../crates/nmax-source", features = ["fetch"] }
+nmax-core.workspace = true
+nmax-fetch.workspace = true
+nmax-source = { workspace = true, features = ["fetch"] }
 rb-sys = { version = "0.9.126", features = ["stable-api-compiled-fallback"] }
 
 [features]

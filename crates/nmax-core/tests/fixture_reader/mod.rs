@@ -19,8 +19,8 @@ pub type Read<T> = Result<T, String>;
 
 /// `spec/lean/fixtures/<name>`.
 pub fn fixture_path(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../spec/lean/fixtures")
+    nmax_test_support::repo_root()
+        .join("spec/lean/fixtures")
         .join(name)
 }
 

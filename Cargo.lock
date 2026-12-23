@@ -537,12 +537,14 @@ dependencies = [
  "nmax-fetch",
  "nmax-macros",
  "nmax-source",
+ "nmax-test-support",
 ]
 
 [[package]]
 name = "nmax-core"
 version = "0.6.1"
 dependencies = [
+ "nmax-test-support",
  "serde_json",
  "unicode-normalization",
 ]
@@ -552,6 +554,7 @@ name = "nmax-fetch"
 version = "0.6.1"
 dependencies = [
  "nmax-core",
+ "nmax-test-support",
  "rustls",
  "ureq",
 ]
@@ -609,7 +612,12 @@ dependencies = [
  "nmax-core",
  "nmax-fetch",
  "nmax-html",
+ "nmax-test-support",
 ]
+
+[[package]]
+name = "nmax-test-support"
+version = "0.6.1"
 
 [[package]]
 name = "nohash-hasher"

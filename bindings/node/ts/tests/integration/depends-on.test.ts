@@ -5,7 +5,7 @@
 // assumption is shown as what it is, never as evidence.
 import { describe, expect, it } from "vitest";
 
-import { type Assumption, type Claim, assumption, claim, standIn, runClaim, subject } from "../../src/runner.js";
+import { type Assumption, type Claim, assumption, claim, standIn, runClaim, subject } from "#src/runner.js";
 
 type Geo = { readonly answer: (q: string) => string };
 

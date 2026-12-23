@@ -6,7 +6,7 @@
 // `nmax_real` fetches from GitHub in `just real` (vitest.real.config.ts,
 // under nmax-real-guard).
 // Imported from the committed ts/dist, as a consumer runs it.
-import { exact, source } from "../../dist/index.js";
+import { exact, source } from "#dist/index.js";
 
 const SHA = "d64421a1fcd56d17b6a6347935246fbd22052b74";
 const ONESHOT = `https://github.com/tokio-rs/tokio/blob/${SHA}/tokio/src/sync/oneshot.rs`;

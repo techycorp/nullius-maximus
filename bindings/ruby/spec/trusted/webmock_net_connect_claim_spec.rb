@@ -2,7 +2,7 @@
 
 require "net/http"
 require_relative "../support/local_http"
-require_relative "../../lib/nmax/webmock_state"
+require "nmax/webmock_state"
 
 # How webmock's net connect setting is read and put back, as nmax's real
 # tier relies on it (the archive's ruby-wrapper plan, "Strict mode",

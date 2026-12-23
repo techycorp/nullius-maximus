@@ -2,15 +2,13 @@
 //! response rules, the read timeout and the cache. Trusted base (Decision
 //! 28): plain tests of the HTTP client under our policy.
 
-mod server;
-
 use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::Duration;
 
 use nmax_core::quote::{FetchError, Kind, Page, Schemes, Url};
 use nmax_fetch::{Config, Fetcher};
-use server::{Reply, Server, ok, status};
+use nmax_test_support::server::{Reply, Request, Server, ok, status};
 
 fn local() -> Config {
     Config {
@@ -92,7 +90,7 @@ fn a_status_other_than_200_fails_with_it() {
 }
 
 /// `/r/<n>` redirects to `/r/<n-1>`; `/r/0` answers.
-fn chain(r: &server::Request) -> Reply {
+fn chain(r: &Request) -> Reply {
     match r
         .path
         .strip_prefix("/r/")

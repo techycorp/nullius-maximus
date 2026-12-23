@@ -4,8 +4,6 @@
 //! local test server, made with the git CLI (the claims in `git.rs` record
 //! the git behaviour this relies on).
 
-#[path = "../../nmax-fetch/tests/server/mod.rs"]
-mod server;
 mod tempgit;
 
 use std::time::Duration;
@@ -13,7 +11,7 @@ use std::time::Duration;
 use nmax::{Failure, Source, SourceDecl, SourceError, run_source_fast_with, run_source_with};
 use nmax_core::quote::Schemes;
 use nmax_fetch::{Config, Fetcher};
-use server::{Server, ok, status};
+use nmax_test_support::server::{Server, ok, status};
 use tempgit::{Temp, command, git};
 
 fn local() -> Fetcher {

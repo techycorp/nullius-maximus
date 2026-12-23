@@ -2,7 +2,7 @@
 
 require "tmpdir"
 
-require_relative "../../scripts/path_check"
+require "scripts/path_check"
 
 # PathCheck (scripts/path_check.rb): the repo's scripts/path-check from Ruby,
 # for the gem build's and the repack's bundles.

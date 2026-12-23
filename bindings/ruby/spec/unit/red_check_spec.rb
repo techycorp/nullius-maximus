@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../scripts/red-check"
+require "scripts/red-check"
 
 # scripts/red-check.rb's logic (no I/O): the corpus's `expect:`, `never:`
 # and `green:` lines, the corpus's own problems, and the verdict on one

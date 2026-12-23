@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#src/*.js": "./src/*.ts",
+    "#dist/*.js": "./dist/*.js",
+    "#native/*.js": "./native/*.d.ts"
+  }
+}

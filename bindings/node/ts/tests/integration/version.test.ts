@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { binding } from "../../src/native.js";
+import { binding } from "#src/native.js";
 
 const json = (relative: string): Record<string, unknown> =>
   JSON.parse(readFileSync(new URL(relative, import.meta.url), "utf8")) as Record<string, unknown>;

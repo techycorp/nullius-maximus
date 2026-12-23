@@ -18,8 +18,8 @@ imports from coming back?
 ## Decision Outcome
 
 Chosen option: "Names from files that never ship, shared Rust test helpers in an unpublished crate, and one check script
-for the languages here without a linter that covers imports", because the published manifests and file lists then stay
-as they were, and the check needs no new dependency.
+for the languages here without a linter that covers imports", because the npm package then stays
+byte for byte the same, the crates keep their file lists and dependencies, and the check needs no new dependency.
 
 * TypeScript: the tests import `#src/`, `#dist/` and `#native/`, from the unpublished `bindings/node/ts/package.json`.
   Code under `ts/src`, which ships as `ts/dist`, must not use them; the check refuses it.

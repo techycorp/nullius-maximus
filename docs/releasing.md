@@ -106,8 +106,8 @@ only, so check too that a run of `.github/workflows/slow-tiers.yml` on the relea
 
    There is no bump command; the version is edited by hand, then the generated files follow:
 
-   - Edit the version, and every `=<old version>` path dependency, in `Cargo.toml`, `crates/*/Cargo.toml`,
-     `bindings/node/Cargo.toml`, `bindings/python/Cargo.toml` and `bindings/ruby/ext/nmax/Cargo.toml`.
+   - Edit the version in `Cargo.toml` (`[workspace.package]`) and `bindings/ruby/ext/nmax/Cargo.toml`, and every
+     `=<old version>` in the two `[workspace.dependencies]` tables, `Cargo.toml`'s and `bindings/ruby/Cargo.toml`'s.
    - Edit the version in `bindings/node/package.json`, each `bindings/node/npm/*/package.json`,
      `bindings/ruby/lib/nmax/version.rb` and the `techycorp-nmax` line of `bindings/ruby/Gemfile.lock`.
    - Update both Cargo lockfiles, then the `THIRD-PARTY-NOTICES` files (they list nmax's own crates by version), and

@@ -379,7 +379,7 @@ fn version_check_must_name_a_version_on_a_path_dependency_that_is_never_publishe
             "support = { path",
             "support = { version = \"=0.6.0\", path",
         )],
-        "version-check: Cargo.toml: workspace.dependencies.support is \"=0.6.0\", not missing: \
+        "version-check: Cargo.toml: workspace.dependencies.support is \"=0.6.0\", but must have no version: \
          crates/support is never published",
     );
 }

@@ -4,7 +4,7 @@
 //    the root package's) own `package.version` when it doesn't inherit it;
 //  - bindings/ruby/ext/nmax/Cargo.toml's own version (the Ruby workspace's
 //    other member is a test fixture, versioned on its own);
-//  - every path dependency in those manifests (target-specific ones) and in
+//  - every path dependency in those manifests (target-specific ones included) and in
 //    both workspaces' [workspace.dependencies] (the root's and
 //    bindings/ruby/Cargo.toml's), as exactly "=V"; on a crate that is never
 //    published (`publish = false`), no version at all: cargo drops a
@@ -76,7 +76,7 @@ const pins = await Promise.all(
     allPathDeps(m).map(async ([place, dep]) => {
       const crate = join(dirname(file), dep.path);
       const wanted = (await neverPublished(crate)) ? undefined : JSON.stringify(`=${v}`);
-      return [`${file}: ${place}`, JSON.stringify(dep.version), wanted, `missing: ${crate} is never published`];
+      return [`${file}: ${place}`, JSON.stringify(dep.version), wanted, `but must have no version: ${crate} is never published`];
     }),
   ),
 );
@@ -125,7 +125,7 @@ const wrong = [
   ...(platforms.length > 0 ? [] : [`${NPM_PLATFORMS}: no platform packages`]),
   ...checks
     .filter(([, found, wanted]) => found !== wanted)
-    .map(([place, found, wanted, absence]) => `${place} is ${found ?? "missing"}, not ${wanted ?? absence}`),
+    .map(([place, found, wanted, absence]) => `${place} is ${found ?? "missing"}, ${wanted === undefined ? absence : `not ${wanted}`}`),
   ...absent,
   ...(changelog ? [] : [`CHANGELOG.md: no "${section}" section`]),
 ];

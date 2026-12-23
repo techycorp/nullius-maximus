@@ -6,5 +6,5 @@
 # `answers_are_stateless nmax_assumption` shows its report, counted by the
 # gate's ratchet (bindings/ruby/nmax-assumptions). What §5 says of each claim is checked
 # in spec/integration/product_example_spec.rb.
-require_relative "../../lib/nmax/rspec"
+require "nmax/rspec"
 require_relative "../support/product_example"

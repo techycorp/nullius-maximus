@@ -4,8 +4,8 @@ require "fileutils"
 require "json"
 require "tmpdir"
 
-require_relative "../../lib/nmax/version"
-require_relative "../../lib/nmax/loader"
+require "nmax/version"
+require "nmax/loader"
 
 # The loader's choices and refusals (the archive's ruby-wrapper plan,
 # "Packaging", RB0), with every input injected: no native code loads here.

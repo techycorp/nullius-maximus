@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../../lib/nmax/config"
+require "nmax/config"
 
 # NMAX_REAL (writer's call 5): unset, "" or "1" accepted, anything else
 # refused with its value, so a typo can't silently drop the real tier.

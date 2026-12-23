@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 import { expect, it } from "vitest";
 
-import { hereNow, targetFor } from "../../src/platform.js";
+import { hereNow, targetFor } from "#src/platform.js";
 import { BUILD_JSON_PATH } from "../support/test-addon.js";
 
 it("build-addon must record the platform it built for in build.json", () => {

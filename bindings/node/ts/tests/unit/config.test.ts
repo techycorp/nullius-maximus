@@ -4,7 +4,7 @@
 // environment: ours plus its own variables.
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { childEnvironment, guardReportPath, realTier } from "../../src/config.js";
+import { childEnvironment, guardReportPath, realTier } from "#src/config.js";
 
 describe("NMAX_REAL", () => {
   it.each([

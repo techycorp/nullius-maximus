@@ -13,8 +13,8 @@ import assert from "node:assert";
 
 import { describe, expect, it } from "vitest";
 
-import type { Binding } from "../../src/native.js";
-import { type Claim, type StandIn, claim, standIn, runClaim, subject } from "../../src/runner.js";
+import type { Binding } from "#src/native.js";
+import { type Claim, type StandIn, claim, standIn, runClaim, subject } from "#src/runner.js";
 import { onRuntime } from "../support/runtime.js";
 import { strictNumber } from "../support/toy-lib.js";
 

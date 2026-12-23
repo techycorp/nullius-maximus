@@ -4,7 +4,7 @@
 // of references no declaration of JS objects can make, are printed and pinned.
 import { describe, expect, it } from "vitest";
 
-import { binding } from "../../src/native.js";
+import { binding } from "#src/native.js";
 import {
   type FixtureModel,
   type ValidateFile,

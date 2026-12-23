@@ -1,0 +1,202 @@
+#!/usr/bin/env bun
+// Usage: scripts/imports-check
+//
+// Refuses an import that climbs two levels or more (`../../x`,
+// `super::super::x`) in the current repo's files, read from its root whatever
+// the working directory: the tracked ones and the new ones git doesn't ignore.
+// One level (`../x`, `super::x`) passes; anything further away is imported by
+// name. What counts as an import, by file:
+//  - TypeScript and JavaScript (by extension, or a script whose first line
+//    runs bun or node): `from`, `import`, `import()`, `require()` and
+//    vitest's `vi.*()`, type imports included;
+//  - Ruby (*.rb, *.gemspec, Rakefile, Gemfile, a ruby script):
+//    `require_relative`, and `require`, `load` or `autoload` of a path, one
+//    built with File.expand_path or File.join included;
+//  - Rust: a `super::super` path, `#[path]`, `include!`, `include_str!` and
+//    `include_bytes!`, and a climb from CARGO_MANIFEST_DIR in one statement;
+//    comments and strings aren't read;
+//  - Cargo.toml: a dependency's or a target's `path`. Not
+//    [workspace.dependencies]: that table is where a path crate gets the name
+//    its workspace's members use.
+// Refuses a `#` alias too in the npm package's code (SHIPPED): the names come
+// from bindings/node/ts/package.json, which doesn't ship.
+// Not read: a path that imports nothing (`new URL`, File.expand_path alone, a
+// tsconfig's `extends`), and Python, whose relative imports ruff refuses
+// (TID252, bindings/python/pyproject.toml).
+// ALLOWED holds the exceptions. Names each import on stderr and exits 1; exits
+// 2 when git can't list the files or a Cargo.toml can't be parsed. Tested by
+// tests/imports_check.rs.
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { basename, extname, join } from "node:path";
+
+type Language = "ts" | "ruby" | "rust" | "cargo";
+/** An import that climbs: its place in the file (`:<line>`, or `: <table>`), what it names, and how far up. */
+type Climb = { readonly place: string; readonly target: string; readonly levels: number };
+
+/** The deep imports that stay, `<file> <target>`: the binding map is compiled into each binding's crate
+ * against that crate's own DTO types, which a library crate couldn't name. */
+const ALLOWED: ReadonlyArray<readonly [file: string, target: string]> = [
+  ["bindings/node/src/map.rs", "../../shared/map.rs"],
+  ["bindings/python/src/map.rs", "../../shared/map.rs"],
+];
+
+/** The npm package's code: ts/src, which ships as ts/dist. */
+const SHIPPED = /^bindings\/node\/ts\/(?:src|dist)\//;
+
+const HINTS: Readonly<Record<Language, string>> = {
+  ts: "use a package.json `imports` alias (#src/...)",
+  ruby: "require it by its name on the load path",
+  rust: "use crate::, the crate's name, or nmax_test_support",
+  cargo: "declare it in [workspace.dependencies] and use `workspace = true`",
+};
+
+const fail = (message: string): never => {
+  console.error(`imports-check: ${message}`);
+  process.exit(2);
+};
+
+/** How many levels above its start `path` reaches. */
+const levelsUp = (path: string): number => {
+  let depth = 0;
+  let lowest = 0;
+  for (const part of path.split("/")) {
+    if (part === "..") lowest = Math.min(lowest, --depth);
+    else if (part !== "" && part !== ".") depth++;
+  }
+  return -lowest;
+};
+
+const lineOf = (text: string, index: number): string => `:${text.slice(0, index).split("\n").length}`;
+const blank = (text: string): string => text.replace(/[^\n]/g, " ");
+const literals = (text: string): string[] => [...text.matchAll(/(["'])([^"'\n]*)\1/g)].map((m) => m[2]);
+
+const TS_IMPORT = /\b(?:from|import|(?:import|require(?:\.resolve)?|vi\.\w+)\s*\()\s*(["'`])([^"'`\n]*)\1/g;
+const tsClimbs = (text: string): Climb[] =>
+  [...text.matchAll(TS_IMPORT)].map((m) => ({
+    place: lineOf(text, m.index + m[0].length),
+    target: m[2],
+    levels: levelsUp(m[2]),
+  }));
+
+const shippedAliases = (file: string, text: string): string[] =>
+  [...text.matchAll(TS_IMPORT)]
+    .filter((m) => m[2].startsWith("#"))
+    .map((m) => `${file}${lineOf(text, m.index + m[0].length)}: ships, but imports ${m[2]}, which only this repo resolves; use a relative path`);
+
+const RUBY_REQUIRE =
+  /\b(?:require_relative|require|load|autoload\s*\(?\s*:\w+\s*,)\s*\(?\s*(?:File\.(?:expand_path|join)\s*\(([^)]*)\)|(["'][^"'\n]*["']))/g;
+const rubyClimbs = (text: string): Climb[] =>
+  [...text.matchAll(RUBY_REQUIRE)].map((m) => {
+    const target = literals(m[1] ?? m[2]).join("/");
+    return { place: lineOf(text, m.index), target, levels: levelsUp(target) };
+  });
+
+const RUST_TEXT = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|\br(#*)"[\s\S]*?"\1|"(?:\\[\s\S]|[^"\\])*"|'(?:\\.|[^'\\\n])'/g;
+const SUPERS = /\bsuper\s*::\s*(?:\{[^{}]*)?\bsuper\b(?:\s*::\s*super\b)*/g;
+const RUST_FILE = /#\[(?:cfg_attr\([^\]]*?)?\bpath\s*=\s*"([^"]*)"|\binclude(?:_str|_bytes)?!\s*[([{]\s*"([^"]*)"/g;
+const MANIFEST_DIR = /\b(?:env!|var|var_os)\s*\(\s*"CARGO_MANIFEST_DIR"\s*\)([^;{}]*)/g;
+const rustClimbs = (text: string): Climb[] => {
+  // The same text, every index kept: without its comments, and without its strings too.
+  const code = text.replace(RUST_TEXT, (t) => (t.startsWith("/") ? blank(t) : t));
+  const bare = text.replace(RUST_TEXT, blank);
+  const inCode = (m: RegExpMatchArray): boolean => bare[m.index as number] !== " ";
+  return [
+    ...[...bare.matchAll(SUPERS)].map((m) => {
+      const target = m[0].replace(/\s+/g, "");
+      return { place: lineOf(text, m.index), target, levels: target.split("super").length - 1 };
+    }),
+    ...[...code.matchAll(RUST_FILE)].filter(inCode).map((m) => {
+      const target = m[1] ?? m[2];
+      return { place: lineOf(text, m.index), target, levels: levelsUp(target) };
+    }),
+    ...[...code.matchAll(MANIFEST_DIR)].filter(inCode).map((m) => {
+      const target = literals(m[1]).filter((l) => /^\/?\.\.(\/|$)/.test(l)).join("/");
+      return { place: lineOf(text, m.index), target, levels: levelsUp(target) };
+    }),
+  ];
+};
+
+type Table = Readonly<Record<string, unknown>>;
+const isTable = (value: unknown): value is Table => typeof value === "object" && value !== null && !Array.isArray(value);
+const entries = (value: unknown): Array<[string, unknown]> => (isTable(value) ? Object.entries(value) : []);
+const pathOf = (value: unknown): string => (isTable(value) && typeof value.path === "string" ? value.path : "");
+
+const cargoClimbs = (text: string): Climb[] => {
+  const manifest = Bun.TOML.parse(text) as Table;
+  const dependencies = (prefix: string, scope: unknown): Array<[string, string]> =>
+    ["dependencies", "dev-dependencies", "build-dependencies"].flatMap((table) =>
+      entries(isTable(scope) ? scope[table] : undefined).map(([name, dep]): [string, string] => [`${prefix}${table}.${name}`, pathOf(dep)]),
+    );
+  const targets = ["bin", "test", "bench", "example"].flatMap((kind) =>
+    (Array.isArray(manifest[kind]) ? manifest[kind] : []).map((t: Table): [string, string] => [`${kind}.${String(t.name)}`, pathOf(t)]),
+  );
+  return [
+    ...dependencies("", manifest),
+    ...entries(manifest.target).flatMap(([cfg, scope]) => dependencies(`target.${cfg}.`, scope)),
+    ["lib", pathOf(manifest.lib)] as const,
+    ...targets,
+  ].map(([place, target]) => ({ place: `: ${place}`, target, levels: levelsUp(target) }));
+};
+
+const CLIMBS: Readonly<Record<Language, (text: string) => Climb[]>> = {
+  ts: tsClimbs,
+  ruby: rubyClimbs,
+  rust: rustClimbs,
+  cargo: cargoClimbs,
+};
+
+const languageOf = (file: string, text: () => string): Language | undefined => {
+  const name = basename(file);
+  if (name === "Cargo.toml") return "cargo";
+  if (/\.(?:[cm]?[jt]s|[jt]sx)$/.test(name)) return "ts";
+  if (/\.(?:rb|gemspec|rake)$|^(?:Rakefile|Gemfile)$/.test(name)) return "ruby";
+  if (name.endsWith(".rs")) return "rust";
+  if (extname(name) !== "") return undefined;
+  const shebang = /^#!.*\b(bun|node|ruby)\b/.exec(text())?.[1];
+  return shebang === undefined ? undefined : shebang === "ruby" ? "ruby" : "ts";
+};
+
+const git = (...args: string[]): string =>
+  execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
+const listed = ((): { root: string; files: string[] } => {
+  try {
+    const root = git("rev-parse", "--show-toplevel").replace(/\n$/, "");
+    process.chdir(root);
+    return { root, files: git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0").filter(Boolean).sort() };
+  } catch {
+    return fail("git ls-files failed (not in a git repo?)");
+  }
+})();
+
+const allowed = (file: string, target: string): boolean => ALLOWED.some(([f, t]) => f === file && t === target);
+
+const problemsOf = (file: string): string[] => {
+  const path = join(listed.root, file);
+  // Gone from the working tree, or a submodule's directory.
+  if (!existsSync(path) || !statSync(path).isFile()) return [];
+  let read: string | undefined;
+  const text = (): string => (read ??= readFileSync(path, "utf8"));
+  const language = languageOf(file, text);
+  if (language === undefined) return [];
+  const climbs = ((): Climb[] => {
+    try {
+      return CLIMBS[language](text());
+    } catch (e) {
+      return fail(`can't read ${file}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  })().filter((c) => c.levels >= 2);
+  return [
+    ...(SHIPPED.test(file) && language === "ts" ? shippedAliases(file, text()) : []),
+    ...climbs
+      .filter((c) => !allowed(file, c.target))
+      .map((c) => `${file}${c.place}: climbs ${c.levels} levels (${c.target}); ${HINTS[language]}`),
+    ...ALLOWED.filter(([f, t]) => f === file && !climbs.some((c) => c.target === t)).map(
+      ([, t]) => `${file} no longer imports ${t}: drop it from ALLOWED`,
+    ),
+  ];
+};
+
+const problems = [...new Set(listed.files)].flatMap(problemsOf);
+for (const problem of problems) console.error(`imports-check: ${problem}`);
+process.exit(problems.length > 0 ? 1 : 0);

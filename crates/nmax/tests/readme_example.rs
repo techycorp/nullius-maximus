@@ -75,8 +75,9 @@ fn marked_region(source: &str) -> &str {
 
 #[test]
 fn the_readme_must_show_this_files_example_verbatim() {
-    let readme = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../README.md"));
-    let blocks = rust_blocks(readme);
+    let readme = std::fs::read_to_string(nmax_test_support::repo_root().join("README.md"))
+        .expect("read the repository's README.md");
+    let blocks = rust_blocks(&readme);
     assert_eq!(blocks.len(), 1, "README.md must have one ```rust block");
     assert_eq!(
         blocks[0],

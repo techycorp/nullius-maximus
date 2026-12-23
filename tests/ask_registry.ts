@@ -5,11 +5,11 @@
 // environment passed to `url` is empty, so NMAX_RELEASE_TEST_BASE can't
 // redirect it.
 //
-// Usage: bun ask.ts <registry> <name> <version> [platform|file] [--empty-user-agent]
+// Usage: bun tests/ask_registry.ts <registry> <name> <version> [platform|file] [--empty-user-agent]
 // Prints the status, then for a PyPI 200 each file name the version JSON
 // lists, one per line. Exits 1, naming the reason, when there is no answer.
 
-import { artifact, get, pypiFiles, url, USER_AGENT } from "../../../../scripts/release/registry.ts";
+import { artifact, get, pypiFiles, url, USER_AGENT } from "../scripts/release/registry.ts";
 
 const args = process.argv.slice(2);
 const emptyUserAgent = args.includes("--empty-user-agent");

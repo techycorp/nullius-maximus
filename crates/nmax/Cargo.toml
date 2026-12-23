@@ -10,10 +10,13 @@ readme = "README.md"
 exclude = ["tests/", "package-files.txt"]
 
 [dependencies]
-nmax-core = { version = "=0.6.1", path = "../nmax-core" }
-nmax-fetch = { version = "=0.6.1", path = "../nmax-fetch", optional = true }
-nmax-macros = { version = "=0.6.1", path = "../nmax-macros" }
-nmax-source = { version = "=0.6.1", path = "../nmax-source" }
+nmax-core.workspace = true
+nmax-fetch = { workspace = true, optional = true }
+nmax-macros.workspace = true
+nmax-source.workspace = true
+
+[dev-dependencies]
+nmax-test-support.workspace = true
 
 [features]
 # the real tier of the example claims in tests/ (Q45)

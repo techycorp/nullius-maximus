@@ -1,7 +1,7 @@
 //! `scripts/version-check V [root]`: every place that states nmax's version
 //! states V (P2's plan, 2.1): the root workspace's version and each member's,
-//! the Ruby extension's own version, every path dependency's `=V`, both
-//! lockfiles' entries for those crates (each of which must be there),
+//! the Ruby extension's own version, every path dependency's `=V` (none on a
+//! crate that is never published), both lockfiles' entries for those crates (each of which must be there),
 //! Gemfile.lock's entry for the gem, the npm package, `Nmax::VERSION` and a
 //! CHANGELOG section. Runs on a small fixture tree laid out like the repo, one
 //! fault per case, so each kind of drift is seen to be named.
@@ -15,7 +15,7 @@ const GOOD: &[(&str, &str)] = &[
     (
         "Cargo.toml",
         r#"[workspace]
-members = ["crates/a", "crates/b"]
+members = ["crates/a", "crates/b", "crates/support"]
 exclude = ["bindings/ruby"]
 
 [workspace.package]
@@ -27,6 +27,7 @@ version.workspace = true
 
 [workspace.dependencies]
 b = { version = "=0.6.0", path = "crates/b" }
+support = { path = "crates/support" }
 
 [dependencies]
 a = { version = "=0.6.0", path = "crates/a" }
@@ -54,12 +55,24 @@ version.workspace = true
 
 [dev-dependencies]
 a = { version = "=0.6.0", path = "../a" }
+support.workspace = true
+"#,
+    ),
+    (
+        "crates/support/Cargo.toml",
+        r#"[package]
+name = "support"
+version.workspace = true
+publish = false
 "#,
     ),
     (
         "bindings/ruby/Cargo.toml",
         r#"[workspace]
 members = ["ext/nmax"]
+
+[workspace.dependencies]
+b = { version = "=0.6.0", path = "../../crates/b" }
 "#,
     ),
     (
@@ -70,6 +83,7 @@ version = "0.6.0"
 
 [dependencies]
 a = { version = "=0.6.0", path = "../../../../crates/a" }
+b.workspace = true
 "#,
     ),
     (
@@ -91,6 +105,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 
 [[package]]
 name = "root"
+version = "0.6.0"
+
+[[package]]
+name = "support"
 version = "0.6.0"
 "#,
     ),
@@ -183,7 +201,7 @@ fn version_check_must_pass_a_tree_that_states_v_everywhere() {
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "version-check: ok (0.6.0 in 20 places)\n"
+        "version-check: ok (0.6.0 in 23 places)\n"
     );
     assert_eq!(stderr(&out), "");
 }
@@ -335,6 +353,37 @@ fn version_check_must_name_a_workspace_dependency_not_pinned_to_exactly_v() {
     );
 }
 
+/// The Ruby workspace is apart from the root's, so its extension takes its
+/// pins from a table of its own.
+#[test]
+fn version_check_must_name_a_ruby_workspace_dependency_not_pinned_to_exactly_v() {
+    refused(
+        "ruby-workspace-dep",
+        &[(
+            "bindings/ruby/Cargo.toml",
+            "b = { version = \"=0.6.0\"",
+            "b = { version = \"0.5.0\"",
+        )],
+        "version-check: bindings/ruby/Cargo.toml: workspace.dependencies.b is \"0.5.0\", not \"=0.6.0\"",
+    );
+}
+
+/// cargo drops a dev-dependency given by path alone from what it publishes;
+/// with a version it would look for the unpublished crate on crates.io.
+#[test]
+fn version_check_must_name_a_version_on_a_path_dependency_that_is_never_published() {
+    refused(
+        "unpublished-dep",
+        &[(
+            "Cargo.toml",
+            "support = { path",
+            "support = { version = \"=0.6.0\", path",
+        )],
+        "version-check: Cargo.toml: workspace.dependencies.support is \"=0.6.0\", but must have no version: \
+         crates/support is never published",
+    );
+}
+
 #[test]
 fn version_check_must_name_a_target_specific_path_dependency_by_its_table() {
     refused(
@@ -368,7 +417,7 @@ fn version_check_must_refuse_an_empty_members_list() {
         "no-members",
         &[(
             "Cargo.toml",
-            "members = [\"crates/a\", \"crates/b\"]",
+            "members = [\"crates/a\", \"crates/b\", \"crates/support\"]",
             "members = []",
         )],
         "version-check: Cargo.toml: workspace.members is empty",

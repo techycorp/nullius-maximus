@@ -4,17 +4,18 @@
 //! RubyGems for an exact platform and PyPI for one file of a version, and
 //! always send a User-Agent. The fast tier runs on stand-ins in `just check`;
 //! the real tier asks the live registries in `just real`, through
-//! `tests/registries/ask.ts`, which makes the request with the scripts' own
-//! URL and GET (scripts/release/registry.ts, Bun's fetch).
+//! `tests/ask_registry.ts` at the repository's root, which makes the request
+//! with the scripts' own URL and GET (scripts/release/registry.ts, Bun's
+//! fetch).
 //!
 //! nmax's own packages aren't published yet, so each claim asks about one
 //! pinned, long-published package of the registry, and about version
 //! 999.0.0 of it, which none has.
 
-use std::path::Path;
 use std::process::Command;
 
 use nmax::{asserting, claim, clause, stand_in};
+use nmax_test_support::repo_root;
 
 /// Which User-Agent a request carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,9 +102,9 @@ const MATURIN_FILES: [&str; 13] = [
     "maturin-1.9.0.tar.gz",
 ];
 
-/// The live registries, each request made by `ask.ts` under Bun.
+/// The live registries, each request made by `tests/ask_registry.ts` under Bun.
 fn real_ask(a: Ask) -> Result<Answer, String> {
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/registries/ask.ts");
+    let script = repo_root().join("tests/ask_registry.ts");
     let mut cmd = Command::new("bun");
     cmd.arg(script).args([a.registry, a.name, a.version]);
     if let Some(key) = a.key {
@@ -123,7 +124,7 @@ fn real_ask(a: Ask) -> Result<Answer, String> {
     let status = lines
         .next()
         .and_then(|l| l.parse().ok())
-        .ok_or_else(|| format!("ask.ts printed no status: {stdout:?}"))?;
+        .ok_or_else(|| format!("ask_registry.ts printed no status: {stdout:?}"))?;
     Ok(Answer {
         status,
         files: lines.map(str::to_owned).collect(),

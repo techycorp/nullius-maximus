@@ -2,8 +2,8 @@
 
 require "tmpdir"
 
-require_relative "../../scripts/gem_build"
-require_relative "../../scripts/path_check"
+require "scripts/gem_build"
+require "scripts/path_check"
 require_relative "../support/bounded_capture"
 
 # The build checks on each bundle (the archive's ruby-wrapper plan,

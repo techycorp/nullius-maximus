@@ -5,8 +5,8 @@ require "json"
 require "rbconfig"
 require "tmpdir"
 
-require_relative "../../lib/nmax/platform"
-require_relative "../../lib/nmax/version"
+require "nmax/platform"
+require "nmax/version"
 require_relative "../support/bounded_capture"
 
 # `require "nmax"` on copies of the local build's lib/ (the gate's compile:

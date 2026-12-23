@@ -6,7 +6,7 @@ require "rbconfig"
 require "rubygems/package"
 require "tmpdir"
 
-require_relative "../../lib/nmax/version"
+require "nmax/version"
 require_relative "../support/bounded_capture"
 require_relative "../support/elf_fixture"
 require_relative "../support/gem_checks"

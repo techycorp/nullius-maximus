@@ -1,0 +1,7 @@
+[package]
+name = "nmax-test-support"
+version.workspace = true
+edition = "2024"
+publish = false
+license.workspace = true
+authors.workspace = true

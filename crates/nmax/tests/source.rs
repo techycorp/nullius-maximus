@@ -1,9 +1,6 @@
 //! Source claims run against a local server: every source checked, one
 //! `Real` row, each failing source named with its reason.
 
-#[path = "../../nmax-fetch/tests/server/mod.rs"]
-mod server;
-
 use std::time::Duration;
 
 use nmax::{
@@ -11,7 +8,7 @@ use nmax::{
 };
 use nmax_core::quote::{Schemes, UrlError};
 use nmax_fetch::{Config, Fetcher};
-use server::{Server, ok, status};
+use nmax_test_support::server::{Server, ok, status};
 
 fn local() -> Fetcher {
     Fetcher::new(Config {

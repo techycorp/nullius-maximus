@@ -4,8 +4,11 @@
 //    the root package's) own `package.version` when it doesn't inherit it;
 //  - bindings/ruby/ext/nmax/Cargo.toml's own version (the Ruby workspace's
 //    other member is a test fixture, versioned on its own);
-//  - every path dependency in those manifests (target-specific ones and the
-//    root's [workspace.dependencies] included), as exactly "=V";
+//  - every path dependency in those manifests (target-specific ones included) and in
+//    both workspaces' [workspace.dependencies] (the root's and
+//    bindings/ruby/Cargo.toml's), as exactly "=V"; on a crate that is never
+//    published (`publish = false`), no version at all: cargo drops a
+//    dev-dependency given by path alone from what it publishes;
 //  - Cargo.lock's and bindings/ruby/Cargo.lock's entries for those crates;
 //    Cargo.lock must hold every root workspace crate and the Ruby lock the
 //    extension, and the members list must not be empty, so nothing passes
@@ -16,7 +19,7 @@
 // Names every place that differs, one line each, and exits 1.
 // Usage: scripts/version-check V [root]
 import { existsSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const [v, rootArg] = process.argv.slice(2);
 if (!v) {
@@ -24,6 +27,7 @@ if (!v) {
   process.exit(2);
 }
 const root = resolve(rootArg ?? join(import.meta.dir, ".."));
+const RUBY_WORKSPACE = "bindings/ruby/Cargo.toml";
 const RUBY_EXT = "bindings/ruby/ext/nmax/Cargo.toml";
 const DEP_TABLES = ["dependencies", "dev-dependencies", "build-dependencies"];
 
@@ -43,7 +47,7 @@ const LOCKS = [
   ["bindings/ruby/Cargo.lock", [nameOf[RUBY_EXT]]],
 ];
 
-// [place, found, wanted] per check; a place passes when found === wanted.
+// [place, found, wanted] per check, and what to call a wanted undefined; a place passes when found === wanted.
 const versions = [
   ["Cargo.toml: workspace.package.version", workspace.workspace.package?.version, v],
   ...parsed
@@ -56,7 +60,7 @@ const pathDeps = (prefix, scope, tables) =>
   tables.flatMap((table) =>
     Object.entries(scope[table] ?? {})
       .filter(([, dep]) => typeof dep === "object" && dep.path !== undefined)
-      .map(([name, dep]) => [`${prefix}${table}.${name}`, dep.version]),
+      .map(([name, dep]) => [`${prefix}${table}.${name}`, dep]),
   );
 const allPathDeps = (m) => [
   ...pathDeps("", m, DEP_TABLES),
@@ -65,12 +69,16 @@ const allPathDeps = (m) => [
   ),
   ...pathDeps("workspace.", m.workspace ?? {}, ["dependencies"]),
 ];
-const pins = parsed.flatMap(([file, m]) =>
-  allPathDeps(m).map(([dep, req]) => [
-    `${file}: ${dep}`,
-    JSON.stringify(req),
-    JSON.stringify(`=${v}`),
-  ]),
+const neverPublished = async (crate) =>
+  existsSync(join(root, crate, "Cargo.toml")) && (await toml(`${crate}/Cargo.toml`)).package?.publish === false;
+const pins = await Promise.all(
+  [...parsed, [RUBY_WORKSPACE, await toml(RUBY_WORKSPACE)]].flatMap(([file, m]) =>
+    allPathDeps(m).map(async ([place, dep]) => {
+      const crate = join(dirname(file), dep.path);
+      const wanted = (await neverPublished(crate)) ? undefined : JSON.stringify(`=${v}`);
+      return [`${file}: ${place}`, JSON.stringify(dep.version), wanted, `but must have no version: ${crate} is never published`];
+    }),
+  ),
 );
 
 const ours = new Set(parsed.map(([, m]) => m.package.name));
@@ -117,7 +125,7 @@ const wrong = [
   ...(platforms.length > 0 ? [] : [`${NPM_PLATFORMS}: no platform packages`]),
   ...checks
     .filter(([, found, wanted]) => found !== wanted)
-    .map(([place, found, wanted]) => `${place} is ${found ?? "missing"}, not ${wanted}`),
+    .map(([place, found, wanted, absence]) => `${place} is ${found ?? "missing"}, ${wanted === undefined ? absence : `not ${wanted}`}`),
   ...absent,
   ...(changelog ? [] : [`CHANGELOG.md: no "${section}" section`]),
 ];

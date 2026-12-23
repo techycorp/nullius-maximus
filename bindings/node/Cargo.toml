@@ -12,9 +12,9 @@ crate-type = ["cdylib"]
 [dependencies]
 napi = "3.17.0"
 napi-derive = "3.8.0"
-nmax-core = { version = "=0.6.1", path = "../../crates/nmax-core" }
-nmax-fetch = { version = "=0.6.1", path = "../../crates/nmax-fetch" }
-nmax-source = { version = "=0.6.1", path = "../../crates/nmax-source", features = ["fetch"] }
+nmax-core.workspace = true
+nmax-fetch.workspace = true
+nmax-source = { workspace = true, features = ["fetch"] }
 
 [features]
 # sourceRealLocal, against a local server: only in the test addon that

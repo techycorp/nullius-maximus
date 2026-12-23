@@ -3,7 +3,7 @@
 // loader and scripts/build-addon.mjs pick through `targetFor`.
 import { describe, expect, it } from "vitest";
 
-import { type Here, type Reporter, TARGETS, hereFrom, libcFrom, reportWithoutNetwork, targetFor } from "../../src/platform.js";
+import { type Here, type Reporter, TARGETS, hereFrom, libcFrom, reportWithoutNetwork, targetFor } from "#src/platform.js";
 
 describe("targetFor", () => {
   it.each([

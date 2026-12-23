@@ -2,7 +2,7 @@
 // crosses the binding"): the core's texts, worded for TypeScript.
 import { describe, expect, it } from "vitest";
 
-import { binding } from "../../src/native.js";
+import { binding } from "#src/native.js";
 
 describe("assumptionReport", () => {
   it("assumptionReport must give the core's report, every field named, saying it is no check", () => {

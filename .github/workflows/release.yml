@@ -77,6 +77,7 @@ on:
       - "!scripts/deps-check"
       - "!scripts/gate-memo.sh"
       - "!scripts/gate-scope"
+      - "!scripts/imports-check"
       - "!scripts/linux-targets"
       - "!scripts/lock-agree"
       - "!scripts/mise-lock"

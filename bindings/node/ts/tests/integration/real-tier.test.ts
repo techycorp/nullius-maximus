@@ -11,7 +11,7 @@
 // seen green on the code before their refusals, failing their tests.
 import { describe, expect, it } from "vitest";
 
-import { type Claim, type Perturbation, type StandIn, type StatementRun, claim, standIn, perturbation, runClaim, subject } from "../../src/runner.js";
+import { type Claim, type Perturbation, type StandIn, type StatementRun, claim, standIn, perturbation, runClaim, subject } from "#src/runner.js";
 
 type Svc = { readonly status: number; readonly reply: string; readonly name: string };
 

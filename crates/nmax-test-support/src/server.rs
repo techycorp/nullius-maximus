@@ -1,7 +1,6 @@
 //! A local HTTP/1.1 server for the fetch tests: one thread per connection;
 //! it reads the whole request before answering, answers with
 //! `Connection: close`, counts requests and keeps their headers.
-#![allow(dead_code)]
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};

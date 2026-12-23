@@ -4,8 +4,8 @@
 //! sweep on three-part versions is `#[ignore]`d (slow); run it by hand with
 //! `cargo test -p nmax-core --lib -- --ignored a_range_pair_sweep`.
 
-use super::super::parse_version;
 use super::*;
+use crate::version::parse_version;
 
 const ABOUT: &str = "claude-code:cli";
 
@@ -126,7 +126,7 @@ fn a_ranges_answer_that_isnt_a_version_is_red_with_the_parsers_reason() {
 
 #[test]
 fn a_declared_range_that_doesnt_parse_is_red_whatever_the_probe_answers() {
-    let why = super::super::parse_range(">=1,,<2").expect_err("blank comparison");
+    let why = crate::version::parse_range(">=1,,<2").expect_err("blank comparison");
     let reason = format!("the claim's version doesn't parse: {why}");
     assert_eq!(
         texts(&range(">=1,,<2"), answered("1.5")),

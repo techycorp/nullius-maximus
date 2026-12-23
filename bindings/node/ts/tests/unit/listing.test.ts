@@ -14,7 +14,7 @@ import {
   realTests,
   shardGiven,
   uniqueNames,
-} from "../../src/listing.js";
+} from "#src/listing.js";
 
 const entry = (file: string, name: string, projectName?: string): Entry => ({ file, name, ...(projectName === undefined ? {} : { projectName }) });
 

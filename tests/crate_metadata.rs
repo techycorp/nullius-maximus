@@ -1,6 +1,6 @@
 //! The seven crates published to crates.io carry what the registry shows and
 //! needs (P2's plan, 2.2): publishing allowed, a description, the repository,
-//! their own README; the bindings' crates and nmax-negative stay unpublished.
+//! their own README; the bindings' crates, nmax-negative and nmax-test-support stay unpublished.
 //! Read through `cargo metadata`, so what cargo itself resolves is checked.
 
 mod common;
@@ -78,9 +78,9 @@ fn each_published_crate_allows_publishing_and_states_its_description_repository_
 }
 
 #[test]
-fn the_bindings_crates_and_nmax_negative_stay_unpublished() {
+fn the_bindings_crates_and_the_test_only_crates_stay_unpublished() {
     let all = packages(root());
-    for name in ["nmax-negative", "nmax-node", "nmax-py"] {
+    for name in ["nmax-negative", "nmax-test-support", "nmax-node", "nmax-py"] {
         assert_eq!(
             named(&all, name)["publish"],
             serde_json::json!([]),

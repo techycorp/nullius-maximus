@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "net/http"
-require_relative "../../lib/nmax/webmock_state"
+require "nmax/webmock_state"
 
 # What a snapshot of webmock's state and its restore do, as nmax's runs rely
 # on them (the archive's ruby-wrapper plan, "Strict mode", "Runs and

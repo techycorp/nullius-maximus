@@ -14,7 +14,7 @@ import { join } from "node:path";
 
 import { describe, expect, it, onTestFinished } from "vitest";
 
-import type * as Binding from "../../native/binding.js";
+import type * as Binding from "#native/binding.js";
 import { testAddon } from "../support/test-addon.js";
 
 const SHA = "d64421a1fcd56d17b6a6347935246fbd22052b74";

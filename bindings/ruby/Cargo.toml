@@ -5,3 +5,9 @@ members = ["ext/nmax", "spec/fixtures/panic_probe"]
 [workspace.package]
 license = "MIT"
 authors = ["TechyCorp"]
+
+# The root workspace's crates, by path: this workspace is apart from it, so it can't inherit its table.
+[workspace.dependencies]
+nmax-core = { version = "=0.6.1", path = "../../crates/nmax-core" }
+nmax-fetch = { version = "=0.6.1", path = "../../crates/nmax-fetch" }
+nmax-source = { version = "=0.6.1", path = "../../crates/nmax-source" }

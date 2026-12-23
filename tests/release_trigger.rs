@@ -256,6 +256,13 @@ fn a_change_to_another_workflow_skips_the_dry_run() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// The import check, a gate-only script like its siblings, skips the dry run.
+#[test]
+fn a_change_to_the_import_check_skips_the_dry_run() {
+    let bad = mismatches(&release_yml(), &[(&["scripts/imports-check"], "skip")]);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 /// A README a packaging file names skips the dry run, in a dir whose
 /// files ship too (ADR 0005): scripts/readme-check, run on every pull
 /// request, refuses its removal, and its content changes no shipped file

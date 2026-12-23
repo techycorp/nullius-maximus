@@ -22,7 +22,7 @@ Technical: open while a stand-in's, an own-code stand-in's or the subject's `unr
 
 Quick checks that run first in every gate, even for a change that needs no test suite, such as a change to docs only.
 
-Technical: the `gate-always` recipe (the format check, `scripts/conflict-check`, `scripts/readme-check`, `scripts/actionlint` and `scripts/version-check`) and the root crate's tests (inside the rust [suite](#suite) when it runs); `scripts/gate-scope` answers `always` for a change that needs them and no suite.
+Technical: the `gate-always` recipe (the format check, `scripts/conflict-check`, `scripts/readme-check`, `scripts/imports-check`, `scripts/actionlint` and `scripts/version-check`) and the root crate's tests (inside the rust [suite](#suite) when it runs); `scripts/gate-scope` answers `always` for a change that needs them and no suite.
 
 ### artifact manifest
 

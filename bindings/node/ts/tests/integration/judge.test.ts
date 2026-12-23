@@ -3,7 +3,7 @@
 // with TypeScript's vocabulary by the core.
 import { describe, expect, it } from "vitest";
 
-import { type Binding, binding } from "../../src/native.js";
+import { type Binding, binding } from "#src/native.js";
 
 const GEO: Binding.Interface = { key: 1, about: "geo" };
 const world = (key: number, id: string, dependsOn: Binding.Dependency[] = []): Binding.World => ({

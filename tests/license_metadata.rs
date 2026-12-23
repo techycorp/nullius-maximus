@@ -49,7 +49,7 @@ fn packages(dir: &Path) -> Vec<(String, serde_json::Value, serde_json::Value)> {
 #[test]
 fn every_package_of_both_workspaces_is_mit_by_techycorp() {
     for (dir, count) in [
-        (root().to_path_buf(), 10),
+        (root().to_path_buf(), 11),
         (root().join("bindings/ruby"), 2),
     ] {
         let found = packages(&dir);

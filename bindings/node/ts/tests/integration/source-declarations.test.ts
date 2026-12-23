@@ -7,7 +7,7 @@
 // an object literal keeps the last.
 import { describe, expect, it } from "vitest";
 
-import { assumption, claim, exact, standIn, source, subject } from "../../src/runner.js";
+import { assumption, claim, exact, standIn, source, subject } from "#src/runner.js";
 
 const SHA = "d64421a1fcd56d17b6a6347935246fbd22052b74";
 const BLOB = `https://github.com/tokio-rs/tokio/blob/${SHA}/tokio/src/sync/oneshot.rs`;

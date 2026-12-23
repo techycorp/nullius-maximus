@@ -5,7 +5,7 @@
 // declare, go in the model's own shape (`RawClaim`) and are counted.
 import { readFileSync } from "node:fs";
 
-import type { Binding } from "../../src/native.js";
+import type { Binding } from "#src/native.js";
 
 type Shape = { readonly id: string; readonly about: string };
 

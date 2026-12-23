@@ -10,11 +10,12 @@
 //! What mise and mise-action say about the rest is quoted as source claims
 //! at the pinned commits; what was only seen is an assumption.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use nmax::{asserting, claim, clause, stand_in};
+use nmax_test_support::repo_root;
 
 mod tempgit;
 
@@ -70,10 +71,6 @@ pub struct Run {
 
 pub struct Mise {
     ask: fn(Ask) -> Result<Run, String>,
-}
-
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 /// The lock's key for this machine's platform.
@@ -186,8 +183,9 @@ fn real_ask(ask: Ask) -> Result<Run, String> {
     let t = Temp::new();
     let project = t.path().join("project");
     std::fs::create_dir(&project).map_err(|e| e.to_string())?;
-    let read =
-        |name: &str| std::fs::read_to_string(root().join(name)).map_err(|e| format!("{name}: {e}"));
+    let read = |name: &str| {
+        std::fs::read_to_string(repo_root().join(name)).map_err(|e| format!("{name}: {e}"))
+    };
     let lock = read("mise.lock")?;
     std::fs::write(project.join("mise.toml"), read("mise.toml")?).map_err(|e| e.to_string())?;
     let (lock, sums) = match ask {
@@ -203,7 +201,7 @@ fn real_ask(ask: Ask) -> Result<Run, String> {
         std::fs::write(project.join("mise.lock"), text).map_err(|e| e.to_string())?;
     }
     let mise = |args: &[&str]| {
-        let mut cmd = Command::new(root().join("scripts/mise-pinned"));
+        let mut cmd = Command::new(repo_root().join("scripts/mise-pinned"));
         cmd.args(args).current_dir(&project);
         for (k, _) in std::env::vars() {
             if k.starts_with("MISE_")

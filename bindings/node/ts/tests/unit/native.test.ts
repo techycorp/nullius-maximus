@@ -12,8 +12,8 @@ import { join } from "node:path";
 
 import { describe, expect, it, onTestFinished } from "vitest";
 
-import { type LoadInputs, loadNative, resolveInstalled, resolveInstalledWith } from "../../src/native.js";
-import type { Libc } from "../../src/platform.js";
+import { type LoadInputs, loadNative, resolveInstalled, resolveInstalledWith } from "#src/native.js";
+import type { Libc } from "#src/platform.js";
 
 type Stamp = { readonly version: string; readonly commit: string };
 type Build = Stamp & { readonly platform?: string };

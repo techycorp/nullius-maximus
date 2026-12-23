@@ -4,7 +4,7 @@
 // runner only asks (the archive's ts-wrapper plan, "As built: T1c").
 import { describe, expect, it } from "vitest";
 
-import { type Binding, binding } from "../../src/native.js";
+import { type Binding, binding } from "#src/native.js";
 
 const GEO: Binding.Interface = { key: 1, about: "geo" };
 const world = (key: number, id: string): Binding.World => ({ key, id, interface: GEO, dependsOn: [] });

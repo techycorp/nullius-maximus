@@ -13,7 +13,7 @@ require "json"
 require "open3"
 require_relative "../lib/nmax/version"
 require_relative "gem_build"
-require_relative "remap_env"
+require_relative "../ext/nmax/remap_env"
 
 rb = File.expand_path("..", __dir__)
 

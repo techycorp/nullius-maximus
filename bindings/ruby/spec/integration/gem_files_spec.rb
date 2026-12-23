@@ -6,7 +6,7 @@ require "rbconfig"
 require "rubygems/package"
 require "tmpdir"
 
-require_relative "../../scripts/gem_build"
+require "scripts/gem_build"
 require_relative "../support/bounded_capture"
 require_relative "../support/gem_checks"
 

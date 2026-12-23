@@ -5,7 +5,7 @@
 // entry, which registers nothing, so the declarations can run inside tests.
 import { describe, expect, it } from "vitest";
 
-import { assumption, claim, exact, standIn, perturbation, subject } from "../../src/runner.js";
+import { assumption, claim, exact, standIn, perturbation, subject } from "#src/runner.js";
 
 type Geo = { readonly answer: string };
 const geo = (answer: string): Geo => ({ answer });

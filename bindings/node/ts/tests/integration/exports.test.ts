@@ -2,8 +2,8 @@
 // stand-in rename (S2) named the stand-in declaration `standIn`.
 import { describe, expect, it } from "vitest";
 
-import * as main from "../../dist/index.js";
-import * as runner from "../../dist/runner.js";
+import * as main from "#dist/index.js";
+import * as runner from "#dist/runner.js";
 
 describe("the package's entry points", () => {
   it("the main entry point must export exactly its declarations and NmaxRed", () => {

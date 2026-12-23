@@ -1046,6 +1046,7 @@ crates/nmax               the Rust wrapper: run_claim, asserting, clause, interf
                           assumption!
 crates/nmax-macros        #[claim], #[stand_in], #[perturbation]
 crates/nmax-negative      red claims and compile-fail cases
+crates/nmax-test-support  what the crates' tests share, never published: a local HTTP server, the repo's root
 bindings/node             the Node binding (napi-rs) and the TypeScript package (bindings/node/ts)
 bindings/python           the Python package (pyo3, maturin)
 bindings/ruby             the Ruby gem (magnus, rb-sys)

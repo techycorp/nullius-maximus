@@ -131,9 +131,9 @@ mod geo {
 
     /// A stand-in in a submodule: `fails_if` names it by a path with `::`.
     pub mod more {
-        use super::super::{Geo, Kind};
+        use crate::{Geo, Kind};
 
-        #[nmax::stand_in(super::super::GEO)]
+        #[nmax::stand_in(crate::GEO)]
         fn denied_too() -> Geo {
             Geo { kind: Kind::Denied }
         }

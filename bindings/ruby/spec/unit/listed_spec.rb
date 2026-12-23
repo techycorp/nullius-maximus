@@ -2,7 +2,7 @@
 
 require "json"
 
-require_relative "../../lib/nmax/listed"
+require "nmax/listed"
 
 # The bins' logic (nmax-ratchet and nmax-real-guard; no native code): their
 # arguments, the listing Nmax::Listing writes, the names the core counts,

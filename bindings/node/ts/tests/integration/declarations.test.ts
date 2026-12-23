@@ -4,9 +4,9 @@
 // object's key.
 import { describe, expect, it } from "vitest";
 
-import { binding } from "../../src/native.js";
-import { claimData, claimRecord, neighbourhoodOf } from "../../src/plain.js";
-import { assumption, claim, exact, standIn, perturbation, subject } from "../../src/runner.js";
+import { binding } from "#src/native.js";
+import { claimData, claimRecord, neighbourhoodOf } from "#src/plain.js";
+import { assumption, claim, exact, standIn, perturbation, subject } from "#src/runner.js";
 
 type Geo = { readonly answer: string };
 const geo = (answer: string): Geo => ({ answer });

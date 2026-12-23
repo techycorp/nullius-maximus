@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { hereNow, targetFor } from "../../src/platform.js";
+import { hereNow, targetFor } from "#src/platform.js";
 
 const pkg = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const root = join(pkg, "..", "..");

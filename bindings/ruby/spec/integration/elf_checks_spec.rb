@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-require_relative "../../scripts/elf"
-require_relative "../../scripts/path_check"
+require "scripts/elf"
+require "scripts/path_check"
 
 # The ELF reader on the Linux gate's own build (rb-check's scripts/compile.rb,
 # lib/nmax/nmax.so), real linker output: it reads libc.so.6 among the NEEDED

@@ -5,7 +5,7 @@
 // clause was never reached. A run that left no row leaves none.
 import { describe, expect, it } from "vitest";
 
-import { type Binding, binding } from "../../src/native.js";
+import { type Binding, binding } from "#src/native.js";
 import { type VerdictFile, readFixture, toModel, toRunTable } from "../support/fixtures.js";
 
 type Row = {

@@ -10,6 +10,7 @@
 //! What mise and mise-action say about the rest is quoted as source claims
 //! at the pinned commits; what was only seen is an assumption.
 
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 

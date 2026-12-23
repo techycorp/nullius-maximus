@@ -18,6 +18,8 @@
 //  - Cargo.toml: a dependency's or a target's `path`. Not
 //    [workspace.dependencies]: that table is where a path crate gets the name
 //    its workspace's members use.
+// Refuses a `#` alias too in the npm package's code (SHIPPED): the names come
+// from bindings/node/ts/package.json, which doesn't ship.
 // Not read: a path that imports nothing (`new URL`, File.expand_path alone, a
 // tsconfig's `extends`), and Python, whose relative imports ruff refuses
 // (TID252, bindings/python/pyproject.toml).
@@ -38,6 +40,9 @@ const ALLOWED: ReadonlyArray<readonly [file: string, target: string]> = [
   ["bindings/node/src/map.rs", "../../shared/map.rs"],
   ["bindings/python/src/map.rs", "../../shared/map.rs"],
 ];
+
+/** The npm package's code: ts/src, which ships as ts/dist. */
+const SHIPPED = /^bindings\/node\/ts\/(?:src|dist)\//;
 
 const HINTS: Readonly<Record<Language, string>> = {
   ts: "use a package.json `imports` alias (#src/...)",
@@ -73,6 +78,11 @@ const tsClimbs = (text: string): Climb[] =>
     target: m[2],
     levels: levelsUp(m[2]),
   }));
+
+const shippedAliases = (file: string, text: string): string[] =>
+  [...text.matchAll(TS_IMPORT)]
+    .filter((m) => m[2].startsWith("#"))
+    .map((m) => `${file}${lineOf(text, m.index + m[0].length)}: ships, but imports ${m[2]}, which only this repo resolves; use a relative path`);
 
 const RUBY_REQUIRE =
   /\b(?:require_relative|require|load|autoload\s*\(?\s*:\w+\s*,)\s*\(?\s*(?:File\.(?:expand_path|join)\s*\(([^)]*)\)|(["'][^"'\n]*["']))/g;
@@ -177,6 +187,7 @@ const problemsOf = (file: string): string[] => {
     }
   })().filter((c) => c.levels >= 2);
   return [
+    ...(SHIPPED.test(file) && language === "ts" ? shippedAliases(file, text()) : []),
     ...climbs
       .filter((c) => !allowed(file, c.target))
       .map((c) => `${file}${c.place}: climbs ${c.levels} levels (${c.target}); ${HINTS[language]}`),

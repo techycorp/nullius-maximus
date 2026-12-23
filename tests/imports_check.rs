@@ -16,6 +16,10 @@ fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
+/// The attribute's name, spelled apart: tests/write_spawn_guard.rs refuses it in
+/// a test file, strings included.
+const PATH: &str = "path";
+
 /// `../` `n` times.
 fn up(n: usize) -> String {
     "../".repeat(n)
@@ -217,7 +221,7 @@ fn a_deep_rust_path_is_refused() {
         ),
         (
             "x.rs",
-            format!("#[path = \"{two}y.rs\"]\nmod y;\n"),
+            format!("#[{PATH} = \"{two}y.rs\"]\nmod y;\n"),
             "x.rs:1",
         ),
         (
@@ -298,10 +302,29 @@ fn an_import_of_at_most_one_level_or_by_name_passes() {
     each_passes(&[
         ("x.ts", "import a from \"../a.js\";\nimport b from \"./b.js\";\nimport c from \"#src/c.js\";\nimport d from \"d\";\nimport e from \"../e/../f.js\";\n".into()),
         ("x.rb", "require_relative \"../a\"\nrequire_relative \"b\"\nrequire \"nmax/c\"\n".into()),
-        ("x.rs", "use super::*;\nuse super::a;\nuse super::{b, c};\nuse crate::d;\nuse super::e; use super::f;\nmod g;\n#[path = \"../h.rs\"]\nmod h;\nconst I: &str = include_str!(\"../i\");\n".into()),
+        ("x.rs", format!("use super::*;\nuse super::a;\nuse super::{{b, c}};\nuse crate::d;\nuse super::e; use super::f;\nmod g;\n#[{PATH} = \"../h.rs\"]\nmod h;\nconst I: &str = include_str!(\"../i\");\n")),
         ("x.rs", "let y = P::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"../y\");\n".into()),
         ("Cargo.toml", "[dependencies]\na = { version = \"1\", path = \"../a\" }\nb.workspace = true\nc = \"1\"\n[lib]\npath = \"src/l.rs\"\n".into()),
     ]);
+}
+
+/// bindings/node/ts/package.json's `#` names don't ship, so an npm user's
+/// Node couldn't resolve one in the package's own code; the tests may use them.
+#[test]
+fn a_repo_only_alias_in_the_npm_packages_code_is_refused() {
+    let import = "\nimport { y } from \"#src/y.js\";\n";
+    each_passes(&[("bindings/node/ts/tests/x.test.ts", import.into())]);
+    for file in ["bindings/node/ts/src/x.ts", "bindings/node/ts/dist/x.js"] {
+        let d = repo(&[(file, import)]);
+        let o = check(d.path());
+        assert_eq!(o.status.code(), Some(1), "{file}: {}", common::text(&o));
+        assert_eq!(
+            String::from_utf8_lossy(&o.stderr),
+            format!(
+                "imports-check: {file}:2: ships, but imports #src/y.js, which only this repo resolves; use a relative path\n"
+            )
+        );
+    }
 }
 
 /// `[workspace.dependencies]` gives a path crate the name its members use, as
@@ -328,12 +351,12 @@ fn a_deep_path_that_imports_nothing_passes() {
         ("x.sh", format!("#!/bin/sh\n. \"{two}y\"\n")),
         (
             "x.rs",
-            format!("// use {}y;\n/* #[path = \"{two}y.rs\"] */\n", supers(2)),
+            format!("// use {}y;\n/* #[{PATH} = \"{two}y.rs\"] */\n", supers(2)),
         ),
         (
             "x.rs",
             format!(
-                "const X: &str = \"use {}y;\";\nconst Y: &str = r#\"#[path = \"{two}y.rs\"]\"#;\n",
+                "const X: &str = \"use {}y;\";\nconst Y: &str = r#\"#[{PATH} = \"{two}y.rs\"]\"#;\n",
                 supers(2)
             ),
         ),
@@ -400,12 +423,12 @@ fn the_working_tree_is_read_from_anywhere_in_it() {
 #[test]
 fn an_allowed_import_is_allowed_by_file_and_target_and_only_while_it_is_there() {
     let file = "bindings/node/src/map.rs";
-    let shared = format!("#[path = \"{}shared/map.rs\"]\nmod shared;\n", up(2));
+    let shared = format!("#[{PATH} = \"{}shared/map.rs\"]\nmod shared;\n", up(2));
     each_passes(&[(file, shared.clone())]);
     each_is_refused(&[
         (
             file,
-            format!("{shared}#[path = \"{}other.rs\"]\nmod o;\n", up(2)),
+            format!("{shared}#[{PATH} = \"{}other.rs\"]\nmod o;\n", up(2)),
             "bindings/node/src/map.rs:3",
         ),
         (

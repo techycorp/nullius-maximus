@@ -4,8 +4,8 @@ Every nmax package is published at one version, the release tag's, by the `Relea
 [trusted publishers](glossary.md#trusted-publisher): short-lived OIDC tokens, no stored secrets. It publishes only
 from a `v*` tag, in the GitHub environment `release`, after a maintainer approves.
 
-Steps 1, 3 and 4 are only for a package name's first release; their text, and what to do after
-it, is in [the first release's record](research/2026-12-13-first-release.md). `<version>` below is the release's version, such as `0.6.1`.
+Steps 1, 3 and 4 are only for a package name's first release; their text, and what to do after it, is in
+[the first release's record](research/2026-12-13-first-release.md). `<version>` below is the release's version, such as `0.6.1`.
 
 ## Release workflow values
 
@@ -31,9 +31,9 @@ Every trusted publisher gets the same four values:
 | Workflow filename | `release.yml` |
 | Environment | `release` |
 
-## 1. A new package name on crates.io or npm
+## 1. A new package name
 
-These registries configure a trusted publisher only on a package that exists, so a name's first publish is a
+crates.io and npm configure a trusted publisher only on a package that exists, so a name's first publish is a
 [placeholder version](glossary.md#placeholder-version) uploaded by hand, before its trusted publisher is set up
 ([step 1](research/2026-12-13-first-release.md#1-create-the-cratesio-and-npm-names-once), then a crate's trusted
 publisher and PyPI's pending one: [step 2](research/2026-12-13-first-release.md#2-checks-before-anything-timed-the-first-releases-own)).

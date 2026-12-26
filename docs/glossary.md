@@ -456,7 +456,7 @@ A set of deliberately broken claims the build runs one at a time, checking that 
 
 **Short:** a file whose change runs the release dry run on a pull request.
 
-Every file but docs that ship in no package, a package's own README, the root crate's tests, the Lean spec, the justfile, the other workflows and the gate's own scripts, so a new file counts until someone leaves it out on purpose.
+Every file but docs that ship in no package (the root `CHANGELOG.md` aside), a package's own README, the root crate's tests, the Lean spec, the justfile, the other workflows and the gate's own scripts, so a new file counts until someone leaves it out on purpose.
 
 Technical: a tracked path `.github/workflows/release.yml`'s `on.pull_request.paths` keeps; `scripts/release/release-trigger` answers for a change set, and `scripts/release/workflow-check` refuses dropping a file the release reaches, names or ships, but a README a [packaging file](#packaging-file) names ([ADR 0005](decisions/0005-release-dry-run-on-release-inputs.md), release dry run).
 

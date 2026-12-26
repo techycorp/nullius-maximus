@@ -30,7 +30,8 @@ runs and needs.
 - The gate ends with a `gate-time: summary` table: read it before optimising or splitting the gate. A new command in a
   suite recipe runs as `gate_step <name> <command>`.
 - The gate is the fast tier only. The [slow tier](docs/glossary.md#slow-tier), the real tier (`just real`) and the Lean
-  model (`just spec`, `just mutants`) run weekly on GitHub and on request; agents run no slow recipe locally.
+  model (`just spec`, `just mutants`) run weekly on GitHub and on request.
+  Agents run no `slow` recipe locally.
 - `just placeholders-publish` is the user's; builders never run it. `just install` only when requested: development
   doesn't need the installed binary replaced.
 - Rust: a `RUSTUP_TOOLCHAIN` set in the shell overrides the pin. The Linux targets `just linux-targets` needs stay out
@@ -56,8 +57,7 @@ runs and needs.
 
 - `scripts/gate-scope` maps changed paths to [suites](docs/glossary.md#suite); its header lists the rules. A change to
   only docs runs no suite, so a doc edit that breaks an example a test reads (the READMEs, `docs/python.md`,
-  `docs/product.md`) passes CI
-  and surfaces later: after editing one, run that suite (`just gate <suite>`).
+  `docs/product.md`) passes CI and surfaces later, on the next run of that suite.
 - `just check` judges the change from the merge base with `origin/master`. `origin` must be the upstream repo: a fork
   whose `origin/master` already holds the branch's commits gives too narrow a scope.
 - The workflows' headers say what each runs and when, and when to bump a cache key's prefix

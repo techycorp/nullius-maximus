@@ -4,8 +4,8 @@ Every nmax package is published at one version, the release tag's, by the `Relea
 [trusted publishers](glossary.md#trusted-publisher): short-lived OIDC tokens, no stored secrets. It publishes only
 from a `v*` tag, in the GitHub environment `release`, after a maintainer approves.
 
-Steps 1, 3 and 4 are only for a package name's first release; their text, and what to do after it, is in [the first release's
-record](research/2026-12-13-first-release.md). `<version>` below is the release's version, such as `0.6.1`.
+Steps 1, 3 and 4 are only for a package name's first release; their text, and what to do after
+it, is in [the first release's record](research/2026-12-13-first-release.md). `<version>` below is the release's version, such as `0.6.1`.
 
 ## Release workflow values
 

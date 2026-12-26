@@ -1193,10 +1193,8 @@ In the Lean model (§9), not about the code:
 **TypeScript**
 
 - nmax needs Node 24 or later (`Error.isError`); loading it on an older Node throws, naming the minimum. nmax's gate
-  tests it on Node 26 and Bun 1.4.4 with vitest 5.1.0, on darwin-arm64 and, in CI, on Linux x86_64 and arm64
-  (ubuntu-24.04, glibc 2.39). 0.6.0 from npm has been seen running on Node 24, Linux x64 and
-  macOS arm64, in a consumer's CI (2026-12-13; [typescript.md](typescript.md), "Install"). Bun's differences are in
-  [typescript.md](typescript.md).
+  tests it on Node 26 and Bun 1.4.4 with vitest 5.1.0, on darwin-arm64 and on Linux x86_64 and arm64. Bun's differences
+  are in [typescript.md](typescript.md).
 - A claim, source claim or assumption registers its tests only in the file that declares it, at its top level, while
   vitest collects that file. It is refused when declared in a helper module, from `eval`'d code, while a test runs,
   after collection, inside a `describe` of a test file another imports, or from another test file (naming both
@@ -1229,7 +1227,7 @@ In the Lean model (§9), not about the code:
 **Python**
 
 - Supported: CPython 3.10 to 3.14, on the wheels' platforms: macOS arm64 and Linux x86_64 and aarch64 (glibc 2.28
-  or later). Above 3.14, `import nmax` raises `ImportError`. Where each has been seen running: [python.md](python.md).
+  or later). Above 3.14, `import nmax` raises `ImportError`.
 - A claim, source claim or assumption registers only where a module body declares it. One declared in a function
   another module exports, a class body, a lambda, a callback, a fixture, a hook, a comprehension (3.10 and 3.11), or
   after collection is refused. At the end of collection, a declaration that wasn't collected (rebound, two of one
@@ -1262,7 +1260,7 @@ In the Lean model (§9), not about the code:
 **Ruby**
 
 - Ruby 3.1 to 4.0, on the platform gems' platforms: arm64-darwin, and x86_64-linux and aarch64-linux (glibc 2.31 or
-  later). rspec-core `>= 3.13, < 4`. Where each has been seen running: [ruby.md](ruby.md).
+  later). rspec-core `>= 3.13, < 4`.
 - Each declaration defines its own top-level group, keyed by its file's real path, line, kind and ID, so a support file
   loaded twice registers once. This uses a private rspec-core API, `loaded_spec_files` (tested on rspec-core 3.13.7);
   without it nmax refuses the declaration. The `--only-failures` check is in [ruby.md](ruby.md).
@@ -1339,10 +1337,9 @@ a perturbation-only clause). A three-clause `needs` chain is covered in Lean by 
 | Ruby wrapper, on RSpec | built |
 | Strict mode and own-code stand-ins | built in Python and Ruby; Rust and TypeScript have none |
 | Stand-in arguments | not built |
-| Platforms | packages for darwin-arm64 and for Linux x86_64 and arm64 (glibc); nmax's gate runs on darwin-arm64 and, in CI, on Linux x86_64 and arm64; 0.6.0's x86_64 Linux wheel, gem and npm package seen running in a consumer's CI (2026-12-13: [python.md](python.md), [ruby.md](ruby.md), [typescript.md](typescript.md)); Windows not supported |
-| Packages | on crates.io, npm, PyPI and RubyGems since 0.6.0 (2026-12-13); install as the [README](../README.md#install) says |
+| Platforms | packages for darwin-arm64 and for Linux x86_64 and arm64 (glibc); Windows not supported |
+| Packages | on crates.io, npm, PyPI and RubyGems; install as the [README](../README.md#install) says |
 | Old CLI (`nmax check` over `vendor-claims.toml`) | removed; moving a repository's claims off the manifest: [migrating-from-vendor-claims.md](migrating-from-vendor-claims.md) |
-| CI | pull requests and the merge queue run the gate's [suites](glossary.md#suite) a change needs on GitHub-hosted Linux (x86_64, arm64) and macOS (the [macOS halves](glossary.md#macos-half)); the merge queue's run checks the PR applied to master and the entries ahead of it; `just check` runs the gate locally ([building.md](building.md)); the [slow tier](glossary.md#slow-tier), the real tier and the Lean model's checks and mutants run weekly on GitHub (`.github/workflows/slow-tiers.yml`) |
 | TLA+ | not scheduled |
 
 Each release is in [CHANGELOG.md](../CHANGELOG.md).

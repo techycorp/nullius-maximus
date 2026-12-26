@@ -13,7 +13,8 @@ Linux, macOS and Windows, and ships packages on crates.io, npm, PyPI and RubyGem
 Ruby. Its three [consumer checks](glossary.md#consumer-check) and the M7 replay pilot are the examples below.
 outpunch's own facts here, such as its files, its manifest's entries and its CI, come from its migration assessment,
 an uncommitted report read against outpunch `4306206` (2026-12-10). They don't come from runs in this
-repository.
+repository. The pilots' notes and patches, which the examples cite, are in the project's private archive
+(replay-pilot, ts-pilot, py-pilot, rb-pilot).
 
 How each wrapper works is in the language guides, [Rust](rust.md), [TypeScript](typescript.md), [Python](python.md)
 and [Ruby](ruby.md), and in [product.md](product.md).
@@ -85,8 +86,7 @@ details: product.md §3, §4a and §5):
   one is listed), so a stale filter or a missing feature can't pass as green ([real tier](glossary.md#real-tier):
   real-tier tests never skip, Q48).
 - A TypeScript fast project that doesn't include the claim files leaves their `nmax_fast` out of the gate: T10's
-  `fast` project excluded `tests/vendor/`, so the claim's fast tier ran only with its real tier
-  (the archive's ts-pilot notes, friction 6).
+  `fast` project excluded `tests/vendor/`, so the claim's fast tier ran only with its real tier.
 - Where those steps run, and on which platforms: section 5.
 
 ## 3. Reliance that isn't a test
@@ -102,8 +102,7 @@ What nmax offers today:
   differs from the use that relies on it. Uncovered real use is another claim or an assumption, named in
   [`depends_on`](glossary.md#depends_on).
 - **The claim header on the claim's test.** By the [claim header](glossary.md#claim-header) convention, its `Relied on by:` line names the
-  production file, the model or the code path. PY12's claim carries it (`test_claim_run_connection.py`,
-  the archive's py-pilot-outpunch patch); C06's says it in its module doc.
+  production file, the model or the code path. PY12's claim carries it (`test_claim_run_connection.py`); C06's says it in its module doc.
 - **A comment at the reliance** naming the claim's test (`path::name`), in the production file or the model: a
   plain comment, which nmax doesn't read.
 - **Nothing checks either.** Both are the [author's word](glossary.md#authors-word): a renamed claim, a new reliance or
@@ -144,9 +143,6 @@ The snippets are abridged (`…`). Each says what it follows and what it was che
 `about` follows that convention; where the pilot wrote another value, the snippet says so.
 
 ### Rust: outpunch C06 (TLS 1.2 only)
-
-Record: the archive's replay-pilot notes, "outpunch C06 (F8)"; patch
-the archive's replay-pilot-outpunch patch.
 
 **The old test** (`crates/outpunch-client/tests/vendor_rustls.rs`, outpunch `67f291d`):
 
@@ -240,8 +236,7 @@ check the range.
 
 ### TypeScript: an invented example (`TOOL_CONFIG_DIR`)
 
-An invented example with the shape of the TypeScript pilot's finding (T10, whose record stays in the private archive's
-history). The subject is a made-up CLI, `tool`, that reads its user config from `$TOOL_CONFIG_DIR` and, by default,
+An invented example with the shape of the TypeScript pilot's finding (T10). The subject is a made-up CLI, `tool`, that reads its user config from `$TOOL_CONFIG_DIR` and, by default,
 from `$HOME/.tool`.
 
 **The old test** set `TOOL_CONFIG_DIR` to `$HOME/.tool`, put a marker there, and asserted that `tool run` used the
@@ -305,8 +300,7 @@ shapes (`subject` with `versionProbe`, `perturbation` returning a new value, key
 
 ### Python: outpunch PY12 (`127.0.0.1:1` refuses)
 
-Record: the archive's py-pilot notes; patch the archive's py-pilot-outpunch patch. An
-unclaimed reliance (section 3): no manifest entry, no header.
+An unclaimed reliance (section 3): no manifest entry, no header.
 
 **The old test** (`bindings/python/tests/test_run.py`):
 
@@ -384,8 +378,6 @@ nmax's Python bodies are synchronous: the claim wraps the coroutine in `asyncio.
 
 ### Ruby: outpunch RB11, C10 (a full hijack returns the client's socket)
 
-Record: the archive's rb-pilot notes; patch the archive's rb-pilot-outpunch patch.
-
 **The old test** (`adapters/ruby/rack/spec/vendor/puma_hijack_spec.rb`): the app writes bytes to the IO
 `rack.hijack` returns and closes it; the client must receive them. It passes for the wrong reason (MISMATCH in the
 2026-12-06 audit): it shows only that writes reach the client, while outpunch's connection also reads from that IO
@@ -454,9 +446,6 @@ rspec against today's gem with toy stand-ins, not Puma.
 
 ## 5. Where claim files live
 
-Since 0.6.0 (2026-12-13), nmax ships Linux builds and is on the public registries (crates.io, npm, PyPI, RubyGems);
-claims are kept off Windows.
-
 **Scope: claims run on Linux and macOS.** A Windows job never reports them as passed.
 
 ### The normal suites
@@ -467,38 +456,16 @@ Unix-only dev dependency from the public registries ([README](../README.md#insta
 ordinary suite and its CI on Linux and macOS, and strict mode (Python, Ruby) covers every test in a session that
 loads nmax. The pilots used this layout, each on a branch never merged.
 
-### Before the Linux builds and public packages (0.6.0)
+### Node versions, and a separate harness
 
-Before 0.6.0, the TypeScript and Ruby packages weren't on a public registry and shipped darwin-arm64 binaries only, so
-a public consumer's CI couldn't install nmax. 0.6.0 from the public registries has since run on Linux in a consumer's
-CI (outpunch, 2026-12-13: [python.md](python.md), [ruby.md](ruby.md), [typescript.md](typescript.md)). The routes
-before 0.6.0:
-
-| Language | Route before 0.6.0 (nmax's docs) | An install needs | Platforms |
-|---|---|---|---|
-| Rust | the crates by git revision over SSH ([README](../README.md#install)): `nmax = { git = "ssh://git@github.com/techycorp/nullius-maximus.git", rev = "<sha>" }` with `[net] git-fetch-with-cli = true` (the C06 patch; Cargo's side is the source claim `crates/nmax/tests/cargo.rs`) | SSH access to the repo | the repo has no CI; no platform but darwin-arm64 is tested |
-| TypeScript | not on a public registry yet ([typescript.md](typescript.md), "Install") | Node 24 or later; vitest `>=5.0 <6` | darwin-arm64: the package ships one addon, `nmax.darwin-arm64.node` (`package.json`'s `files`) |
-| Python | `uv add --dev "nmax @ git+ssh://…@<sha>#subdirectory=bindings/python"`, built on install ([python.md](python.md), "Install") | an SSH key with access, Rust 1.99 or later, Xcode's command-line tools, network to crates.io, PyPI and GitHub; "A CI without that SSH key can't install it" | tested on darwin-arm64 only |
-| Ruby | not on a public registry yet; `just gem-build` builds the arm64-darwin gem ([ruby.md](ruby.md), "Install") | rspec-core `>= 3.13, < 4` | native extensions for Ruby 3.1 to 4.0: built on arm64 Macs; the x86_64-linux and aarch64-linux gems are built only by the release workflow |
-
-- Before 0.6.0, adding nmax to a public consumer's dev dependencies broke every CI job that installs them: PY12's
-  branch stayed local because outpunch's CI couldn't fetch the `git+ssh` dependency (the archive's py-pilot notes,
-  friction 5). On 0.6.0 from PyPI, PY12 ran green in that CI (outpunch PR #10, 2026-12-13; [python.md](python.md)). **Assumptions** (no nmax doc or test records them; outpunch's migration assessment raised them):
-  cargo resolves a workspace member's git dev-dependency for every `cargo test` or `cargo clippy` of the workspace;
-  `npm ci` and `bundle install` fail while the packages are on no registry the job can reach, even in jobs that run no claims; GitHub gives fork pull
-  requests no secrets; `cargo publish` of a crate with a git dev-dependency is affected (not tried).
 - **Node:** nmax needs Node 24 or later (product.md §8), in every job that runs a TypeScript claim file; a product
-  that also supports an older Node (outpunch's CI pins Node 22, by its assessment) keeps its claim files out of
-  those jobs, as off Windows below. Installing it on Node 22 only warns, despite `engines` saying `node >=24`:
-  observed in outpunch's CI, where `npm ci` on Node 22 installed 0.6.0 with an `EBADENGINE` warning (2026-12-13;
-  [typescript.md](typescript.md), "Install"). Engine-strict hasn't been tried.
-- **Fallback, meanwhile:** a [claims harness](glossary.md#claims-harness) per language. Rust's is a Cargo workspace in
-  the root's `exclude`, as nmax's own `bindings/ruby/` is. Its limits: it reaches only the product's public API (the C06
-  claim, in the crate's own `tests/`, had the same limit and rebuilt a copy of the crate-private TLS connector
-  config); its fast tier isn't in CI; strict mode doesn't cover the product's own suite. **Assumption:** the root's
-  cargo, npm, uv and Bundler commands never resolve a harness's dependencies, and each harness installs the product
-  by path as it would a published package. nmax installs from the public registries since 0.6.0: move its files into
-  the normal suites.
+  that also supports an older Node keeps its claim files out of those jobs, as off Windows below. Installing it there
+  only warns ([typescript.md](typescript.md), "Install").
+- **Where the product's own build can't take nmax:** a [claims harness](glossary.md#claims-harness) per language. Rust's
+  is a Cargo workspace in the root's `exclude`, as nmax's own `bindings/ruby/` is. Its limits: it reaches only the
+  product's public API; its fast tier isn't in CI; strict mode doesn't cover the product's own suite.
+  **Assumption:** the root's cargo, npm, uv and Bundler commands never resolve a harness's dependencies, and each
+  harness installs the product by path as it would a published package.
 
 ### Off Windows
 

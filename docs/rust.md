@@ -8,8 +8,8 @@ assumptions in test code.
 
 ## Install
 
-The crates are on crates.io since 0.6.0 (2026-12-13). A consumer adds `nmax` as a dev-dependency and declares the
-`real` feature that turns on the [real tier](glossary.md#real-tier):
+A consumer adds `nmax` from crates.io as a dev-dependency and declares the `real` feature
+that turns on the [real tier](glossary.md#real-tier):
 
 ```sh
 cargo add --dev nmax
@@ -26,11 +26,7 @@ authenticates SSH only through a running ssh-agent, so set `[net] git-fetch-with
 to fetch with the git executable instead (the source claim in `crates/nmax/tests/cargo.rs`). It needs SSH access to
 the repository.
 
-nmax's CI (`.github/workflows/ci.yml`) runs the gate, rust suite included, on GitHub-hosted ubuntu-24.04 x86_64 and
-arm64 runners (glibc 2.39) and on macos-latest (arm64, one of the [macOS halves](glossary.md#macos-half)), for each
-pull request and merge-queue entry whose changes need the suite; green in merge-queue run 50465585018 (2026-12-19). The real tier doesn't run in CI's gate; it runs weekly on ubuntu-24.04 in
-`.github/workflows/slow-tiers.yml`, which also type-checks the pure-Rust crates for both Linux targets (`just
-slow-rust`). Windows is not supported.
+Supported: Linux x86_64 and arm64 (glibc) and macOS arm64, which nmax's CI runs the gate on. Windows is not supported.
 
 **Dependency floors.** `nmax-macros` asks for `syn` 3.0.0, `quote` 1.0.35 and `proc-macro2` 1.0.91 or later
 (`syn` 3.0.0's own minimums), so `cargo add` works on a lock already at those; an older lock needs
@@ -45,21 +41,14 @@ empty-run guard". The real tier is never part of the gate.
 ## The version probe
 
 `nmax::interface! { …, unreachable = …, version_probe = path }` (before `block_on`), a
-`fn(&T) -> Result<String, Box<dyn Error>>`. It answers the real value's version exactly as the claims' `version`
-should compare it: strip a trailing newline or a pre-release suffix there, or declare `exact`. The real tier calls
-it once on the real value and makes a claim red when the answer is outside its `version`, isn't a version, or the
-probe fails ("read the changelog, then update the claim's version"); the runs still run. It prints
-`nmax: <claim>: version: <about> is <answer>; the claim says <version>` before the block, and
-`version not checked` for a claim whose `version` isn't `any` on an interface without one. Prefer `>=` to `=` for
-a subject that updates itself, so an update stays green while the evidence holds. Details:
-[product.md](product.md), section 3.
+`fn(&T) -> Result<String, Box<dyn Error>>`. What it answers and when a claim is red: [product.md](product.md),
+section 3, "The version probe".
 
 ## The assumption ratchet
 
 `nmax ratchet [--file F] [cargo test args…]` in the consumer's gate, with the features the gate builds, e.g.
 `nmax ratchet --features real`. It counts the tests named `<name>::nmax_assumption` and fails unless the count
-equals the number in the [count file](glossary.md#count-file). It replaces the copied `scripts/assumption-ratchet`.
-Details: [product.md](product.md), section 4a.
+equals the number in the [count file](glossary.md#count-file). Details: [product.md](product.md), section 4a.
 
 Install `nmax` per repository, at the version the consumer's `Cargo.lock` pins, so the CLI can't drift from the
 macros. The binary is in the `nullius-maximus` crate. A `just` recipe can do this:

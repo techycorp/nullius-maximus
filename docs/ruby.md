@@ -9,7 +9,7 @@ file.
 
 ## Install
 
-`techycorp-nmax` is on RubyGems since 0.6.0 (2026-12-13): `gem install techycorp-nmax`, or in the `Gemfile`
+`techycorp-nmax` is on RubyGems: `gem install techycorp-nmax`, or in the `Gemfile`
 `gem "techycorp-nmax", group: :test`. `just gem-build` builds the arm64-darwin gem from this repository instead. It
 ships one gem per platform, `arm64-darwin`, `x86_64-linux` and `aarch64-linux` (glibc), each carrying native
 extensions for Ruby 3.1, 3.2, 3.3, 3.4 and 4.0, and a platform-independent fallback gem with none. Every gem declares
@@ -21,14 +21,11 @@ checked.
 When Bundler installs the fallback gem, `require "nmax"` raises a message saying why: the platforms and Rubies nmax
 ships for and this one's, and, where this platform and Ruby are supported (a `Gemfile.lock` without the platform),
 `bundle lock --add-platform <platform>`. Bundler has been seen to pick the fallback for a Ruby the platform gem doesn't
-support (`bundle install --local`, Bundler 2.6.9, RubyGems 3.5.16, 2026-12-12); Windows, a lockfile without the
+support (`bundle install --local`, Bundler 2.6.9); Windows, a lockfile without the
 platform and a remote `gem install` haven't been checked. `gem install --local` of a platform gem for another Ruby
 fails instead. On musl, RubyGems takes the Linux gem, and `require "nmax"` refuses it.
 
-The Linux gems are built in rb-sys-dock's containers by the release workflow. 0.6.0's x86_64-linux gem from RubyGems
-has been seen running in a consumer's CI: outpunch PR #13 installed it and ran its specs, its claims included, green on
-Ruby 3.1, 3.2 and 3.3 on GitHub's ubuntu-26.04 (2026-12-13; run 49156193530, jobs `ruby-test (ubuntu-latest, 3.1)` to
-`3.3`). The aarch64-linux gem, and Ruby 3.4 and 4.0 on Linux, haven't been seen running.
+The aarch64-linux gem, and Ruby 3.4 and 4.0 on Linux, haven't been seen running in a consumer's project.
 
 ### webmock
 
@@ -69,8 +66,6 @@ paths of its own (`rspec --only-failures spec/a_spec.rb`). If a file's claims mo
 the status file (`example_status_persistence_file_path`). A project whose `.rspec` always lists paths other than the
 default (`spec/unit spec/integration`) counts as given paths on every run, so the check never runs there.
 
-Details: the Ruby wrapper's plan (the archive's ruby-wrapper plan), "As built: RB3".
-
 ## Assumptions, the ratchet and the guard
 
 An `Nmax.assumption`'s `nmax_assumption` example ends pending with its report, which the default formatter prints
@@ -82,18 +77,12 @@ under "Pending:". The gem's executables, run with `bundle exec`, run your rspec 
 - `nmax-real-guard [-- rspec args]` runs the real tier (it sets `NMAX_REAL=1`) and fails unless every listed
   `nmax_real` ran and passed, exiting with rspec's own code when the run is red.
 
-Your formatters stay yours. Details: the Ruby wrapper's plan, "As built: RB6".
+Your formatters stay yours.
 
 ## The version probe
 
-`Nmax.subject(…, version_probe: f)`, called with the real value and answering a string. It answers the real value's
-version exactly as the claims' `version` should compare it: strip a trailing newline or a pre-release suffix there, or
-declare `exact`. The real tier calls it once on the real value and makes a claim red when the answer is outside its
-`version`, isn't a version, or the probe fails ("read the changelog, then update the claim's version"); the runs still
-run. It prints `nmax: <claim>: version: <about> is <answer>; the claim says <version>` before the block, and
-`version not checked` for a claim whose `version` isn't `any` on a subject without one. Prefer `>=` to `=` for a
-subject that updates itself, so an update stays green while the evidence holds. Details: [product.md](product.md),
-section 3.
+`Nmax.subject(…, version_probe: f)`, called with the real value and answering a string. What it answers and when a
+claim is red: [product.md](product.md), section 3, "The version probe".
 
 ## A larger example
 

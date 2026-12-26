@@ -222,7 +222,7 @@ A larger example, with clauses, a control and a perturbation, is in [docs/produc
 
 ## Install
 
-Since 0.6.0 (2026-12-13), nmax is on crates.io, npm, PyPI and RubyGems.
+nmax is on crates.io, npm, PyPI and RubyGems.
 
 Rust, and in `Cargo.toml` the feature that turns on the real tier:
 
@@ -250,26 +250,25 @@ pip install nmax
 Ruby: `gem install techycorp-nmax`, or `gem "techycorp-nmax", group: :test` in the `Gemfile`.
 
 The npm package, the wheels and the gems carry native code built for linux-x64 and linux-arm64 (glibc) and
-darwin-arm64; each language's guide says what has been seen running where.
+darwin-arm64.
 
 Each language's guide covers the gate steps, the real tier and the details of that language:
 [Rust](docs/rust.md), [TypeScript](docs/typescript.md), [Python](docs/python.md), [Ruby](docs/ruby.md).
 
 ## Documentation
 
-- [docs/product.md](docs/product.md): what nmax does, precisely. Section 10 has the status and the roadmap.
+- [docs/product.md](docs/product.md): what nmax does, precisely. Section 10 has the roadmap.
 - [docs/when-to-use-nmax.md](docs/when-to-use-nmax.md): when a claim is worth writing, and what to do instead.
 - [docs/glossary.md](docs/glossary.md): the terms nmax uses.
 - [docs/migrating-from-vendor-claims.md](docs/migrating-from-vendor-claims.md): moving a repository off the old
-  `vendor-claims.toml` manifest. The old CLI, `nmax check`, is removed.
+  `vendor-claims.toml` manifest.
 - [CHANGELOG.md](CHANGELOG.md): what changed.
 
 ## Building
 
-`just check-all` runs the whole gate, and `just check` the part a change needs. They need [mise](https://mise.jdx.dev/), which installs the pinned Node, Bun, uv
-and Ruby from `mise.toml`, and rustup, which reads `rust-toolchain.toml`. The main recipes are in
-[docs/building.md](docs/building.md); `just --list` shows them all. Conventions for working in this repository
-are in [AGENTS.md](AGENTS.md), and which file holds what in [docs/layout.md](docs/layout.md).
+`just check-all` runs the whole gate, and `just check` the part a change needs. What they need and the other recipes:
+[docs/building.md](docs/building.md). Conventions for working in this repository are in [AGENTS.md](AGENTS.md), and a
+map of it in [docs/layout.md](docs/layout.md).
 
 ## License
 

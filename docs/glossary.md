@@ -22,7 +22,7 @@ Technical: open while a stand-in's, an own-code stand-in's or the subject's `unr
 
 Quick checks that run first in every gate, even for a change that needs no test suite, such as a change to docs only.
 
-Technical: the `gate-always` recipe (the format check, `scripts/conflict-check`, `scripts/readme-check`, `scripts/imports-check`, `scripts/actionlint` and `scripts/version-check`) and the root crate's tests (inside the rust [suite](#suite) when it runs); `scripts/gate-scope` answers `always` for a change that needs them and no suite.
+Technical: the `gate-always` recipe and the root crate's tests (inside the rust [suite](#suite) when it runs); `scripts/gate-scope` answers `always` for a change that needs them and no suite.
 
 ### artifact manifest
 
@@ -240,7 +240,7 @@ Technical: `scripts/gate-memo.sh`: one `<key> <tree hash>` line per pass in `<gi
 
 A Linux build of nmax runs only on systems whose C library (glibc) is at least this version, so a lower floor reaches older systems.
 
-Technical: the highest `GLIBC_` symbol version a shipped `.so` or `.node` needs; `scripts/release/artifact-check` checks it against the floor the release workflow passes (2.28 for the npm addons and the manylinux_2_28 wheels, 2.31 for the Linux gems; the npm addons' and the gems' floors are required parameters, the wheels' defaults to 2.28).
+Technical: the highest `GLIBC_` symbol version a shipped `.so` or `.node` needs; `scripts/release/artifact-check` checks it against the floor the release workflow passes.
 
 ### header-only claim
 
@@ -354,7 +354,7 @@ Technical: the own repository is the `origin` remote of the git repository holdi
 
 The tracked `Cargo.toml`, `pyproject.toml`, gemspec and the npm package's file list, which `scripts/readme-check` reads for the READMEs they name, so a README a package ships can't go missing.
 
-Technical: each tracked `Cargo.toml` and `pyproject.toml` (`readme = "<path>"`), `*.gemspec` (a double-quoted `"README…"` literal) and `bindings/node/ts/package-files.txt` (its README entries), wherever it is, a test fixture's included (e.g. `bindings/ruby/spec/fixtures/panic_probe/Cargo.toml`), and whether or not it names a README; the root's and the crates' `package-files.txt` lists are not packaging files.
+Technical: each tracked `Cargo.toml` and `pyproject.toml` (`readme = "<path>"`), `*.gemspec` (a double-quoted `"README…"` literal) and `bindings/node/ts/package-files.txt` (its README entries), a test fixture's included, whether or not it names a README; the root's and the crates' `package-files.txt` lists are not packaging files.
 
 ### path remap
 
@@ -386,7 +386,7 @@ Technical: a factory that takes the real value and returns a differently configu
 
 An empty first version, uploaded by hand on crates.io and npm, that exists only so the name can be tied to nmax's release workflow; the real releases come from CI.
 
-Technical: the crates and npm packages `scripts/release/placeholders` builds (a crate's `Cargo.toml` at version 0.0.0 with `README.md`, `LICENSE` and a `src/lib.rs` holding only a doc comment; an npm package's `package.json` at version 0.0.0 with `README.md` and `LICENSE`; no code), published by `just placeholders-publish` and yanked or deprecated after 0.6.0; see [docs/releasing.md](releasing.md).
+Technical: the crates and npm packages `scripts/release/placeholders` builds, holding no code, published by `just placeholders-publish` and yanked or deprecated after the first real release; see [docs/releasing.md](releasing.md).
 
 ### positive control
 
@@ -456,9 +456,9 @@ A set of deliberately broken claims the build runs one at a time, checking that 
 
 **Short:** a file whose change runs the release dry run on a pull request.
 
-Every file but docs (any `*.md` outside the folders whose files ship in a package, the root `CHANGELOG.md` and the npm package's copying and license files aside, and everything in `docs/`), a package's own README, the root crate's tests, the Lean spec, the justfile, the other workflows and the gate's own scripts, so a new file counts until someone leaves it out on purpose.
+Every file but docs that ship in no package, a package's own README, the root crate's tests, the Lean spec, the justfile, the other workflows and the gate's own scripts, so a new file counts until someone leaves it out on purpose.
 
-Technical: a tracked path `.github/workflows/release.yml`'s `on.pull_request.paths` keeps (`**`, then named drops, with the shipped dirs and `bindings/node/`'s copying, license and licence `.md` files in any letter case kept again after `!**.md`, then each README a [packaging file](#packaging-file) names dropped again); `scripts/release/release-trigger` answers for a change set, and `scripts/release/workflow-check`'s rule 19 refuses dropping a file the release reaches or names, any file in a shipped dir but a README a packaging file names, or any of those npm root files ([ADR 0005](decisions/0005-release-dry-run-on-release-inputs.md)).
+Technical: a tracked path `.github/workflows/release.yml`'s `on.pull_request.paths` keeps; `scripts/release/release-trigger` answers for a change set, and `scripts/release/workflow-check` refuses dropping a file the release reaches, names or ships, but a README a [packaging file](#packaging-file) names ([ADR 0005](decisions/0005-release-dry-run-on-release-inputs.md), release dry run).
 
 ### relying code
 
@@ -512,7 +512,7 @@ Technical: `nmax: <claim>: clause K: the assertion at <file:line> failed in no w
 
 The checks of nmax's own code that take minutes, such as building on other Rubies or running the TypeScript tests under Bun, run once a week and on request instead of on every change, so the everyday check stays quick. Not a claim's tier, unlike the [fast tier](#fast-tier) and the [real tier](#real-tier).
 
-Technical: `just slow-rust` (the macros' compile-fail cases, the Linux targets), `slow-node` (vitest under Bun), `slow-python` (every Python test, under the coverage gate) and `slow-ruby` (the other Rubies, the fallback gem, the arm64-darwin gem on macOS); `just slow` runs all four, and `.github/workflows/slow-tiers.yml` runs them, the real tier and the [Lean](#lean) model's checks weekly ([ADR 0008](decisions/0008-fast-local-gate-slow-tiers-weekly.md), fast local gate).
+Technical: `just slow-<suite>`, or `just slow` for all four [suites](#suite); `.github/workflows/slow-tiers.yml` runs them, the real tier and the [Lean](#lean) model's checks weekly ([ADR 0008](decisions/0008-fast-local-gate-slow-tiers-weekly.md), fast local gate).
 
 ### source claim
 

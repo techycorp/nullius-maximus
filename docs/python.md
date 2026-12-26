@@ -9,7 +9,7 @@ test module's top level.
 
 ## Install
 
-`nmax` is on PyPI since 0.6.0 (2026-12-13), as three abi3 wheels: manylinux_2_28 x86_64, manylinux_2_28 aarch64 and
+`nmax` is on PyPI as three abi3 wheels: manylinux_2_28 x86_64, manylinux_2_28 aarch64 and
 macOS arm64. There is no source distribution, so no other platform installs it from PyPI.
 
 ```sh
@@ -31,36 +31,27 @@ uv add --dev "nmax @ git+ssh://git@github.com/techycorp/nullius-maximus.git@<sha
 ```
 
 `<sha>` is a full commit SHA, never a branch or tag. With an exact commit, uv refuses a lock whose commit differs from
-it; with a branch, `uv sync --locked` installs whatever commit the lock holds (observed with uv 0.12.24:
-the archive's uv-git-lock-observations notes). The install route itself is a tested real-tier claim.
+it; with a branch, `uv sync --locked` installs whatever commit the lock holds (observed with uv 0.12.24). The install
+route itself is a tested real-tier claim.
 
 Prerequisites:
 
-- rustup's Rust toolchain. A build from the repository uses the repository's pinned Rust, 1.99.1; rustup installs it
-  if missing (not yet observed).
+- rustup's Rust toolchain. A build from the repository uses the Rust the repository pins.
 - Xcode's command-line tools.
-- An SSH key with access to `techycorp/nullius-maximus`. A CI without that key can't install it (outpunch's CI can't,
-  so its pilot branch stayed local).
+- An SSH key with access to `techycorp/nullius-maximus`. A CI without that key can't install it.
 - Network to crates.io, PyPI and GitHub at install.
 
-The first install compiles the crate in release: 26 s in outpunch's consumer check, with uv's cache warm for crates
-(nmax at b74951c, 2026-12-10; PY1's skeleton took 9 s). uv caches the build per commit.
+The first install compiles the crate in release; uv caches the build per commit.
 
 ## Supported Pythons and platforms
 
-Supported Pythons: 3.10 to 3.14 (pyo3 0.28.2). The gate runs 3.13.11. `just py-smoke` installs and runs nmax on
-3.13.11 and the latest uv-managed 3.10 (3.10.22 on 2026-12-10). 3.11, 3.12 and 3.14 are accepted, untested by nmax;
-a consumer's CI has run them on Linux (below).
+Supported Pythons: 3.10 to 3.14 (pyo3 0.28.2). nmax tests 3.13, and smoke-tests 3.10; the others are
+accepted, untested by nmax itself, and have run in a consumer's CI on Linux.
 
 On a Python above 3.14 the install still builds (`requires-python` has no upper bound), but `import nmax` raises
 `ImportError: nmax supports Python 3.10 to 3.14 (pyo3 0.28.2); this is 3.15.0`, with that Python's version.
 
-nmax's gate runs the Python suite, on 3.13.11 with the extension built from the checkout rather than a wheel, on
-darwin-arm64 and, in CI, on Linux x86_64 and arm64 (ubuntu-24.04, glibc 2.39). On Linux, 0.6.0's manylinux x86_64 wheel from PyPI has been seen running in a consumer's CI:
-outpunch PR #10's PY12 claim ("127.0.0.1:1 refuses") ran nmax's fast tier, green, on GitHub's ubuntu-26.04 (image
-20261129.15.1) on each of Python 3.10 to 3.14 (2026-12-13; run 49142529284, job 151170522142 is 3.13's).
-Its [faithful stand-in](glossary.md#faithful-stand-in) is the real port 1, so that run made a real loopback connect.
-The aarch64 Linux wheel hasn't been seen running. Windows is not supported.
+The aarch64 Linux wheel hasn't been seen running in a consumer's project. Windows is not supported.
 
 ## In a consumer's gate
 
@@ -139,14 +130,8 @@ The example above runs as written in
 
 ## The version probe
 
-`nmax.subject(…, version_probe=f)`, called with the real value and answering a string. It answers the real value's
-version exactly as the claims' `version` should compare it: strip a trailing newline or a pre-release suffix there, or
-declare `exact`. The real tier calls it once on the real value and makes a claim red when the answer is outside its
-`version`, isn't a version, or the probe fails ("read the changelog, then update the claim's version"); the runs still
-run. It prints `nmax: <claim>: version: <about> is <answer>; the claim says <version>` before the block, and
-`version not checked` for a claim whose `version` isn't `any` on a subject without one. Prefer `>=` to `=` for a
-subject that updates itself, so an update stays green while the evidence holds. Details: [product.md](product.md),
-section 3.
+`nmax.subject(…, version_probe=f)`, called with the real value and answering a string. What it answers and when a claim
+is red: [product.md](product.md), section 3, "The version probe".
 
 ## A larger example
 
@@ -154,11 +139,5 @@ section 3.
 
 ## Developing the wrapper
 
-From the repository root: `just py-check` (the fast loop, in-process tests only; run by `just check` when the python
-[suite](glossary.md#suite) is in scope), `just slow-python` (every test, child processes included, under the coverage
-gate's `fail_under`; the [slow tier](glossary.md#slow-tier), weekly on GitHub and on request, never in `just check`) and
-`just py-real` (run by
-`just real`: nmax's own Python claims in `tests/claims`, the tokio source claim and the install route's claim, under
-`nmax-real-guard`; `HEAD` must be on GitHub).
-
-How the wrapper was built, milestone by milestone: its plan, the archive's python-wrapper plan.
+From the repository root: `just py-check`, the fast loop (in-process tests only); `just slow-python`, every test; and
+`just py-real`, nmax's own Python claims against the real systems (`HEAD` must be on GitHub).

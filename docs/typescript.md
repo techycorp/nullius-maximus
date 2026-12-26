@@ -7,7 +7,7 @@ How to use `@techycorp/nmax` with vitest, under Node or Bun. The example is in t
 
 ## Install
 
-`@techycorp/nmax` is on npm since 0.6.0 (2026-12-13), with prebuilt addons for linux-x64-gnu, linux-arm64-gnu and
+`@techycorp/nmax` is on npm, with prebuilt addons for linux-x64-gnu, linux-arm64-gnu and
 darwin-arm64. Each addon is its own package, `@techycorp/nmax-<platform>`, listed in `optionalDependencies` and marked
 with its `os`, `cpu` and `libc`. No other platform has an addon: not musl Linux, Intel macOS or Windows.
 
@@ -18,17 +18,11 @@ npm install --save-dev @techycorp/nmax vitest vite
 **Peer dependencies: vitest, and so vite.** The package's `package.json` (`bindings/node/package.json`) declares
 `"peerDependencies": { "vitest": ">=5.0 <6" }`, not optional: nmax's claims register and run as vitest tests. A
 project on another test runner (tape, mocha, `node:test`) must install vitest too and run its claim files under it.
-nmax declares no vite range; vite is needed because vitest requires it, as a peer that isn't optional (vitest 5.1.2
-declares `vite` `^6.4.0 || ^7.0.0 || ^8.0.0`, on npm, 2026-12-13). It needs Node 24 or later.
+nmax declares no vite range; vite is needed because vitest requires it, as a peer that isn't optional.
 
-0.6.0 from npm has been seen running on Node 24 in a consumer's CI, on GitHub's ubuntu-26.04 (x64) and macos-26 arm64
-runners (outpunch PR #11, 2026-12-13; run 49153434861, jobs `node-claims (ubuntu-latest)` and
-`node-claims (macos-latest)`).
-The linux-arm64-gnu addon hasn't been seen running.
-
-The `engines` field's `node >=24` doesn't stop an install: in that CI's `node-test` jobs, `npm ci` on Node 22
-(v22.23.5, npm 10.9.9) installed 0.6.0 with only an `EBADENGINE` warning, on ubuntu and macOS. Engine-strict hasn't
-been tried.
+nmax needs Node 24 or later. The `engines` field doesn't stop an install on an older one: npm 10 on Node 22 only warns
+(`EBADENGINE`). Engine-strict hasn't been tried. The linux-arm64-gnu addon hasn't been seen running in a consumer's
+project.
 
 ## The real tier
 
@@ -161,13 +155,8 @@ source("oneshot_sender_doc", {
 ## The version probe
 
 `subject({ about, real, unreachable, versionProbe })`, a `(real: T) => string | Promise<string>`. A throw, a rejection
-or an answer that isn't a string fails it. It answers the real value's version exactly as the claims' `version`
-should compare it: strip a trailing newline or a pre-release suffix there, or declare `exact`. The real tier calls it
-once on the real value and makes a claim red when the answer is outside its `version`, isn't a version, or the probe
-fails ("read the changelog, then update the claim's version"); the runs still run. It prints
-`nmax: <claim>: version: <about> is <answer>; the claim says <version>` before the block, and `version not checked`
-for a claim whose `version` isn't `any` on a subject without one. Prefer `>=` to `=` for a subject that updates
-itself, so an update stays green while the evidence holds. Details: [product.md](product.md), section 3.
+or an answer that isn't a string fails it. What it answers and when a claim is red: [product.md](product.md), section 3,
+"The version probe".
 
 ## Under Bun
 

@@ -24,8 +24,7 @@ To take an unreleased commit instead, use a git dependency over SSH, pinned to i
 `nmax = { git = "ssh://git@github.com/techycorp/nullius-maximus.git", rev = "<sha>" }`. It needs SSH access to
 the repository. Before 1.101, Cargo fetches by default with its built-in git, which authenticates SSH only through a
 running ssh-agent, so set `[net] git-fetch-with-cli = true` in `.cargo/config.toml` to fetch with the git executable
-instead. From 1.101 that is the default when git is installed, and the setting does no harm (the source claim in
-`crates/nmax/tests/cargo.rs`).
+instead. From 1.101 that is the default when git is installed (the source claim in `crates/nmax/tests/cargo.rs`).
 
 Supported: Linux x86_64 and arm64 (glibc) and macOS arm64, which nmax's CI runs the gate on. Windows is not supported.
 

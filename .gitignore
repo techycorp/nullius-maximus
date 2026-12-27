@@ -1,6 +1,7 @@
 target/
 .lake/
 .claude/worktrees/
+.stackrat
 node_modules/
 bindings/node/ts/native/*.node
 bindings/node/ts/native/build.json

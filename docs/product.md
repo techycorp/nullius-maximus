@@ -1089,8 +1089,8 @@ an unreachable stand-in, and a control where the rules call for one.
 - `crates/nmax/tests/git.rs`: five claims about `git remote get-url` that the own-repo rule relies on: `insteadOf`
   from the global config is applied, the push URL, linked worktrees, exit 128 with "not a git repository" outside a
   repository, exit 2 with no `origin`. `crates/nmax/tests/git_hook_vars.rs` checks hook variables can't redirect it.
-- `crates/nmax/tests/cargo.rs`: a source claim quoting Cargo's docs on SSH and `net.git-fetch-with-cli`, which a git
-  dependency on nmax relies on.
+- `crates/nmax/tests/cargo.rs`: a source claim quoting Cargo's docs and source on SSH and `net.git-fetch-with-cli`, which
+  a git dependency on nmax relies on.
 - `crates/nmax/tests/registries.rs`: the answers of crates.io, npm, PyPI and RubyGems that the release scripts read
   (200 for a published version, 404 for a missing one), asked through Bun's fetch as the scripts ask.
 - `crates/nmax/tests/github_actions.rs`: source claims quoting GitHub's docs on dispatching a workflow, which the

@@ -1,5 +1,8 @@
 # A merge queue checks the merged tree, not an up-to-date branch
 
+Amended on 2026-12-28: `check (macos-latest)` is no longer a required check, and no queue run uses macOS
+([ADR 0007](0007-split-the-macos-check.md), its first paragraph). The two Linux checks stay required.
+
 ## Context and Problem Statement
 
 The merged-tree check is the CI run on what master becomes when a PR merges ("Gates and CI" in the user's global

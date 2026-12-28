@@ -63,9 +63,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # As ci.yml's check job, one warm per runner: its two macOS halves
-        # restore one cache.
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
+        # ci.yml's check job's runners.
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     # Every step up to the cargo cache is ci.yml's check job's, without its
@@ -74,13 +73,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: rustup (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
-            sh -s -- -y --no-modify-path --default-toolchain none --profile minimal
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Rust
         run: |
@@ -98,9 +90,6 @@ jobs:
 
       - name: Other Rubies
         run: |
-          if [ "$RUNNER_OS" = macOS ]; then
-            CFLAGS=-Wno-default-const-init-field-unsafe mise install ruby@3.1.7
-          fi
           mise install ruby@3.1.7 ruby@4.0.9
           mise exec ruby@3.1.7 -- ruby -e 'require "socket"'
 

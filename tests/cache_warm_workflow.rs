@@ -2,7 +2,7 @@
 //! suites"): with no CI run on master, a cache a PR saves is seen only by
 //! that PR, so this job saves the check jobs' two caches on master, where
 //! every PR can restore them: the mise cache (the tools in mise.toml and the
-//! other Rubies, which macOS and Linux build from source) and the cargo
+//! other Rubies, built from source) and the cargo
 //! cache (`target/` and `bindings/ruby/target/`, filled by `just
 //! cache-warm`, which builds what the gate compiles into them and runs none
 //! of it).
@@ -61,7 +61,7 @@ mod workflow;
 
 use std::path::Path;
 
-use workflow::{block, children, field, include, lines, steps};
+use workflow::{block, children, field, lines, steps};
 
 /// The names rust-cache hashes the variables of (src/config.ts,
 /// `envPrefixes`).
@@ -128,30 +128,17 @@ fn it_runs_on_every_push_to_master_weekly_or_by_hand() {
     }
 }
 
-/// The check job's own condition (its share of the scope isn't empty), which
-/// the warm job has no `scope` job for.
-const SCOPED: &str = "needs.scope.outputs[matrix.share] != ''";
+/// The check job's own condition (the scope isn't empty), which the warm
+/// job has no `scope` job for.
+const SCOPED: &str = "needs.scope.outputs.suites != ''";
 
 /// A step's lines without the scope condition, for comparing a check job's
-/// step with the warm job's: an `if:` that is only that condition goes, one
-/// that ends in `&& ` and it keeps the rest, any other stays as it is.
+/// step with the warm job's: an `if:` that is only that condition goes, any
+/// other stays as it is.
 fn bare(step: &[&str]) -> Vec<String> {
     step.iter()
-        .filter_map(|l| {
-            let Some((indent, cond)) = l.split_once("if: ") else {
-                return Some((*l).to_owned());
-            };
-            if !indent.trim().is_empty() {
-                return Some((*l).to_owned());
-            }
-            if cond == SCOPED {
-                return None;
-            }
-            match cond.strip_suffix(&format!(" && {SCOPED}")) {
-                Some(rest) => Some(format!("{indent}if: {rest}")),
-                None => Some((*l).to_owned()),
-            }
-        })
+        .filter(|l| l.trim_start().strip_prefix("if: ") != Some(SCOPED))
+        .map(|l| (*l).to_owned())
         .collect()
 }
 
@@ -194,40 +181,18 @@ fn its_steps_up_to_the_cargo_cache_are_the_check_jobs() {
     let want = steps_to_cargo_cache(&check);
     assert!(want.len() >= 7, "{want:?}");
     assert_eq!(steps_to_cargo_cache(&job), want);
-    // The warm's own conditions: the macOS rustup on macOS, and the guard.
+    // The warm's only condition: the guard.
     for s in steps(&job) {
         let cond = field(&s, "if");
         match field(&s, "name") {
-            Some("rustup (macOS)") => assert_eq!(cond, Some("runner.os == 'macOS'"), "{s:?}"),
             Some("Drop a failed run's mise data") => {
                 assert_eq!(cond, Some("failure() || cancelled()"), "{s:?}")
             }
             _ => assert_eq!(cond, None, "{s:?}"),
         }
     }
-    // The same runners, one warm per runner: the macOS halves share a
-    // runner, and so one cache. The runner list is the whole matrix.
-    let warm_strategy = block(&job, "strategy", 4);
-    assert!(
-        warm_strategy.contains(&"      fail-fast: false"),
-        "{warm_strategy:?}"
-    );
-    assert_eq!(children(&warm_strategy, "matrix", 6), ["os"]);
-    let warm_runners: Vec<&str> = warm_strategy
-        .iter()
-        .find_map(|l| l.strip_prefix("        os: ["))
-        .and_then(|l| l.strip_suffix(']'))
-        .expect("an os list")
-        .split(", ")
-        .collect();
-    let mut check_runners: Vec<&str> = Vec::new();
-    for item in include(&check) {
-        assert_eq!(item[0].0, "os", "{item:?}");
-        if !check_runners.contains(&item[0].1) {
-            check_runners.push(item[0].1);
-        }
-    }
-    assert_eq!(warm_runners, check_runners);
+    // The same runners, one warm each.
+    assert_eq!(block(&job, "strategy", 4), block(&check, "strategy", 4));
 }
 
 /// The check job's mise steps and the other Rubies, line for line: one
@@ -270,12 +235,6 @@ fn the_cargo_cache_has_one_key_for_every_scope_and_the_warm() {
     assert_eq!(
         field(&cargo, "shared-key"),
         Some("gate-${{ hashFiles('mise.toml', 'mise.lock', 'bindings/python/.python-version') }}"),
-        "{cargo:?}"
-    );
-    // Nothing in it but its condition differs between check jobs on one
-    // runner: the two macOS halves restore the same cache.
-    assert!(
-        bare(&cargo).iter().all(|l| !l.contains("matrix.")),
         "{cargo:?}"
     );
     // Each hashed file exists.
@@ -327,7 +286,6 @@ fn it_builds_what_the_gate_compiles_and_runs_no_gate() {
         kinds,
         [
             "actions/checkout",
-            "rustup (macOS)",
             "Rust",
             "extractions/setup-just",
             "./.github/actions/setup-mise",

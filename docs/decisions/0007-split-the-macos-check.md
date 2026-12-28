@@ -1,5 +1,11 @@
 # The macOS check runs as two parallel halves
 
+Superseded on 2026-12-28 by the maintainer's decision: macOS runs weekly, not for each change. GitHub often had no Mac
+free, the job gave up after 15 minutes, and work stood still for days. The `macos` job in `slow-tiers.yml` runs the
+whole gate there ([ADR 0008](0008-fast-local-gate-slow-tiers-weekly.md), fast local gate), so a change that breaks only
+macOS merges green and shows up in the next weekly run. `check (macos-latest)` is no longer a required check; the merge
+queue's `max_entries_to_build` stays 1.
+
 ## Context and Problem Statement
 
 `check (macos-latest)` is the slowest of the three required checks, so it sets how long every pull request and every

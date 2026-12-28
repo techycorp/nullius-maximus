@@ -282,14 +282,6 @@ A language for writing mathematical proofs that a computer checks; nmax's rules 
 
 Technical: Lean 4 under `spec/lean`, built by `just spec`.
 
-### macOS half
-
-**Short:** one of the two CI jobs that share the macOS gate.
-
-The macOS check runs as two jobs at once, each with about half of the test suites a change needs, so it ends sooner; one more job reports them together under the required check's name.
-
-Technical: `check (macos-latest, 1 of 2)` (the `rust` and `node` [suites](#suite), or `always` alone) and `check (macos-latest, 2 of 2)` (`python` and `ruby`) in `ci.yml`'s check matrix, each running `just gate` with its share from `scripts/gate-split`; the `macos` job reports `check (macos-latest)`, green only when every check job is ([ADR 0007](decisions/0007-split-the-macos-check.md)).
-
 ### mutant
 
 **Short:** a deliberate bug in the Lean model that a proof must catch.
@@ -512,7 +504,7 @@ Technical: `nmax: <claim>: clause K: the assertion at <file:line> failed in no w
 
 The checks of nmax's own code that take minutes, such as building on other Rubies or running the TypeScript tests under Bun, run once a week and on request instead of on every change, so the everyday check stays quick. Not a claim's tier, unlike the [fast tier](#fast-tier) and the [real tier](#real-tier).
 
-Technical: `just slow-<suite>`, or `just slow` for all four [suites](#suite); `.github/workflows/slow-tiers.yml` runs them, the real tier and the [Lean](#lean) model's checks weekly ([ADR 0008](decisions/0008-fast-local-gate-slow-tiers-weekly.md), fast local gate).
+Technical: `just slow-<suite>`, or `just slow` for all four [suites](#suite); `.github/workflows/slow-tiers.yml` runs them, the real tier, the [Lean](#lean) model's checks and the whole gate on macOS weekly ([ADR 0008](decisions/0008-fast-local-gate-slow-tiers-weekly.md), fast local gate).
 
 ### source claim
 

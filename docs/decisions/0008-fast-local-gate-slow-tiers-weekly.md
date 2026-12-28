@@ -1,5 +1,8 @@
 # The gate runs the fast tier only; the slow tiers run weekly on GitHub
 
+Amended on 2026-12-28: CI for each change runs on Linux only, and the weekly run's one macOS job runs the whole gate as
+well as `slow-ruby` ([ADR 0007](0007-split-the-macos-check.md), its first paragraph).
+
 ## Context and Problem Statement
 
 The maintainer asked to "get running on github what we can; make the local check fast only": the gate (`just check`,

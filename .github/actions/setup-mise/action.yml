@@ -26,9 +26,9 @@ runs:
         # once the lock exists; given here so that can't turn off unseen.
         install_args: --locked
         cache_save_post: true
-        # v2: drops the macOS Ruby 3.1.7 built without socket (see ci.yml's
-        # Other Rubies). The other Rubies aren't in the key: changing them
-        # needs a bump here.
+        # v2: drops the macOS Ruby 3.1.7 built without socket (see
+        # slow-tiers.yml's macos job). The other Rubies aren't in the key:
+        # changing them needs a bump here.
         cache_key_prefix: mise-v2
         # No date in the key: cache-warm.yml re-warms it on master.
         cache_max_age_days: 0

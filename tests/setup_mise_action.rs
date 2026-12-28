@@ -37,10 +37,11 @@ mod workflow;
 use workflow::{SETUP_MISE, block, children, field, lines, mise_sums, read_action, steps};
 
 /// The jobs that set up mise through the action: (workflow, job).
-const JOBS: [(&str, &str); 4] = [
+const JOBS: [(&str, &str); 5] = [
     ("ci.yml", "check"),
     ("cache-warm.yml", "warm"),
     ("slow-tiers.yml", "slow"),
+    ("slow-tiers.yml", "macos"),
     ("slow-tiers.yml", "real"),
 ];
 
@@ -125,9 +126,16 @@ fn it_is_one_pinned_mise_action_step_with_a_checked_mise() {
 }
 
 /// Each job's runners, from its matrix (`- os: <runner>` items or an
-/// `os: [<runner>, ...]` list); its `runs-on` is the matrix's.
+/// `os: [<runner>, ...]` list) when its `runs-on` is the matrix's, else its
+/// `runs-on` itself.
 fn job_runners<'a>(job: &[&'a str]) -> Vec<&'a str> {
-    assert!(job.contains(&"    runs-on: ${{ matrix.os }}"), "{job:?}");
+    let runs_on = job
+        .iter()
+        .find_map(|l| l.strip_prefix("    runs-on: "))
+        .expect("runs-on");
+    if runs_on != "${{ matrix.os }}" {
+        return vec![runs_on];
+    }
     let mut out = Vec::new();
     for l in block(job, "strategy", 4) {
         let t = l.trim();

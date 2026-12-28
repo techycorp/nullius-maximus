@@ -26,7 +26,8 @@ the repository. Before 1.101, Cargo fetches by default with its built-in git, wh
 running ssh-agent, so set `[net] git-fetch-with-cli = true` in `.cargo/config.toml` to fetch with the git executable
 instead. From 1.101 that is the default when git is installed (the source claim in `crates/nmax/tests/cargo.rs`).
 
-Supported: Linux x86_64 and arm64 (glibc) and macOS arm64, which nmax's CI runs the gate on. Windows is not supported.
+Supported: Linux x86_64 and arm64 (glibc) and macOS arm64. nmax's CI runs the gate on Linux for each
+change, and on macOS weekly. Windows is not supported.
 
 **Dependency floors.** `nmax-macros` asks for `syn` 3.0.0, `quote` 1.0.35 and `proc-macro2` 1.0.91 or later
 (`syn` 3.0.0's own minimums), so `cargo add` works on a lock already at those; an older lock needs

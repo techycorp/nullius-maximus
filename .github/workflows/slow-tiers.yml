@@ -5,10 +5,11 @@
 # shows in the Actions tab. Its shape is tests/slow_tiers_workflow.rs's.
 #
 # - slow: each suite's slow recipe (`just slow-<suite>`) on x86_64 Linux, one
-#   job per suite in parallel, and slow-ruby once more on macOS: the only
-#   macOS job, because the arm64-darwin gem builds only natively on a Mac
-#   (the release builds the Linux gems in rb-sys-dock's containers), and
-#   macOS minutes cost ten times Linux's.
+#   job per suite in parallel.
+# - macos: the whole gate on macOS, which ci.yml runs on Linux only, and
+#   slow-ruby once more, because the arm64-darwin gem builds only natively on
+#   a Mac (the release builds the Linux gems in rb-sys-dock's containers).
+#   When GitHub finds no Mac for it, the run is red.
 # - real: the real tier (`just real`) on Linux, but the Python claim on the
 #   install route (bindings/python/tests/claims/test_claim_uv_git_ssh.py),
 #   which needs SSH to GitHub with the user's key and gh logged in; it stays
@@ -47,22 +48,12 @@ jobs:
             suite: python
           - os: ubuntu-24.04
             suite: ruby
-          # The arm64-darwin gem (slow-ruby's gem-darwin step, on macOS only).
-          - os: macos-latest
-            suite: ruby
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: rustup (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
-            sh -s -- -y --no-modify-path --default-toolchain none --profile minimal
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       # With the two Linux targets slow-rust's linux-targets checks.
       - name: Rust
@@ -81,9 +72,6 @@ jobs:
       # The Rubies slow-ruby's other_rubies.rb runs.
       - name: Other Rubies
         run: |
-          if [ "$RUNNER_OS" = macOS ]; then
-            CFLAGS=-Wno-default-const-init-field-unsafe mise install ruby@3.1.7
-          fi
           mise install ruby@3.1.7 ruby@4.0.9
           mise exec ruby@3.1.7 -- ruby -e 'require "socket"'
 
@@ -104,22 +92,21 @@ jobs:
       - name: Slow tier
         run: just slow-${{ matrix.suite }}
 
-  real:
-    name: real (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-    runs-on: ${{ matrix.os }}
+  # The slow job's setup but for rustup, Ruby 3.1.7's flag, and no cargo
+  # cache: cache-warm.yml warms none for macOS.
+  macos:
+    name: macos
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: rustup (macOS)
-        if: runner.os == 'macOS'
+      # The macOS image's Homebrew rustup ships its proxies as wrapper scripts.
+      # rustup's own installer gives the proxies tests/claim_rust_toolchain.rs
+      # checks (one file, rustup), as the Linux images have.
+      - name: rustup
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
             sh -s -- -y --no-modify-path --default-toolchain none --profile minimal
@@ -138,11 +125,55 @@ jobs:
 
       - uses: ./.github/actions/setup-mise
 
+      # The macOS image's clang 21 adds -Wdefault-const-init-field-unsafe, which
+      # Ruby 3.1.7's headers trip; its socket extension's configure checks run
+      # with -Werror, fail, and leave socket unbuilt (ext/socket/mkmf.log). So
+      # 3.1.7 is built without that warning, and must load socket.
       - name: Other Rubies
         run: |
-          if [ "$RUNNER_OS" = macOS ]; then
-            CFLAGS=-Wno-default-const-init-field-unsafe mise install ruby@3.1.7
-          fi
+          CFLAGS=-Wno-default-const-init-field-unsafe mise install ruby@3.1.7
+          mise install ruby@3.1.7 ruby@4.0.9
+          mise exec ruby@3.1.7 -- ruby -e 'require "socket"'
+
+      - name: Drop a failed run's mise data
+        if: failure() || cancelled()
+        run: rm -rf "${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
+
+      - name: Gate
+        run: just check-all
+
+      - name: Slow tier
+        run: just slow-ruby
+
+  real:
+    name: real (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --component rustfmt,clippy \
+            --target x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
+          rustc --version
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: "1.59.0"
+
+      - uses: ./.github/actions/setup-mise
+
+      - name: Other Rubies
+        run: |
           mise install ruby@3.1.7 ruby@4.0.9
           mise exec ruby@3.1.7 -- ruby -e 'require "socket"'
 

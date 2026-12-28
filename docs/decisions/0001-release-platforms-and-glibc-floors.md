@@ -4,9 +4,9 @@
 
 nmax 0.6.0 is the first release of native artifacts to npm, PyPI and RubyGems. Every Linux artifact needs a
 [glibc floor](../glossary.md#glibc-floor), and the npm Linux addons' floor and build were open
-([Q5](../open-questions.md#q5-the-npm-linux-addons-glibc-floor)). One platform, the aarch64-linux Ruby gem, depends on
+(the options are below). One platform, the aarch64-linux Ruby gem, depends on
 an unproven compiler fix for the ring crate in rb-sys-dock's images
-([Q4](../open-questions.md#q4-the-aarch64-linux-gem-if-its-ring-fix-fails)). Which platforms does 0.6.0 ship, at which
+(its options are below too). Which platforms does 0.6.0 ship, at which
 floors, and what happens if an unproven build fails? Decided 2026-12-12 by the user and the project director.
 
 ## Considered Options

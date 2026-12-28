@@ -23,6 +23,8 @@ A map of the directories: [docs/layout.md](docs/layout.md). Decisions: `docs/dec
 The project is run on Stackrat, as `nmax`. Its file, `.stackrat`, is git-ignored because Stackrat has no public side
 yet, so a new clone or worktree doesn't have it. Rethink this once Stackrat has a public side.
 
+A bare question or decision number in the code and docs, such as Q48 or Decision 32, is from the project's private archive.
+
 ## Commands
 
 Run from this repository's root. `just --list` shows the recipes; each one's comment in the `justfile` says what it
@@ -69,6 +71,8 @@ runs and needs.
   the merged-tree check ([ADR 0006](docs/decisions/0006-merge-queue.md), merge queue): merge master into a branch only
   to resolve a conflict, not to rerun CI. A red queue run takes the PR out of the queue, unmerged. The PR title becomes
   the commit's subject, so it must be a Conventional Commits subject.
+- **Don't wait for macOS on GitHub.** Turn on auto-merge and finish your work. If a macOS job fails, or finds no machine, whoever works
+  here next sees it and deals with it.
 - Don't also run a full local gate before merging, unless CI can't cover the work. A change to the gate itself runs
   `just check-all` once locally; a change to the weekly workflow is proved by one dispatch on master right after its
   merge (`gh workflow run slow-tiers.yml`).

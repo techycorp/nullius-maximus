@@ -308,6 +308,9 @@ Seen on 2026-12-13, in outpunch's CI on GitHub's runners:
 
 Observed in the release dry runs on 2026-12-12: run 49042023826 (dry run 1), 49042894745 (dry run 2),
 49044963170 (dry run 3) and 49049796676 (dry run 4).
+- **The npm Linux addons' glibc floor:** the first dry run (run 49042023826) couldn't build ring with napi's aarch64
+  cross toolchain (gcc 4.8.5, which doesn't define `__ARM_ARCH`), so the Linux addons build in the manylinux_2_28 image
+  at a floor of 2.28, the fallback of [ADR 0001](../decisions/0001-release-platforms-and-glibc-floors.md).
 - **A7, the setup's exports reach the gem build:** rb-sys-dock runs `<setup> && bundle exec rake native:<platform> gem`
   in one shell (rb_sys 0.9.126, `exe/rb-sys-dock`, read, not quoted). Dry runs 2 and 3 built the three Linux gems
   and all 16 gem smokes passed.

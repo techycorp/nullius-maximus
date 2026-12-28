@@ -23,6 +23,8 @@ A map of the directories: [docs/layout.md](docs/layout.md). Decisions: `docs/dec
 The project is run on Stackrat, as `nmax`. Its file, `.stackrat`, is git-ignored because Stackrat has no public side
 yet, so a new clone or worktree doesn't have it. Rethink this once Stackrat has a public side.
 
+A bare question or decision number in the code and docs, such as Q48 or Decision 32, is from the project's private archive.
+
 ## Commands
 
 Run from this repository's root. `just --list` shows the recipes; each one's comment in the `justfile` says what it

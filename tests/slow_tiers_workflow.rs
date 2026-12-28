@@ -2,9 +2,10 @@
 //! "CI and the gate's suites"): what the fast gate leaves out, on
 //! GitHub-hosted runners, weekly and by hand, never on a push, a pull
 //! request or the merge queue, so it blocks nothing. Each suite's slow
-//! recipe runs on x86_64 Linux, slow-ruby once more on macOS for the
-//! arm64-darwin gem (the one macOS job), and the real tier on Linux without
-//! the Python claim that needs SSH to GitHub. Those jobs' setup is ci.yml's
+//! recipe runs on x86_64 Linux, and the real tier on Linux without the
+//! Python claim that needs SSH to GitHub. The one macOS job runs the whole
+//! gate, which ci.yml runs on Linux only, and slow-ruby for the arm64-darwin
+//! gem. The Linux jobs' setup is ci.yml's
 //! check job's, line for line but the scope conditions and the cargo cache's
 //! `save-if`, so it restores the gate's caches and never saves a cargo
 //! cache of its own. The Lean model's two recipes run on Linux with nothing
@@ -23,28 +24,14 @@ fn text() -> String {
     workflow::read("slow-tiers.yml")
 }
 
-/// The check job's condition on its share of the scope.
-const SCOPED: &str = "needs.scope.outputs[matrix.share] != ''";
+/// The check job's condition on the scope.
+const SCOPED: &str = "needs.scope.outputs.suites != ''";
 
-/// A step's lines without the scope condition: an `if:` that is only that
-/// condition goes, one that ends in `&& ` and it keeps the rest.
+/// A step's lines without the scope condition.
 fn bare(step: &[&str]) -> Vec<String> {
     step.iter()
-        .filter_map(|l| {
-            let Some((indent, cond)) = l.split_once("if: ") else {
-                return Some((*l).to_owned());
-            };
-            if !indent.trim().is_empty() {
-                return Some((*l).to_owned());
-            }
-            if cond == SCOPED {
-                return None;
-            }
-            match cond.strip_suffix(&format!(" && {SCOPED}")) {
-                Some(rest) => Some(format!("{indent}if: {rest}")),
-                None => Some((*l).to_owned()),
-            }
-        })
+        .filter(|l| l.trim_start().strip_prefix("if: ") != Some(SCOPED))
+        .map(|l| (*l).to_owned())
         .collect()
 }
 
@@ -141,14 +128,13 @@ fn dry(args: &[&str]) -> String {
     String::from_utf8_lossy(&o.stderr).into_owned()
 }
 
-/// Each suite's slow recipe on x86_64 Linux, one job each; slow-ruby once
-/// on macOS, the only macOS job, for the arm64-darwin gem; the real tier on
+/// Each suite's slow recipe on x86_64 Linux, one job each; the real tier on
 /// Linux; the Lean model's two recipes on Linux, one job each.
 #[test]
 fn each_job_runs_its_recipe() {
     let text = text();
     let ls = lines(&text);
-    assert_eq!(children(&ls, "jobs", 0), ["slow", "real", "lean"]);
+    assert_eq!(children(&ls, "jobs", 0), ["slow", "macos", "real", "lean"]);
     let slow = block(&ls, "slow", 2);
     let pairs = |v: &[(&str, &str)]| -> Vec<(String, String)> {
         v.iter()
@@ -162,7 +148,6 @@ fn each_job_runs_its_recipe() {
             ("ubuntu-24.04", "node"),
             ("ubuntu-24.04", "python"),
             ("ubuntu-24.04", "ruby"),
-            ("macos-latest", "ruby"),
         ])
     );
     assert!(
@@ -229,26 +214,45 @@ fn each_job_runs_its_recipe() {
     }
 }
 
-/// One macOS job in the whole workflow: macOS minutes cost ten times
-/// Linux's, and only the arm64-darwin gem needs a Mac.
+/// The one macOS job: the whole gate, every suite whatever changed (ci.yml
+/// runs it on Linux only), then slow-ruby, for the arm64-darwin gem. Its
+/// setup is the slow job's, but for rustup's own installer, Ruby 3.1.7's
+/// compiler flag, and no cargo cache: cache-warm.yml warms none for macOS.
 #[test]
-fn it_has_one_macos_job() {
+fn the_macos_job_runs_the_whole_gate_and_the_darwin_gem() {
     let text = text();
     let ls = lines(&text);
-    let mut macos = 0;
-    for job in children(&ls, "jobs", 0) {
-        let job = block(&ls, &job, 2);
-        macos += include(&job)
-            .iter()
-            .filter(|item| item.iter().any(|(k, v)| *k == "os" && v.contains("macos")))
-            .count();
-        let runs_on = job
-            .iter()
-            .find_map(|l| l.strip_prefix("    runs-on: "))
-            .expect("runs-on");
-        assert_eq!(runs_on, "${{ matrix.os }}");
+    assert_eq!(text.matches("runs-on: macos").count(), 1);
+    let job = block(&ls, "macos", 2);
+    assert!(job.contains(&"    runs-on: macos-latest"), "{job:?}");
+    assert!(job.contains(&"    timeout-minutes: 60"), "{job:?}");
+    assert!(!job.iter().any(|l| l.starts_with("    if:")), "{job:?}");
+    let all = steps(&job);
+    assert_eq!(
+        all[all.len() - 2..],
+        [
+            vec!["      - name: Gate", "        run: just check-all"],
+            vec!["      - name: Slow tier", "        run: just slow-ruby"],
+        ]
+    );
+    assert_eq!(
+        dry(&["check-all"]).trim(),
+        "just gate rust node python ruby"
+    );
+    let mut want = setup(&block(&ls, "slow", 2));
+    want.pop().expect("the cargo cache");
+    let mut got: Vec<Vec<String>> = all[..all.len() - 2]
+        .iter()
+        .map(|s| s.iter().map(|l| (*l).to_owned()).collect())
+        .collect();
+    let rustup = got.remove(1);
+    assert_eq!(rustup[0], "      - name: rustup");
+    for step in &mut got {
+        step.retain(|l| {
+            l != "          CFLAGS=-Wno-default-const-init-field-unsafe mise install ruby@3.1.7"
+        });
     }
-    assert_eq!(macos, 1);
+    assert_eq!(got, want);
 }
 
 /// The Lean job is the checkout, just, Lean and the recipe: no Rust, mise,
@@ -335,11 +339,10 @@ fn its_setup_is_the_check_jobs_and_saves_no_cargo_cache() {
         assert_eq!(setup(&job), want, "{name}");
         let cache = steps(&job).into_iter().find(|s| is_cargo_cache(s)).unwrap();
         assert_eq!(field(&cache, "save-if"), Some("false"), "{name}");
-        // The only conditions: the macOS rustup and the mise data guard.
+        // The only condition: the mise data guard.
         for s in steps(&job) {
             let cond = field(&s, "if");
             match field(&s, "name") {
-                Some("rustup (macOS)") => assert_eq!(cond, Some("runner.os == 'macOS'")),
                 Some("Drop a failed run's mise data") => {
                     assert_eq!(cond, Some("failure() || cancelled()"))
                 }

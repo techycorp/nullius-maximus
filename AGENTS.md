@@ -71,8 +71,8 @@ runs and needs.
   the merged-tree check ([ADR 0006](docs/decisions/0006-merge-queue.md), merge queue): merge master into a branch only
   to resolve a conflict, not to rerun CI. A red queue run takes the PR out of the queue, unmerged. The PR title becomes
   the commit's subject, so it must be a Conventional Commits subject.
-- **Don't wait for macOS on GitHub.** Turn on auto-merge and finish your work. If a macOS job fails, or finds no machine, whoever works
-  here next sees it and deals with it.
+- **Don't wait for macOS on GitHub.** It runs weekly (`slow-tiers.yml`), not for each change. If its job fails, or finds
+  no machine, whoever works here next deals with it.
 - Don't also run a full local gate before merging, unless CI can't cover the work. A change to the gate itself runs
   `just check-all` once locally; a change to the weekly workflow is proved by one dispatch on master right after its
   merge (`gh workflow run slow-tiers.yml`).
